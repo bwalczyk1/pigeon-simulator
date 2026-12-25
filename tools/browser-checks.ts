@@ -8,6 +8,7 @@
  */
 import { Vector3 } from "three";
 import type { Game } from "../src/game.ts";
+import { ROUND_TIME } from "../src/round.ts";
 import type { PropLayout } from "../src/world/prop-layout.ts";
 
 const game = (globalThis as unknown as { game: Game }).game;
@@ -59,7 +60,8 @@ const CHECKS: Record<string, (layout: PropLayout) => string | Promise<string>> =
     game.restart();
     const { yaw } = view;
     game.pause();
-    game.play();
+    expect(!game.playing, "not paused");
+    game.resume();
     expect(game.playing && Math.abs(view.yaw - yaw) < 0.01, "course changed");
 
     return "playing";
@@ -185,14 +187,15 @@ const CHECKS: Record<string, (layout: PropLayout) => string | Promise<string>> =
   },
 
   "6 a hit gives points and scares the person"() {
-    for (const person of life.crowd.people.filter(({ mood, size }) => mood === "standing" && size > 0.8).slice(0, 8)) {
+    for (const person of life.crowd.people.filter(({ mood, size }) => mood === "standing" && size > 0.8)) {
       if (heightAt(person.x, person.z) > person.y + 0.5) {
         continue;
       }
 
-      start(person.x, person.y + 7, person.z);
+      // Low enough that nobody walks away in the meantime.
+      start(person.x, person.y + 3.5, person.z);
       game.simulate(0.05, "KeyQ");
-      game.simulate(1.3);
+      game.simulate(0.7);
 
       if (person.isDirty) {
         expect(life.score.points >= 100, `${life.score.points} points`);
@@ -252,6 +255,74 @@ const CHECKS: Record<string, (layout: PropLayout) => string | Promise<string>> =
 
     return `swipe ${swiped.toFixed(2)} rad, resting ${rested.toFixed(2)} rad, walked ${walked.toFixed(1)} m, took off`;
   },
+
+  async "7 buttons for fingers land, eat, drop and pause"() {
+    const press = async (name: string, time: number) => {
+      const node = document.querySelector<HTMLElement>(`.touch-buttons .${name}`)!;
+      expect(node.offsetParent !== null, `no button ${name}`);
+      node.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true, cancelable: true }));
+      await wait(time);
+      node.dispatchEvent(new PointerEvent("pointerup", { bubbles: true, cancelable: true }));
+      await wait(50);
+    };
+
+    const meal = life.meals!.items.find(({ kind, bites }) => kind === "pretzel" && bites > 2)!;
+    start(meal.x, meal.y + 2, meal.z);
+    await wait(50);
+    const { droppings } = life.stamina;
+    await press("drop", 60);
+    expect(life.stamina.droppings === droppings - 1, "nothing dropped");
+    start(meal.x, meal.y + 2, meal.z);
+
+    for (let i = 0; i < 6 && body.mode === "flying"; i++) {
+      await press("brake", 400);
+    }
+
+    expect(body.mode === "grounded", "did not land");
+    body.place(new Vector3(meal.x + 0.1, meal.y + 0.125, meal.z), 0, "grounded");
+    const before = life.stamina.droppings;
+    await wait(50);
+    await press("eat", 900);
+    const gained = life.stamina.droppings - before;
+    expect(gained > 0, "did not eat");
+    await press("pause", 60);
+    expect(!game.playing, "not paused");
+    game.resume();
+
+    return `dropped, landed, ate ${gained}, paused`;
+  },
+
+  "7 a round ends with a result and a record"() {
+    const saved = { points: game.records.points, combo: game.records.combo };
+    game.records.points = 0;
+    game.play("timed");
+    life.score.hit("person", 10);
+    game.simulate(ROUND_TIME - 1);
+    expect(game.playing, "ended too early");
+    game.simulate(1.1);
+    const text = document.querySelector(".menu")!.textContent!;
+    const best = game.records.points;
+    // Playing by itself must not leave a record behind.
+    Object.assign(game.records, saved);
+    game.records.submit({ points: 0, combo: 0 });
+    expect(game.mode === "finished" && text.includes("Koniec rundy") && text.includes("Nowy rekord"), `${game.mode}: ${text.slice(0, 60)}`);
+    expect(best >= 120, `record ${best}`);
+
+    return `${best} points after ${ROUND_TIME} s`;
+  },
+
+  "7 the paused world stands still"() {
+    game.simulate(1);
+    game.pause();
+    const [person] = life.crowd.people;
+    const before = [body.position.y, person.x, person.stride, life.score.timeLeft].join();
+    game.simulate(2, "KeyW");
+    const after = [body.position.y, person.x, person.stride, life.score.timeLeft].join();
+    game.resume();
+    expect(before === after, `${before} → ${after}`);
+
+    return "nothing moved";
+  },
 };
 
 function expect(condition: boolean, message: string): void {
@@ -283,8 +354,7 @@ export async function check(only = ""): Promise<Result[]> {
   }
 
   input.usesTouch = matchMedia("(pointer: coarse)").matches;
-  game.restart();
-  game.pause();
+  game.quit();
 
   return results;
 }
@@ -296,6 +366,7 @@ export async function measure(seconds = 40): Promise<Record<string, string>> {
   let textures = 0;
   const begin = performance.now();
   let previous = begin;
+  input.usesTouch = true;
   game.play();
   start(0, 25, 100);
 
@@ -324,8 +395,8 @@ export async function measure(seconds = 40): Promise<Record<string, string>> {
     requestAnimationFrame(frame);
   });
 
-  game.restart();
-  game.pause();
+  input.usesTouch = matchMedia("(pointer: coarse)").matches;
+  game.quit();
   const sorted = times.slice(1).sort((a, b) => a - b);
   const at = (share: number) => `${sorted[Math.floor(sorted.length * share)].toFixed(1)} ms`;
 
