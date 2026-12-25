@@ -44,6 +44,11 @@ export class Pigeon {
     return this.controls.flap && this.body.mode === "flying" && !this.body.stunned;
   }
 
+  /** Number of downstrokes so far. */
+  get beats(): number {
+    return this.model.beats;
+  }
+
   /** Bank angle as drawn. */
   get roll(): number {
     return this.model.object.rotation.z;

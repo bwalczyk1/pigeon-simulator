@@ -37,6 +37,8 @@ export class PigeonModel {
   private readonly toon = createToonMaterial();
   private readonly outline = createOutlineMaterial();
   private time = 0;
+  /** Number of downstrokes so far. */
+  beats = 0;
   private flapPhase = 0;
   private flapAmount = 0;
   private stride = 0;
@@ -151,7 +153,11 @@ export class PigeonModel {
     const fluttering = pose.braking && !pose.grounded && pose.speed < 8;
     const flapping = !pose.grounded && (pose.flapping || fluttering);
     const frequency = pose.takingOff || fluttering ? 7.5 : 4.6 + clamp(1 - pose.speed / 16, 0, 1) * 1.8;
-    this.flapPhase += dt * frequency * Math.PI * 2;
+    const phase = this.flapPhase + dt * frequency * Math.PI * 2;
+    // The sound belongs to the moment when the wings start to press down.
+    const turnedDown = Math.floor(phase / (Math.PI * 2) - 0.25) > Math.floor(this.flapPhase / (Math.PI * 2) - 0.25);
+    this.beats += Number(turnedDown && this.flapAmount > 0.3);
+    this.flapPhase = phase;
     this.flapAmount = damp(this.flapAmount, flapping ? 1 : 0, flapping ? 18 : 9, dt);
 
     const beat = Math.sin(this.flapPhase);

@@ -1,0 +1,311 @@
+import type { Vector3 } from "three";
+
+/** Distance at which a sound is half as loud as next to the ear. */
+const HALF_DISTANCE = 9;
+/** Anything quieter is not worth playing. */
+const INAUDIBLE = 0.02;
+const MOST_VOICES = 28;
+
+/** How loud something is over a distance in metres. */
+export function loudness(distance: number): number {
+  return 1 / (1 + (distance / HALF_DISTANCE) ** 1.6);
+}
+
+interface Tone {
+  type: OscillatorType;
+  /** Pitch in hertz from start to end. */
+  from: number;
+  to: number;
+  time: number;
+  gain: number;
+  delay?: number;
+  /** Trembling of the pitch: hertz up and down, and times per second. */
+  vibrato?: [depth: number, speed: number];
+  filter?: { type: BiquadFilterType; frequency: number; q?: number };
+}
+
+interface Noise {
+  from: number;
+  to: number;
+  time: number;
+  gain: number;
+  delay?: number;
+  type?: BiquadFilterType;
+  q?: number;
+}
+
+/** All sounds are computed, so there is nothing to download and nobody to credit. */
+export class Sound {
+  private context: AudioContext | null = null;
+  private master!: GainNode;
+  private noise!: AudioBuffer;
+  private wind!: { gain: GainNode; filter: BiquadFilterNode };
+  private crowd!: GainNode;
+  private volume = 0.7;
+  private voices = 0;
+  private readonly ear = { x: 0, y: 0, z: 0, yaw: 0 };
+
+  /** Browsers allow sound only after a click, key or tap. Safe to call many times. */
+  start(): void {
+    if (!this.context) {
+      try {
+        this.context = new AudioContext({ latencyHint: "interactive" });
+      } catch (error) {
+        console.info("no sound", error);
+
+        return;
+      }
+
+      this.setUp(this.context);
+    }
+
+    void this.context.resume().catch(() => {});
+  }
+
+  /** Silence while the game is paused or the page hidden. */
+  pause(): void {
+    void this.context?.suspend().catch(() => {});
+  }
+
+  setVolume(volume: number): void {
+    this.volume = volume;
+
+    if (this.context) {
+      this.master.gain.setTargetAtTime(volume, this.context.currentTime, 0.03);
+    }
+  }
+
+  /** Call once per frame: where the listener is, how fast it flies and how high above the crowd. */
+  update({ x, y, z }: Vector3, yaw: number, speed: number, height: number): void {
+    Object.assign(this.ear, { x, y, z, yaw });
+
+    if (!this.context) {
+      return;
+    }
+
+    const now = this.context.currentTime;
+    const rush = Math.min(1, Math.max(0, speed - 3) / 25);
+    this.wind.gain.gain.setTargetAtTime(rush ** 1.5 * 0.5, now, 0.12);
+    this.wind.filter.frequency.setTargetAtTime(260 + rush * 1100, now, 0.12);
+    this.crowd.gain.setTargetAtTime(0.055 / (1 + Math.max(0, height) / 14), now, 0.4);
+  }
+
+  flap(strength = 1): void {
+    this.hiss({ from: 900, to: 260, time: 0.11, gain: 0.2 * strength, q: 0.9 });
+  }
+
+  takeOff(): void {
+    for (let i = 0; i < 5; i++) {
+      this.hiss({ from: 1300, to: 420, time: 0.075, gain: 0.26 - i * 0.03, delay: i * 0.085 });
+    }
+  }
+
+  land(): void {
+    this.tone({ type: "sine", from: 150, to: 60, time: 0.09, gain: 0.25 });
+    this.hiss({ from: 700, to: 300, time: 0.08, gain: 0.16 });
+  }
+
+  bump(): void {
+    this.tone({ type: "sine", from: 210, to: 55, time: 0.16, gain: 0.5 });
+    this.hiss({ from: 500, to: 160, time: 0.12, gain: 0.35, type: "lowpass" });
+  }
+
+  peck(): void {
+    this.tone({ type: "triangle", from: 1500, to: 700, time: 0.035, gain: 0.22 });
+    this.hiss({ from: 3200, to: 1800, time: 0.05, gain: 0.12, delay: 0.02 });
+  }
+
+  coo(): void {
+    const pitch = 330 + Math.random() * 50;
+    const filter = { type: "lowpass", frequency: 900 } as const;
+    this.tone({ type: "triangle", from: pitch, to: pitch * 1.12, time: 0.24, gain: 0.16, vibrato: [16, 24], filter });
+    this.tone({ type: "triangle", from: pitch * 1.25, to: pitch * 0.92, time: 0.5, gain: 0.2, delay: 0.27, vibrato: [22, 27], filter });
+    this.tone({ type: "triangle", from: pitch, to: pitch * 0.85, time: 0.2, gain: 0.12, delay: 0.8, vibrato: [12, 24], filter });
+  }
+
+  drop(): void {
+    this.tone({ type: "sine", from: 760, to: 210, time: 0.16, gain: 0.26 });
+  }
+
+  empty(): void {
+    this.tone({ type: "square", from: 170, to: 120, time: 0.08, gain: 0.05 });
+  }
+
+  splat(at: Vector3): void {
+    this.hiss({ from: 1500, to: 240, time: 0.17, gain: 0.6, type: "lowpass", q: 3 }, at);
+    this.tone({ type: "sine", from: 260, to: 70, time: 0.13, gain: 0.35 }, at);
+  }
+
+  /** Somebody complains; `size` is 1 for an adult. */
+  yell(at: Vector3, size: number): void {
+    const pitch = (170 + Math.random() * 130) / size;
+    const vowel = { type: "bandpass", frequency: 780 + Math.random() * 500, q: 2.2 } as const;
+    this.tone({ type: "sawtooth", from: pitch * 1.1, to: pitch * 1.7, time: 0.13, gain: 0.7, filter: vowel }, at);
+    this.tone({ type: "sawtooth", from: pitch * 1.7, to: pitch * 0.9, time: 0.38, gain: 0.8, delay: 0.12, vibrato: [9, 9], filter: vowel }, at);
+  }
+
+  whoosh(): void {
+    this.hiss({ from: 500, to: 2200, time: 0.22, gain: 0.3, q: 1.4 });
+  }
+
+  /** Wings of another pigeon. */
+  flutter(at: Vector3): void {
+    for (let i = 0; i < 4; i++) {
+      this.hiss({ from: 1500, to: 600, time: 0.06, gain: 0.3, delay: i * 0.075 + Math.random() * 0.02 }, at);
+    }
+  }
+
+  /** Higher with every hit in a row. */
+  points(multiplier: number): void {
+    const base = 523 * 2 ** ([0, 2, 4, 7, 9, 12][multiplier - 1] / 12);
+    this.tone({ type: "triangle", from: base, to: base, time: 0.12, gain: 0.17 });
+    this.tone({ type: "triangle", from: base * 1.5, to: base * 1.5, time: 0.22, gain: 0.17, delay: 0.09 });
+  }
+
+  tick(): void {
+    this.tone({ type: "square", from: 880, to: 880, time: 0.04, gain: 0.05 });
+  }
+
+  /** End of a round. */
+  finish(isRecord: boolean): void {
+    const melody = isRecord ? [523, 659, 784, 1047, 784, 1047] : [784, 659, 523];
+
+    for (const [i, pitch] of melody.entries()) {
+      this.tone({ type: "triangle", from: pitch, to: pitch, time: 0.24, gain: 0.22, delay: i * 0.15 });
+    }
+  }
+
+  private setUp(context: AudioContext): void {
+    this.master = context.createGain();
+    this.master.gain.value = this.volume;
+    const limiter = context.createDynamicsCompressor();
+    this.master.connect(limiter).connect(context.destination);
+
+    this.noise = context.createBuffer(1, context.sampleRate * 2, context.sampleRate);
+    const samples = this.noise.getChannelData(0);
+
+    for (let i = 0; i < samples.length; i++) {
+      samples[i] = Math.random() * 2 - 1;
+    }
+
+    const loop = (type: BiquadFilterType, frequency: number, q: number) => {
+      const source = context.createBufferSource();
+      source.buffer = this.noise;
+      source.loop = true;
+      const filter = context.createBiquadFilter();
+      filter.type = type;
+      filter.frequency.value = frequency;
+      filter.Q.value = q;
+      const gain = context.createGain();
+      gain.gain.value = 0;
+      source.connect(filter).connect(gain).connect(this.master);
+      source.start();
+
+      return { gain, filter };
+    };
+
+    this.wind = loop("bandpass", 300, 0.6);
+    // Voices of many people melt into something like this.
+    const murmur = loop("bandpass", 420, 1.1);
+    this.crowd = murmur.gain;
+    const swell = context.createOscillator();
+    const depth = context.createGain();
+    swell.frequency.value = 0.23;
+    depth.gain.value = 110;
+    swell.connect(depth).connect(murmur.filter.frequency);
+    swell.start();
+  }
+
+  private tone({ type, from, to, time, gain, delay = 0, vibrato, filter }: Tone, at?: Vector3): void {
+    this.play(at, gain, delay, time, (context, output, start) => {
+      const source = context.createOscillator();
+      source.type = type;
+      source.frequency.setValueAtTime(from, start);
+      source.frequency.exponentialRampToValueAtTime(to, start + time);
+
+      if (vibrato) {
+        const [depth, speed] = vibrato;
+        const wobble = context.createOscillator();
+        const amount = context.createGain();
+        wobble.frequency.value = speed;
+        amount.gain.value = depth;
+        wobble.connect(amount).connect(source.frequency);
+        wobble.start(start);
+        wobble.stop(start + time + 0.05);
+      }
+
+      if (filter) {
+        const shape = context.createBiquadFilter();
+        shape.type = filter.type;
+        shape.frequency.value = filter.frequency;
+        shape.Q.value = filter.q ?? 1;
+        source.connect(shape).connect(output);
+      } else {
+        source.connect(output);
+      }
+
+      return source;
+    });
+  }
+
+  private hiss({ from, to, time, gain, delay = 0, type = "bandpass", q = 1 }: Noise, at?: Vector3): void {
+    this.play(at, gain, delay, time, (context, output, start) => {
+      const source = context.createBufferSource();
+      source.buffer = this.noise;
+      source.loop = true;
+      source.loopStart = Math.random();
+      const filter = context.createBiquadFilter();
+      filter.type = type;
+      filter.Q.value = q;
+      filter.frequency.setValueAtTime(from, start);
+      filter.frequency.exponentialRampToValueAtTime(to, start + time);
+      source.connect(filter).connect(output);
+
+      return source;
+    });
+  }
+
+  /** Starts a source with a quick attack and a soft end, placed around the listener. */
+  private play(
+    at: Vector3 | undefined,
+    gain: number,
+    delay: number,
+    time: number,
+    create: (context: AudioContext, output: AudioNode, start: number) => AudioScheduledSourceNode,
+  ): void {
+    const { context, ear } = this;
+
+    if (!context || context.state !== "running" || this.voices >= MOST_VOICES) {
+      return;
+    }
+
+    const dx = at ? at.x - ear.x : 0;
+    const dz = at ? at.z - ear.z : 0;
+    const distance = at ? Math.hypot(dx, at.y - ear.y, dz) : 0;
+    const volume = gain * loudness(distance);
+
+    if (volume < INAUDIBLE * gain) {
+      return;
+    }
+
+    const start = context.currentTime + delay;
+    const envelope = context.createGain();
+    envelope.gain.setValueAtTime(0.0001, start);
+    envelope.gain.exponentialRampToValueAtTime(volume, start + Math.min(0.012, time * 0.2));
+    envelope.gain.exponentialRampToValueAtTime(0.0001, start + time);
+    const pan = context.createStereoPanner();
+    // How far to the right of the view the sound is.
+    pan.pan.value = distance > 0.5 ? ((dx * Math.cos(ear.yaw) - dz * Math.sin(ear.yaw)) / distance) * 0.7 : 0;
+    envelope.connect(pan).connect(this.master);
+    const source = create(context, envelope, start);
+    this.voices++;
+
+    source.onended = () => {
+      this.voices--;
+      pan.disconnect();
+    };
+
+    source.start(start);
+    source.stop(start + time + 0.03);
+  }
+}
