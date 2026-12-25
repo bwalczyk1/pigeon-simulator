@@ -82,8 +82,9 @@ export class Life {
     });
   }
 
-  /** Starts counting anew; people and pigeons just carry on. */
+  /** Starts counting anew, with people and pigeons around wherever the player is now. */
   reset(): void {
+    this.started = false;
     this.score.reset();
     this.stamina.reset();
     this.droppings.clear();
@@ -102,6 +103,7 @@ export class Life {
     if (!this.started) {
       this.started = true;
       this.crowd.fill(position, level.people);
+      this.flock.gather(position, level.pigeons, this.meals);
     }
 
     const events: LifeEvent[] = [];

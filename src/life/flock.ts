@@ -122,6 +122,13 @@ export class Flock {
     return leaving;
   }
 
+  /** Brings all groups to the player at once, before anybody gets to see them. */
+  gather(center: { x: number; z: number }, wanted: number, meals: Meals | null): void {
+    for (let i = 0; i < 20; i++) {
+      this.populate(center, Math.floor(wanted / GROUP_SIZE), meals);
+    }
+  }
+
   update(viewpoint: Vector3, alpha: number, contourDistance: number): void {
     const { birds } = this;
 
