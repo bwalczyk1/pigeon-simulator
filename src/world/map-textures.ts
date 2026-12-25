@@ -9,9 +9,11 @@ export class MapTextures {
   private readonly loader: KTX2Loader;
   private readonly uploader: TextureUploader;
   private readonly baseUrl: string;
+  private readonly maxSize: number;
 
   constructor(renderer: WebGLRenderer, baseUrl: string) {
     this.baseUrl = baseUrl;
+    this.maxSize = renderer.capabilities.maxTextureSize;
     this.uploader = new TextureUploader(renderer);
 
     this.loader = new KTX2Loader()
@@ -22,6 +24,7 @@ export class MapTextures {
 
   async load(file: string): Promise<CompressedTexture> {
     const texture = await this.loader.loadAsync(`${this.baseUrl}/${file}`);
+    this.fit(texture);
     texture.anisotropy = 8;
     await this.uploader.add(texture);
 
@@ -32,11 +35,21 @@ export class MapTextures {
   update(): void {
     this.uploader.update();
   }
+
+  /** Leaves out the mipmaps that are too large for the graphics card, as on some phones. */
+  private fit(texture: CompressedTexture): void {
+    const mipmaps = texture.mipmaps as { width: number; height: number }[];
+    const fitting = mipmaps.filter(({ width, height }) => Math.max(width, height) <= this.maxSize);
+
+    if (fitting.length < mipmaps.length) {
+      const [{ width, height }] = fitting;
+      texture.mipmaps = fitting as typeof texture.mipmaps;
+      Object.assign(texture.image as object, { width, height });
+    }
+  }
 }
 
 /** Bytes used on the graphics card. */
-export function textureSize(texture: { mipmaps?: unknown[] | null } | null): number {
-  const mipmaps = (texture?.mipmaps ?? []) as { data: { byteLength: number } }[];
-
-  return mipmaps.reduce((sum, { data }) => sum + data.byteLength, 0);
+export function textureSize(texture: { userData: Record<string, unknown> } | null): number {
+  return (texture?.userData.bytes as number | undefined) ?? 0;
 }

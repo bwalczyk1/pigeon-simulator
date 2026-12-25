@@ -16,6 +16,7 @@ import {
 import { SUN_DIRECTION } from "../world/sun.ts";
 import type { SquareInfo } from "../world/tile-format.ts";
 
+/** Half of it on graphics cards with little memory. */
 const SIZE = 4096;
 
 /** Presses models flat on the ground along the light, each at the height of its own origin. */
@@ -62,8 +63,9 @@ export function drawShadowMask(
   { bounds: { minX, maxX, minZ, maxZ } }: SquareInfo,
 ): Texture {
   const options = { format: RedFormat, minFilter: LinearFilter, magFilter: LinearFilter, depthBuffer: false } as const;
-  const smooth = new WebGLRenderTarget(SIZE, SIZE, { ...options, samples: 4 });
-  const mask = new WebGLRenderTarget(SIZE, SIZE, options);
+  const size = renderer.capabilities.maxTextureSize > SIZE ? SIZE : SIZE / 2;
+  const smooth = new WebGLRenderTarget(size, size, { ...options, samples: 4 });
+  const mask = new WebGLRenderTarget(size, size, options);
 
   const scene = new Scene();
   scene.overrideMaterial = material;

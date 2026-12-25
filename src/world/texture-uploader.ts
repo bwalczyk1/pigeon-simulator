@@ -42,6 +42,16 @@ export function cutIntoStrips(mipmaps: Mipmap[], maxBytes: number): TextureStrip
   });
 }
 
+/** The graphics card has its own copy, and hundreds of megabytes are more than a phone can spare. */
+function forgetPixels(texture: CompressedTexture): void {
+  const mipmaps = texture.mipmaps as Mipmap[];
+  texture.userData.bytes = mipmaps.reduce((sum, { data }) => sum + data.byteLength, 0);
+
+  for (const mipmap of mipmaps) {
+    mipmap.data = new Uint8Array();
+  }
+}
+
 interface Upload {
   texture: CompressedTexture;
   strips: TextureStrip[];
@@ -95,6 +105,7 @@ export class TextureUploader {
       }
 
       this.queue.shift();
+      forgetPixels(texture);
       done();
     }
   }
