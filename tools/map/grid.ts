@@ -49,6 +49,36 @@ export class Grid {
     return column >= 0 && row >= 0 && column < this.width && row < this.height;
   }
 
+  /** Index of the cell at a position, which has to lie within the grid. */
+  indexAt(x: number, z: number): number {
+    const column = Math.max(0, Math.min(this.width - 1, Math.floor((x - this.minX) / this.step)));
+    const row = Math.max(0, Math.min(this.height - 1, Math.floor((z - this.minZ) / this.step)));
+
+    return row * this.width + column;
+  }
+
+  /** The part within some bounds, which have to fall on the borders of cells. */
+  crop(bounds: { minX: number; maxX: number; minZ: number; maxZ: number }): Grid {
+    const part = Grid.covering(
+      {
+        minX: Math.max(bounds.minX, this.minX),
+        maxX: Math.min(bounds.maxX, this.minX + this.width * this.step),
+        minZ: Math.max(bounds.minZ, this.minZ),
+        maxZ: Math.min(bounds.maxZ, this.minZ + this.height * this.step),
+      },
+      this.step,
+    );
+
+    const from = this.indexAt(part.x(0), part.z(0));
+
+    for (let row = 0; row < part.height; row++) {
+      const start = from + row * this.width;
+      part.data.set(this.data.subarray(start, start + part.width), row * part.width);
+    }
+
+    return part;
+  }
+
   /** Bilinear interpolation; positions outside use the nearest cell. */
   sample(x: number, z: number): number {
     const column = Math.max(0, Math.min(this.width - 1, (x - this.minX) / this.step - 0.5));
@@ -138,68 +168,113 @@ function fillLevel(values: Float32Array, weights: Float32Array, width: number, h
 /** Runs `pick` over a sliding square window of 2 * radius + 1 cells, first along rows and then along columns. */
 function slide(grid: Grid, radius: number, pick: (a: number, b: number) => number): Grid {
   const { width, height } = grid;
-  const across = new Grid(grid);
-  const result = new Grid(grid);
+  const across = slideLines(grid.data, width, 1, height, width, radius, pick);
 
-  for (let row = 0; row < height; row++) {
-    for (let column = 0; column < width; column++) {
-      let value = grid.data[row * width + column];
+  return new Grid(grid, slideLines(across, height, width, width, 1, radius, pick));
+}
 
-      for (let k = Math.max(0, column - radius); k <= Math.min(width - 1, column + radius); k++) {
-        value = pick(value, grid.data[row * width + k]);
+/**
+ * The window is covered by the end of one block and the beginning of the next, whose results are known in advance.
+ * The time does not depend on the size of the window (van Herk and Gil-Werman).
+ */
+function slideLines(
+  source: Float32Array,
+  length: number,
+  stride: number,
+  lines: number,
+  lineStride: number,
+  radius: number,
+  pick: (a: number, b: number) => number,
+): Float32Array {
+  const target = new Float32Array(source.length);
+  const size = 2 * radius + 1;
+  const forward = new Float32Array(length);
+  const backward = new Float32Array(length);
+
+  for (let line = 0; line < lines; line++) {
+    const start = line * lineStride;
+
+    for (let i = 0; i < length; i++) {
+      const value = source[start + i * stride];
+      forward[i] = i % size === 0 ? value : pick(forward[i - 1], value);
+    }
+
+    for (let i = length - 1; i >= 0; i--) {
+      const value = source[start + i * stride];
+      backward[i] = i === length - 1 || i % size === size - 1 ? value : pick(backward[i + 1], value);
+    }
+
+    for (let i = 0; i < length; i++) {
+      const from = i - radius;
+      const to = i + radius;
+      let value: number;
+
+      if (from < 0 && to >= length) {
+        value = forward[0];
+
+        for (let k = 1; k < length; k++) {
+          value = pick(value, source[start + k * stride]);
+        }
+      } else if (from < 0) {
+        // Everything up to `to`, which may reach into the second block.
+        value = to < size ? forward[to] : pick(forward[size - 1], forward[to]);
+      } else if (to >= length) {
+        value = backward[from];
+        const next = (Math.floor(from / size) + 1) * size;
+
+        if (next < length) {
+          value = pick(value, backward[next]);
+        }
+      } else {
+        value = pick(backward[from], forward[to]);
       }
 
-      across.data[row * width + column] = value;
+      target[start + i * stride] = value;
     }
   }
 
-  for (let row = 0; row < height; row++) {
-    for (let column = 0; column < width; column++) {
-      let value = across.data[row * width + column];
-
-      for (let k = Math.max(0, row - radius); k <= Math.min(height - 1, row + radius); k++) {
-        value = pick(value, across.data[k * width + column]);
-      }
-
-      result.data[row * width + column] = value;
-    }
-  }
-
-  return result;
+  return target;
 }
 
 export const lowest = (grid: Grid, radius: number): Grid => slide(grid, radius, Math.min);
 export const highest = (grid: Grid, radius: number): Grid => slide(grid, radius, Math.max);
 
 export function blur(grid: Grid, radius: number): Grid {
-  let result = grid;
+  const { width, height } = grid;
+  let data = grid.data;
 
   // Three passes of a box filter are close to a Gaussian.
   for (let pass = 0; pass < 3; pass++) {
-    const across = new Grid(grid);
-    const next = new Grid(grid);
-
-    for (const [source, target, stride, length, lines, lineStride] of [
-      [result, across, 1, grid.width, grid.height, grid.width],
-      [across, next, grid.width, grid.height, grid.width, 1],
-    ] as [Grid, Grid, number, number, number, number][]) {
-      for (let line = 0; line < lines; line++) {
-        for (let i = 0; i < length; i++) {
-          const from = Math.max(0, i - radius);
-          const to = Math.min(length - 1, i + radius);
-          let sum = 0;
-
-          for (let k = from; k <= to; k++) {
-            sum += source.data[line * lineStride + k * stride];
-          }
-
-          target.data[line * lineStride + i * stride] = sum / (to - from + 1);
-        }
-      }
-    }
-
-    result = next;
+    data = average(average(data, width, 1, height, width, radius), height, width, width, 1, radius);
   }
 
-  return result;
+  return new Grid(grid, data);
+}
+
+function average(
+  source: Float32Array,
+  length: number,
+  stride: number,
+  lines: number,
+  lineStride: number,
+  radius: number,
+): Float32Array {
+  const target = new Float32Array(source.length);
+  const sums = new Float64Array(length + 1);
+
+  for (let line = 0; line < lines; line++) {
+    const start = line * lineStride;
+
+    for (let i = 0; i < length; i++) {
+      sums[i + 1] = sums[i] + source[start + i * stride];
+    }
+
+    for (let i = 0; i < length; i++) {
+      const from = Math.max(0, i - radius);
+      const to = Math.min(length, i + radius + 1);
+      target[start + i * stride] = (sums[to] - sums[from]) / (to - from);
+    }
+  }
+
+  return target;
 }

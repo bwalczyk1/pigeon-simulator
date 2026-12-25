@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { cutMesh } from "../tools/map/cut.ts";
-import { fillHoles, Grid } from "../tools/map/grid.ts";
+import { blur, fillHoles, Grid, highest, lowest } from "../tools/map/grid.ts";
 import type { ObjMesh } from "../tools/map/obj.ts";
 import { distanceField, findGround } from "../tools/map/open-space.ts";
 import type { Point } from "../tools/map/osm.ts";
@@ -29,6 +29,38 @@ describe("Grid", () => {
     for (let i = 0; i < slope.data.length; i++) {
       expect(Math.abs(filled.data[i] - slope.data[i])).toBeLessThan(isHole(i) ? 2.5 : 1e-6);
     }
+  });
+});
+
+describe("sliding windows", () => {
+  const { sin, cos } = Math;
+  const wavy = new Grid({ minX: 0, minZ: 0, step: 1, width: 37, height: 23 }).map((_, i) => sin(i * 1.7) * 5 + cos(i * 0.31) * 3);
+
+  /** What the fast versions have to agree with. */
+  const slowly = (radius: number, combine: (values: number[]) => number) =>
+    wavy.map((_, i) => {
+      const values: number[] = [];
+
+      for (let row = Math.floor(i / 37) - radius; row <= Math.floor(i / 37) + radius; row++) {
+        for (let column = (i % 37) - radius; column <= (i % 37) + radius; column++) {
+          if (row >= 0 && column >= 0 && row < 23 && column < 37) {
+            values.push(wavy.data[row * 37 + column]);
+          }
+        }
+      }
+
+      return combine(values);
+    });
+
+  it.each([1, 3, 6, 11, 30])("find the lowest and highest value within %i cells", (radius) => {
+    expect([...lowest(wavy, radius).data]).toEqual([...slowly(radius, (values) => Math.min(...values)).data]);
+    expect([...highest(wavy, radius).data]).toEqual([...slowly(radius, (values) => Math.max(...values)).data]);
+  });
+
+  it("keeps the average when blurring", () => {
+    const flat = blur(wavy.map(() => 4), 5);
+
+    expect(Math.max(...flat.data.map((value) => Math.abs(value - 4)))).toBeLessThan(1e-5);
   });
 });
 
