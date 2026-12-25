@@ -12,31 +12,47 @@ import { archivePath, outputDirectory, run, sheetTextures, tileKey, unpackSheet 
 const KTX = "tools/bin/ktx-4.4.2/bin/ktx";
 const THREADS = Math.max(1, cpus().length - 2);
 
-/** Texture detail levels: 0 is the original resolution, 1 is half of it. */
-export const TEXTURE_LEVELS = [
-  { divisor: 1, quality: 160 },
-  { divisor: 2, quality: 160 },
+export interface TextureLevel {
+  /** Divides the original resolution. */
+  divisor: number;
+  quality: number;
+  /** Median filter size in pixels; gives the photographs a flat, painted look. */
+  flatten: number;
+}
+
+export const TEXTURE_LEVELS: TextureLevel[] = [
+  { divisor: 1, quality: 160, flatten: 5 },
+  { divisor: 2, quality: 160, flatten: 3 },
 ];
 
 export function textureName(index: number, level: number): string {
   return `t${index}.l${level}.ktx2`;
 }
 
-export async function encode(source: string, target: string, divisor: number, quality: number): Promise<void> {
+export async function encode(source: string, target: string, level: TextureLevel): Promise<void> {
+  const { divisor, quality, flatten } = level;
   const partial = `${target}.part`;
   const { width, height } = await sharp(source, { limitInputPixels: false }).metadata();
   const base = { width: Math.max(4, width / divisor), height: Math.max(4, height / divisor) };
   const levels = Math.min(TEXTURE_MIPMAPS, Math.floor(Math.log2(Math.max(base.width, base.height))) + 1);
-  const files = Array.from({ length: levels }, (_, level) => `${target}.${level}.raw`);
+  const files = Array.from({ length: levels }, (_, mipmap) => `${target}.${mipmap}.raw`);
 
-  for (const [level, file] of files.entries()) {
-    const size = { width: Math.max(1, base.width >> level), height: Math.max(1, base.height >> level) };
+  const scaled = await sharp(source, { limitInputPixels: false })
+    .resize({ ...base, fit: "fill" })
+    .removeAlpha()
+    .raw()
+    .toBuffer();
 
-    const pixels = await sharp(source, { limitInputPixels: false })
-      .resize({ ...size, fit: "fill" })
-      .removeAlpha()
-      .raw()
-      .toBuffer();
+  const raw = { ...base, channels: 3 as const };
+  const painted = await sharp(scaled, { raw, limitInputPixels: false }).median(flatten).raw().toBuffer();
+
+  for (const [mipmap, file] of files.entries()) {
+    const size = { width: Math.max(1, base.width >> mipmap), height: Math.max(1, base.height >> mipmap) };
+
+    const pixels =
+      mipmap === 0
+        ? painted
+        : await sharp(painted, { raw, limitInputPixels: false }).resize({ ...size, fit: "fill" }).raw().toBuffer();
 
     await writeFile(file, pixels);
   }
@@ -58,14 +74,13 @@ export async function encode(source: string, target: string, divisor: number, qu
 async function buildSheetTextures(config: MapConfig, sheet: string, level: number): Promise<void> {
   const directory = await unpackSheet(config, sheet);
   const target = join(outputDirectory(config), tileKey(sheet));
-  const { divisor, quality } = TEXTURE_LEVELS[level];
   await mkdir(target, { recursive: true });
 
   for (const [index, { file }] of (await sheetTextures(directory)).entries()) {
     const output = join(target, textureName(index, level));
 
     if (!existsSync(output)) {
-      await encode(file, output, divisor, quality);
+      await encode(file, output, TEXTURE_LEVELS[level]);
     }
   }
 }
