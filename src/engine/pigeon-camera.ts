@@ -1,0 +1,103 @@
+import { MathUtils, type PerspectiveCamera, Vector3 } from "three";
+import { directionOf } from "../pigeon/pigeon-body.ts";
+import type { Collider } from "../world/collider.ts";
+import type { Input } from "./input.ts";
+
+const LOOK_SPEED = 0.0022;
+const CLEARANCE = 0.12;
+const FIELD_OF_VIEW = 62;
+const FIRST_PERSON_FIELD_OF_VIEW = 82;
+
+/** Eyes relative to the centre of the body. */
+const EYE_HEIGHT = 0.1;
+
+export type CameraMode = "third-person" | "first-person";
+
+export interface CameraTarget {
+  position: Vector3;
+  roll: number;
+  speed: number;
+  grounded: boolean;
+}
+
+/** Follows the pigeon from behind, avoiding walls, or looks through its eyes. */
+export class PigeonCamera {
+  mode: CameraMode = "third-person";
+  yaw = 0;
+  pitch = -0.1;
+  private distance = 1.6;
+  private readonly focus = new Vector3();
+  private readonly camera: PerspectiveCamera;
+  private readonly collider: Collider;
+
+  constructor(camera: PerspectiveCamera, collider: Collider) {
+    this.camera = camera;
+    this.collider = collider;
+  }
+
+  look(input: Input, sensitivity = 1): void {
+    const { x, y } = input.takeLook();
+    this.yaw -= x * LOOK_SPEED * sensitivity;
+    this.pitch = MathUtils.clamp(this.pitch - y * LOOK_SPEED * sensitivity, -1.35, 1.05);
+  }
+
+  /** Jumps to the target without easing. */
+  snap(target: CameraTarget): void {
+    this.focus.copy(target.position);
+    this.distance = this.wantedDistance(target);
+  }
+
+  toggleMode(): void {
+    this.mode = this.mode === "third-person" ? "first-person" : "third-person";
+    this.distance = 0.4;
+  }
+
+  update(target: CameraTarget, dt: number): void {
+    const firstPerson = this.mode === "first-person";
+
+    if (firstPerson) {
+      this.focus.copy(target.position);
+      this.camera.position.copy(target.position);
+      this.camera.position.y += EYE_HEIGHT;
+      this.camera.rotation.set(this.pitch, this.yaw, target.roll * 0.45, "YXZ");
+    } else {
+      this.follow(target, dt);
+    }
+
+    const speedUp = MathUtils.clamp((target.speed - 10) / 20, 0, 1) * 20;
+    const fieldOfView = (firstPerson ? FIRST_PERSON_FIELD_OF_VIEW : FIELD_OF_VIEW) + speedUp;
+    this.camera.fov = MathUtils.damp(this.camera.fov, fieldOfView, 4, dt);
+    this.camera.updateProjectionMatrix();
+  }
+
+  private follow(target: CameraTarget, dt: number): void {
+    // The focus trails a little, so that speed can be felt.
+    const stiffness = target.grounded ? 14 : 22;
+    this.focus.lerp(target.position, 1 - Math.exp(-stiffness * dt));
+
+    const pivot = this.focus.clone();
+    pivot.y += target.grounded ? 0.16 : 0.3;
+    const backwards = directionOf(this.yaw, this.pitch).negate();
+    const wanted = this.wantedDistance(target);
+    const obstacle = this.collider.raycast(pivot, backwards, wanted + CLEARANCE);
+    const free = obstacle ? Math.max(0.25, obstacle.distance - CLEARANCE) : wanted;
+
+    // Closing in has to be immediate, otherwise the camera would see through the wall.
+    this.distance = free < this.distance ? free : MathUtils.damp(this.distance, free, 4, dt);
+    this.camera.position.copy(pivot).addScaledVector(backwards, this.distance);
+    this.pushOut();
+    this.camera.rotation.set(this.pitch, this.yaw, 0, "YXZ");
+  }
+
+  private wantedDistance(target: CameraTarget): number {
+    return target.grounded ? 1.15 : 1.6 + target.speed * 0.022;
+  }
+
+  private pushOut(): void {
+    const contact = this.collider.sphereContact(this.camera.position, CLEARANCE);
+
+    if (contact) {
+      this.camera.position.addScaledVector(contact.normal, contact.depth);
+    }
+  }
+}
