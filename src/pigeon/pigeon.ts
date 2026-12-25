@@ -1,12 +1,12 @@
-import { CircleGeometry, MathUtils, Mesh, MeshBasicMaterial, Quaternion, type Scene, Vector3 } from "three";
+import { MathUtils, Quaternion, type Scene, Vector3 } from "three";
 import type { Input } from "../engine/input.ts";
 import type { Collider } from "../world/collider.ts";
+import { BlobShadow } from "./blob-shadow.ts";
 import { type FlightArea, IDLE_CONTROLS, PigeonBody, type PigeonControls } from "./pigeon-body.ts";
 import { PigeonModel } from "./pigeon-model.ts";
 import { TUNING } from "./tuning.ts";
 
 const UP = new Vector3(0, 1, 0);
-const SHADOW_RANGE = 40;
 const TAKEOFF_POSE_TIME = 0.5;
 
 /** The player: connects controls, physics and the animated model. */
@@ -16,7 +16,7 @@ export class Pigeon {
   readonly position = new Vector3();
   private readonly model = new PigeonModel();
   private readonly previous = { position: new Vector3(), yaw: 0, pitch: 0, roll: 0 };
-  private readonly shadow: Mesh<CircleGeometry, MeshBasicMaterial>;
+  private readonly shadow = new BlobShadow();
   private readonly collider: Collider;
   private readonly tilt = new Quaternion();
   private controls: PigeonControls = IDLE_CONTROLS;
@@ -27,23 +27,8 @@ export class Pigeon {
     this.collider = collider;
     this.body = new PigeonBody(collider, area);
     this.model.object.rotation.order = "YXZ";
-
-    this.shadow = new Mesh(
-      new CircleGeometry(0.12, 32).rotateX(-Math.PI / 2),
-      new MeshBasicMaterial({
-        color: "#141a2b",
-        transparent: true,
-        depthWrite: false,
-        toneMapped: false,
-        // The drawn surface may lie a few centimetres above the one used for collisions.
-        polygonOffset: true,
-        polygonOffsetFactor: -1,
-        polygonOffsetUnits: -30,
-      }),
-    );
-
-    this.shadow.renderOrder = 1;
-    scene.add(this.model.object, this.shadow);
+    BlobShadow.drawAbove(this.model.object);
+    scene.add(this.model.object, this.shadow.object);
   }
 
   set firstPerson(enabled: boolean) {
@@ -128,23 +113,8 @@ export class Pigeon {
       dt,
     );
 
-    this.updateShadow();
-  }
-
-  /** A soft disc below the pigeon, which also helps to judge the height. */
-  private updateShadow(): void {
-    const ground = this.collider.groundBelow(this.position, SHADOW_RANGE);
-    this.shadow.visible = ground !== null;
-
-    if (!ground) {
-      return;
-    }
-
-    const height = Math.max(0, ground.distance - TUNING.radius);
-    this.shadow.position.copy(ground.point).addScaledVector(ground.normal, 0.025);
-    this.shadow.quaternion.setFromUnitVectors(UP, ground.normal);
-    this.shadow.scale.setScalar(1 + Math.min(height, 1) * 0.5 + height * 0.05);
-    this.shadow.material.opacity = 0.45 * (1 - height / SHADOW_RANGE) ** 2;
+    const ground = this.collider.groundBelow(this.position, BlobShadow.RANGE);
+    this.shadow.update(ground, Math.max(0, (ground?.distance ?? 0) - TUNING.radius));
   }
 
   private remember(): void {
