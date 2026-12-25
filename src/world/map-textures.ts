@@ -13,7 +13,11 @@ export class MapTextures {
   constructor(renderer: WebGLRenderer, baseUrl: string) {
     this.baseUrl = baseUrl;
     this.uploader = new TextureUploader(renderer);
-    this.loader = new KTX2Loader().setTranscoderPath("/basis/").setWorkerLimit(WORKERS).detectSupport(renderer);
+
+    this.loader = new KTX2Loader()
+      .setTranscoderPath(`${import.meta.env.BASE_URL}basis/`)
+      .setWorkerLimit(WORKERS)
+      .detectSupport(renderer);
   }
 
   async load(file: string): Promise<CompressedTexture> {

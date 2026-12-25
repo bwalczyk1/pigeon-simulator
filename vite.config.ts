@@ -11,6 +11,8 @@ const basisTranscoder = {
 };
 
 export default defineConfig({
+  // Relative paths, so that the built game works in any directory of a web server.
+  base: "./",
   plugins: [basisTranscoder],
   build: { target: "es2023", chunkSizeWarningLimit: 1200 },
   test: { include: ["tests/**/*.test.ts"] },

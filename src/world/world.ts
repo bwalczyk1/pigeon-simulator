@@ -61,7 +61,7 @@ export class World {
   }
 
   static async load(renderer: WebGLRenderer, scene: Scene, mapId: string): Promise<World> {
-    const baseUrl = `/maps/${mapId}`;
+    const baseUrl = `${import.meta.env.BASE_URL}maps/${mapId}`;
     const response = await fetch(`${baseUrl}/manifest.json`);
 
     if (!response.ok || !response.headers.get("content-type")?.includes("json")) {
