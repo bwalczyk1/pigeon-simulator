@@ -13,7 +13,7 @@ npm run dev
 
 The first map build takes about half an hour, almost all of it spent on compressing textures. It can be interrupted:
 finished downloads and textures are skipped the next time. `npm run map:build -- --geometry-only` rebuilds just the
-geometry in about 30 seconds.
+geometry in about two minutes, `node tools/map/square.ts` only the surface of the square and what stands on it.
 
 `npm test` runs the unit tests, `npm run build` type-checks and creates a production build.
 
@@ -38,7 +38,11 @@ If the browser refuses to capture the mouse, hold a mouse button and drag to loo
 
 - `maps/` describes the available maps: which mesh sheets to use and where the origin is.
 - `tools/map/` turns the source sheets into tiles: three levels of detail, KTX2 textures and a collision mesh.
+- The scan melts people, umbrellas and stalls together with the ground. `tools/map/square.ts` cuts the whole square out,
+  finds the bare ground below, paints over everything that stood on it in the photographs and lays a smooth surface with
+  that picture. `tools/map/props.ts` finds out where the umbrellas, trees and stalls were.
 - `src/world/` streams the tiles by distance and answers collision queries.
+- `src/props/` contains our own models, which are put in those places: the Mickiewicz monument, stalls, lamps, benches.
 - `src/pigeon/` contains the flight model, the procedural pigeon and its animation. All parameters that decide how
   flying feels are in `src/pigeon/tuning.ts`.
 
@@ -47,3 +51,7 @@ If the browser refuses to capture the mouse, hold a mouse button and drag to loo
 The city model is the 3D mesh published by the Head Office of Geodesy and Cartography (GUGiK) at
 [geoportal.gov.pl](https://www.geoportal.gov.pl/pl/dane/3d-mesh/), captured on 3 October 2021 and processed by this
 project. It can be downloaded free of charge; confirm the terms with GUGiK before releasing the game commercially.
+
+The outline of the square and the positions of lamps, benches, trees, planters and bins come from
+[OpenStreetMap](https://www.openstreetmap.org/copyright), © OpenStreetMap contributors, available under the Open
+Database License. The build downloads them once into `data/raw`.
