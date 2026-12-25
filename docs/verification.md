@@ -25,4 +25,4 @@ e.g. `game.simulate(2, "KeyW")`.
 
 Performance target: 60 fps at 1080p on an Apple M4 and less than 700 MB of textures on a flight around the square.
 Measure on an idle machine: with all cores busy (e.g. during `npm run map:build`) macOS sometimes holds a frame back
-for a whole second.
+for a whole second. In the low power mode of macOS browsers draw 30 frames per second at most, whatever the game does.
