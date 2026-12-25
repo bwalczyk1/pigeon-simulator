@@ -22,6 +22,7 @@ geometry in about 30 seconds.
 | Key | In the air | On the ground |
 |---|---|---|
 | Mouse | direction of flight | look around |
+| Esc | menu | menu |
 | Space / W | flap | Space takes off, W walks |
 | A / D | turn | walk sideways |
 | S | brake and land | walk back |
@@ -30,6 +31,8 @@ geometry in about 30 seconds.
 | V | switch between third and first person | |
 | R | back to the start | |
 | F3, F4 | frame statistics, free camera | |
+
+If the browser refuses to capture the mouse, hold a mouse button and drag to look around.
 
 ## How it works
 
