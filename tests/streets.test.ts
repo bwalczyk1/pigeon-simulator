@@ -98,6 +98,13 @@ describe("findStreets", () => {
     expect(space.ground.sample(12, 18)).toBeCloseTo(0, 1);
   });
 
+  it("leaves alone what the map asks to keep", () => {
+    const pavilion: [number, number][] = [[24, 18], [36, 18], [36, 24], [24, 24]];
+
+    expect(space.inside.sample(30, 21)).toBeGreaterThan(1);
+    expect(findStreets(osm, view, null, [pavilion]).space.inside.sample(30, 21)).toBeLessThan(0);
+  });
+
   it("removes cars and umbrellas but keeps trees", () => {
     expect(clutter.heights.sample(12, 18)).toBeCloseTo(1.5, 1);
     expect(clutter.heights.sample(30, 30)).toBeCloseTo(2.8, 1);

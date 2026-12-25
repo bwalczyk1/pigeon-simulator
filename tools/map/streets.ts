@@ -16,7 +16,7 @@ import {
   saveOpenSpace,
   workDirectory,
 } from "./open-space.ts";
-import { isInside, loadOsm, type OsmObject } from "./osm.ts";
+import { isInside, loadOsm, type OsmObject, type Point } from "./osm.ts";
 import { findStreetProps, type StreetLayout } from "./props.ts";
 import { tileBounds, tileCenter, tileKey } from "./sheets.ts";
 
@@ -93,11 +93,15 @@ function findFixtures(heights: Grid, isOpen: (index: number) => boolean): Uint8A
   return fixtures;
 }
 
-/** Finds all streets of the map with everything that stands on them. `square` is cleaned separately. */
+/**
+ * Finds all streets of the map with everything that stands on them. `square` is cleaned separately, and whatever lies
+ * within the outlines of `keep` stays as scanned.
+ */
 export function findStreets(
   osm: OsmObject[],
   view: CityView,
   square: OpenSpace | null,
+  keep: Point[][] = [],
 ): { space: OpenSpace; clutter: Clutter } {
   const shape = view.low;
   const lines = osm.filter(({ tags, points }) => STREETS.test(tags.highway) && tags.area !== "yes" && points.length > 1);
@@ -110,9 +114,9 @@ export function findStreets(
   const reach = distanceToLines(shape, lines.map(({ points }) => points), STREET_REACH);
   const open = distanceField(shape, places.map(({ points }) => points));
 
-  const occupied = distanceField(
-    shape,
-    osm
+  const occupied = distanceField(shape, [
+    ...keep,
+    ...osm
       .filter(({ tags, points }) => {
         // Including roofs on posts, which are too low to be recognised by their height.
         const isBuilding = tags.building || tags["building:part"];
@@ -120,7 +124,7 @@ export function findStreets(
         return points.length > 3 && (isBuilding || GREENERY.test(tags.leisure) || tags.landuse === "grass");
       })
       .map(({ points }) => points),
-  );
+  ]);
 
   let inside = shape.map((_, i) => {
     const street = Math.max(STREET_REACH - reach.data[i], open.data[i]);
@@ -252,7 +256,7 @@ const isBush = ([r, g, b]: [number, number, number]) => g > r * 1.04 && g > b * 
 export async function buildStreets(config: MapConfig, square: OpenSpace | null): Promise<StreetLayout> {
   const osm = await loadOsm(config);
   const view = await loadCityView(config);
-  const { space, clutter } = findStreets(osm, view, square);
+  const { space, clutter } = findStreets(osm, view, square, config.square?.keep);
   const directory = workDirectory(config, "streets");
   await saveOpenSpace(config, "streets", space);
   await writeFile(join(directory, "clutter.f32"), new Uint8Array(clutter.heights.data.buffer));
