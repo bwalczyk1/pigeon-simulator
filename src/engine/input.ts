@@ -24,9 +24,7 @@ export class Input {
 
     canvas.addEventListener("mousedown", (event) => {
       if (!this.locked) {
-        this.requestLock();
-
-        return;
+        void this.requestLock();
       }
 
       this.press(`Mouse${event.button}`);
@@ -35,7 +33,8 @@ export class Input {
     addEventListener("mouseup", (event) => this.release(`Mouse${event.button}`));
 
     addEventListener("mousemove", (event) => {
-      if (this.locked) {
+      // Without a captured mouse, dragging still turns the view.
+      if (this.locked || this.isHeld("Mouse0", "Mouse2")) {
         this.look(event.movementX, event.movementY);
       }
     });
@@ -45,9 +44,13 @@ export class Input {
     return document.pointerLockElement === this.canvas;
   }
 
-  requestLock(): void {
-    // Rejected when the document is not focused; the next click simply retries.
-    Promise.resolve(this.canvas.requestPointerLock()).catch(() => undefined);
+  /** Captures the mouse. Browsers may refuse, e.g. right after Esc, so the game must not depend on it. */
+  async requestLock(): Promise<void> {
+    try {
+      await this.canvas.requestPointerLock();
+    } catch (error) {
+      console.info("mouse not captured, drag to look around", error);
+    }
   }
 
   press(code: string): void {

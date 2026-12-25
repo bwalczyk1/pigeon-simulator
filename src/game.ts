@@ -29,6 +29,8 @@ export class Game {
   private readonly startScreen: StartScreen;
   private readonly debugPanel: DebugPanel;
   private freeFlight = false;
+  /** View direction to return to when the menu closes. */
+  private playYaw = START.yaw;
 
   private constructor(canvas: HTMLCanvasElement, ui: HTMLElement, renderer: WebGLRenderer, scene: Scene, world: World) {
     this.renderer = renderer;
@@ -38,7 +40,7 @@ export class Game {
     this.freeCamera = new FreeCamera(this.camera);
     this.view = new PigeonCamera(this.camera, world.collider);
     this.pigeon = new Pigeon(scene, world.collider, world.area);
-    this.startScreen = new StartScreen(ui, world.manifest.name, () => this.input.requestLock());
+    this.startScreen = new StartScreen(ui, world.manifest.name, () => this.play());
     this.debugPanel = new DebugPanel(ui);
     this.restart();
 
@@ -46,8 +48,9 @@ export class Game {
     this.resize();
 
     document.addEventListener("pointerlockchange", () => {
-      this.playing = this.input.locked;
-      this.startScreen.visible = !this.playing;
+      if (!this.input.locked) {
+        this.pause();
+      }
     });
   }
 
@@ -66,10 +69,34 @@ export class Game {
     return this.world.collisionTiles >= TILES_TO_START;
   }
 
+  play(): void {
+    if (this.playing) {
+      return;
+    }
+
+    // Undoes the camera circling behind the menu, which must not change the course.
+    this.view.yaw = this.playYaw;
+    this.playing = true;
+    this.startScreen.visible = false;
+    this.input.takeLook();
+    void this.input.requestLock();
+  }
+
+  pause(): void {
+    if (!this.playing) {
+      return;
+    }
+
+    this.playYaw = this.view.yaw;
+    this.playing = false;
+    this.startScreen.visible = true;
+  }
+
   restart(): void {
     this.pigeon.place(START.position, START.yaw);
     this.pigeon.body.velocity.set(-Math.sin(START.yaw), 0, -Math.cos(START.yaw)).multiplyScalar(9);
     this.view.yaw = START.yaw;
+    this.playYaw = START.yaw;
     this.view.pitch = -0.12;
     this.view.snap(this.cameraTarget());
   }
@@ -79,6 +106,10 @@ export class Game {
 
     if (input.wasPressed("F4")) {
       this.toggleFreeFlight();
+    }
+
+    if (input.wasPressed("Escape")) {
+      this.pause();
     }
 
     if (this.freeFlight) {
