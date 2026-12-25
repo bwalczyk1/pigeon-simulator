@@ -7,6 +7,12 @@
  */
 export const POSITION_STEP = 1 / 256;
 
+/** The smooth surface of the square is wider than a tile, so its horizontal grid is coarser. */
+export const SQUARE_STEPS: PositionSteps = [1 / 64, 1 / 256, 1 / 64];
+
+/** Size of one position unit along x, y and z in metres. */
+export type PositionSteps = [x: number, y: number, z: number];
+
 /** x, y, z, padding as int16, followed by u, v as uint16 or r, g, b, a as uint8. */
 export const VERTEX_STRIDE = 12;
 
@@ -25,6 +31,8 @@ export interface GeometryInfo {
   indices: number;
   /** Size of the encoded vertex data; the encoded indices follow it. */
   vertexBytes: number;
+  /** POSITION_STEP along every axis when missing. */
+  steps?: PositionSteps;
 }
 
 export interface TexturedLevel extends GeometryInfo {
@@ -44,9 +52,25 @@ export interface TileInfo {
   collision: GeometryInfo;
 }
 
+/** Smooth surface that replaces the scan in the open space of the map. */
+export interface SquareInfo {
+  center: { x: number; z: number };
+  /** Rectangle covered by the texture. */
+  bounds: { minX: number; maxX: number; minZ: number; maxZ: number };
+  surface: GeometryInfo;
+  texture: string;
+  /** Direction of the rows of paving slabs in radians from the x axis towards z. */
+  pavingAngle: number;
+  /** Round ornaments that have no slabs. */
+  rosettes: { x: number; z: number; radius: number }[];
+  /** Placement of our own models. */
+  props: string;
+}
+
 export interface MapManifest {
   id: string;
   name: string;
   tileSize: number;
   tiles: TileInfo[];
+  square?: SquareInfo;
 }

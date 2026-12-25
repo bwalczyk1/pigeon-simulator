@@ -21,6 +21,8 @@ export interface TextureLevel {
   quality: number;
   /** Median filter size in pixels; gives the photographs a flat, painted look. */
   flatten: number;
+  /** TEXTURE_MIPMAPS when missing. */
+  mipmaps?: number;
 }
 
 export const TEXTURE_LEVELS: TextureLevel[] = [
@@ -33,11 +35,11 @@ export function textureName(index: number, level: number): string {
 }
 
 export async function encode(source: string, target: string, level: TextureLevel): Promise<void> {
-  const { divisor, quality, flatten } = level;
+  const { divisor, quality, flatten, mipmaps = TEXTURE_MIPMAPS } = level;
   const partial = `${target}.part`;
   const { width, height } = await sharp(source, { limitInputPixels: false }).metadata();
   const base = { width: Math.max(4, width / divisor), height: Math.max(4, height / divisor) };
-  const levels = Math.min(TEXTURE_MIPMAPS, Math.floor(Math.log2(Math.max(base.width, base.height))) + 1);
+  const levels = Math.min(mipmaps, Math.floor(Math.log2(Math.max(base.width, base.height))) + 1);
   const files = Array.from({ length: levels }, (_, mipmap) => `${target}.${mipmap}.raw`);
 
   const scaled = await sharp(source, { limitInputPixels: false })

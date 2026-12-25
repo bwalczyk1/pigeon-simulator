@@ -16,4 +16,27 @@ export const krakowRynek: MapConfig = {
   sheetSize: 200,
   origin: { e: 7423920, n: 5547810, h: 210 },
   osmBounds: { south: 50.0598, west: 19.9345, north: 50.0635, east: 19.9405 },
+
+  square: {
+    bounds: { minX: -146, maxX: 142, minZ: -146, maxZ: 150 },
+    // The Main Square and St. Mary's Square.
+    outlines: [201133718, 122519148],
+
+    keep: [
+      // Town Hall Tower with its pavilion and stairs.
+      [[-75.6, 1.6], [-67, -1.6], [-60.1, 0.8], [-61.8, 8.1], [-67, 18.7], [-71.5, 26.3], [-82.2, 22.4], [-78.8, 11.4]],
+    ],
+
+    pavingAngle: 0.436,
+    // Mickiewicz looks at St. Mary's Basilica.
+    monumentFacing: -0.26,
+    fountain: 374515882,
+    pretzelCarts: [[43.7, -40.5], [102.7, -26.6], [86, 8], [81.8, 14.4], [52, 31], [42, 48]],
+    flowerTents: [
+      [50.4, -31.9], [48.8, -18.7], [70.2, -20.2], [67.7, -17.9], [79.3, -19.6], [63.1, -10.8], [72, -6.5],
+    ],
+
+    // Around the Mickiewicz monument.
+    rosettes: [{ x: 42.33, z: 12.63, radius: 12.9 }],
+  },
 };

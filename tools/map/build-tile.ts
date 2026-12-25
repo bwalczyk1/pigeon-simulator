@@ -2,6 +2,7 @@ import { mkdir, writeFile } from "node:fs/promises";
 import { basename, join } from "node:path";
 import type { MapConfig } from "../../maps/map-config.ts";
 import type { GeometryInfo, TexturedLevel, TileInfo } from "../../src/world/tile-format.ts";
+import { cutMesh } from "./cut.ts";
 import {
   type EncodedGeometry,
   encodeCollision,
@@ -12,6 +13,8 @@ import {
   surface,
   weld,
 } from "./geometry.ts";
+import type { ObjMesh } from "./obj.ts";
+import { cutValue, loadOpenSpace, wallFoot } from "./open-space.ts";
 import { loadSheet, outputDirectory, sheetTextures, tileCenter, tileKey, unpackSheet } from "./sheets.ts";
 import { textureName } from "./textures.ts";
 import { sampleVertexColors } from "./vertex-colors.ts";
@@ -24,6 +27,32 @@ const TEXTURED_LEVELS = [
 
 const COLORED_LEVEL = { share: 0.25, maxError: 0.5 };
 const COLLISION_LEVEL = { share: 0, maxError: 0.05 };
+
+/** The scanned sheet without the part that is replaced by the smooth surface of the square. */
+async function loadCleanSheet(config: MapConfig, sheet: string, center: { x: number; z: number }): Promise<ObjMesh> {
+  const mesh = await loadSheet(config, sheet);
+  const { square } = config;
+  const half = config.sheetSize / 2;
+
+  const isAffected =
+    square &&
+    center.x + half > square.bounds.minX &&
+    center.x - half < square.bounds.maxX &&
+    center.z + half > square.bounds.minZ &&
+    center.z - half < square.bounds.maxZ;
+
+  if (!isAffected) {
+    return mesh;
+  }
+
+  const space = await loadOpenSpace(config, square);
+
+  return cutMesh(
+    mesh,
+    (x, y, z) => cutValue(space, x, y, z),
+    (x, y, z) => wallFoot(space, x, y, z),
+  );
+}
 
 /** Converts one source sheet into all geometry files of a tile. */
 export async function buildTile(config: MapConfig, sheet: string): Promise<TileInfo> {
@@ -43,7 +72,7 @@ export async function buildTile(config: MapConfig, sheet: string): Promise<TileI
     };
   };
 
-  const mesh = await loadSheet(config, sheet);
+  const mesh = await loadCleanSheet(config, sheet, center);
   const textures = await sheetTextures(await unpackSheet(config, sheet));
   const textureFiles = new Map(textures.map(({ material, file }) => [material, file]));
   const textureOrder = new Map(textures.map(({ material }, index) => [material, index]));

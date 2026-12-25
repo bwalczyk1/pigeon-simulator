@@ -1,5 +1,5 @@
 import { MeshoptEncoder, MeshoptSimplifier } from "meshoptimizer";
-import { COLLISION_STRIDE, POSITION_STEP, VERTEX_STRIDE } from "../../src/world/tile-format.ts";
+import { COLLISION_STRIDE, POSITION_STEP, type PositionSteps, VERTEX_STRIDE } from "../../src/world/tile-format.ts";
 import type { ObjMesh } from "./obj.ts";
 
 await Promise.all([MeshoptEncoder.ready, MeshoptSimplifier.ready]);
@@ -136,6 +136,7 @@ function encode(
   source: Uint32Array,
   stride: number,
   writeExtra: VertexWriter,
+  steps: PositionSteps = [POSITION_STEP, POSITION_STEP, POSITION_STEP],
 ): EncodedGeometry {
   const indices = source.slice();
   const [remap, unique] = MeshoptEncoder.reorderMesh(indices, true, false);
@@ -150,7 +151,7 @@ function encode(
     const offset = remap[vertex] * stride;
 
     for (let axis = 0; axis < 3; axis++) {
-      const value = Math.round(positions[vertex * 3 + axis] / POSITION_STEP);
+      const value = Math.round(positions[vertex * 3 + axis] / steps[axis]);
 
       if (value < -32768 || value > 32767) {
         throw new Error(`position ${positions[vertex * 3 + axis]} m does not fit into the tile format`);
@@ -171,12 +172,14 @@ function encode(
   return { bytes, vertices: unique, indices: indices.length, vertexBytes: encodedVertices.length };
 }
 
-export function encodeTextured(mesh: WeldedMesh, indices: Uint32Array): EncodedGeometry {
-  return encode(mesh.positions, indices, VERTEX_STRIDE, (view, offset, vertex) => {
+export function encodeTextured(mesh: WeldedMesh, indices: Uint32Array, steps?: PositionSteps): EncodedGeometry {
+  const writeUv: VertexWriter = (view, offset, vertex) => {
     // KTX2 images start at the top, OBJ texture coordinates at the bottom.
     view.setUint16(offset, Math.round(mesh.uvs[vertex * 2] * 65535), true);
     view.setUint16(offset + 2, Math.round((1 - mesh.uvs[vertex * 2 + 1]) * 65535), true);
-  });
+  };
+
+  return encode(mesh.positions, indices, VERTEX_STRIDE, writeUv, steps);
 }
 
 export function encodeColored(positions: Float32Array, colors: Uint8Array, indices: Uint32Array): EncodedGeometry {
