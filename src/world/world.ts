@@ -5,6 +5,7 @@ import type { LodSettings } from "./lod.ts";
 import { MapTextures } from "./map-textures.ts";
 import { Sky } from "./sky.ts";
 import { Square } from "./square.ts";
+import { Streets } from "./streets.ts";
 import { SUN_DIRECTION } from "./sun.ts";
 import type { MapManifest } from "./tile-format.ts";
 import { TileStreamer } from "./tile-streamer.ts";
@@ -16,6 +17,7 @@ export class World {
   readonly collider = new Collider();
   readonly tiles: TileStreamer;
   readonly square: Square | null;
+  readonly streets: Streets;
   readonly manifest: MapManifest;
   collisionTiles = 0;
   /** Lights only our own models; the scanned map is unlit. */
@@ -30,9 +32,10 @@ export class World {
     this.textures = new MapTextures(renderer, baseUrl);
     this.tiles = new TileStreamer(this.textures, manifest, this.pool, LOD);
     this.square = manifest.square ? new Square(manifest.square, baseUrl, this.pool, this.textures) : null;
+    this.streets = new Streets(manifest, this.pool, this.textures);
     this.sky = new Sky(scene);
     this.sun.position.copy(SUN_DIRECTION);
-    scene.add(this.tiles.group, this.sun, new HemisphereLight("#dfeaff", "#b9b0a4", 1.6));
+    scene.add(this.tiles.group, this.streets.group, this.sun, new HemisphereLight("#dfeaff", "#b9b0a4", 1.6));
 
     if (this.square) {
       scene.add(this.square.group);
@@ -68,8 +71,17 @@ export class World {
     return new World(renderer, scene, baseUrl, await response.json());
   }
 
+  async loadStreets(start: Vector3): Promise<void> {
+    try {
+      await this.streets.load(start);
+    } catch (error) {
+      console.error("the streets failed to load", error);
+    }
+  }
+
   async loadCollisions(start: Vector3): Promise<void> {
     await this.square?.loadCollision(this.collider);
+    await this.streets.loadCollisions(this.collider, start);
 
     await this.collider.loadMap(this.manifest, this.pool, start, (done) => {
       this.collisionTiles = done;
@@ -81,6 +93,7 @@ export class World {
   update(viewpoint: Vector3): void {
     this.textures.update();
     this.tiles.update(viewpoint);
+    this.square?.update(viewpoint);
     this.sky.update(viewpoint);
   }
 }

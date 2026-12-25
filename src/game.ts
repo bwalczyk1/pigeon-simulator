@@ -60,6 +60,7 @@ export class Game {
     const world = await World.load(renderer, scene, "krakow-rynek");
     const game = new Game(canvas, ui, renderer, scene, world);
     void world.loadCollisions(START.position);
+    void world.loadStreets(START.position);
     startLoop(game);
 
     return game;
@@ -200,11 +201,11 @@ export class Game {
   private debugLines(): string[] {
     const { info } = this.renderer;
     const { body } = this.pigeon;
-    const { tiles } = this.world;
+    const { tiles, square, streets } = this.world;
 
     return [
       `${info.render.calls} calls, ${(info.render.triangles / 1e6).toFixed(2)} M triangles`,
-      `${(tiles.textureBytes / 1e6).toFixed(0)} MB textures, levels ${tiles.levels.join("")}`,
+      `${((tiles.textureBytes + (square?.textureBytes ?? 0) + streets.textureBytes) / 1e6).toFixed(0)} MB textures, levels ${tiles.levels.join("")}`,
       `${body.mode} ${body.speed.toFixed(1)} m/s, lift ${body.lift.toFixed(2)}`,
       `at ${body.position.toArray().map((value) => value.toFixed(1)).join(" ")}, yaw ${body.yaw.toFixed(2)}`,
     ];

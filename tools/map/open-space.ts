@@ -5,6 +5,13 @@ import { blur, fillHoles, Grid, highest, lowest } from "./grid.ts";
 import type { OsmObject, Point } from "./osm.ts";
 import { NOTHING, type TopView } from "./top-view.ts";
 
+export interface Bounds {
+  minX: number;
+  maxX: number;
+  minZ: number;
+  maxZ: number;
+}
+
 /** Resolution of the fields below in metres. */
 export const FIELD_STEP = 0.25;
 
@@ -97,6 +104,42 @@ export function distanceField(shape: Grid, outlines: Point[][]): Grid {
   return result;
 }
 
+/** Distance to the nearest line, up to `limit` metres. */
+export function distanceToLines(shape: Grid, lines: Point[][], limit: number): Grid {
+  const result = shape.map(() => limit);
+  const { minX, minZ, step, width, height } = shape;
+
+  for (const line of lines) {
+    for (const [i, [bx, bz]] of line.slice(1).entries()) {
+      const [ax, az] = line[i];
+      const length2 = Math.max(1e-9, (bx - ax) ** 2 + (bz - az) ** 2);
+      const left = Math.max(0, Math.floor((Math.min(ax, bx) - limit - minX) / step));
+      const right = Math.min(width - 1, Math.ceil((Math.max(ax, bx) + limit - minX) / step));
+      const top = Math.max(0, Math.floor((Math.min(az, bz) - limit - minZ) / step));
+      const bottom = Math.min(height - 1, Math.ceil((Math.max(az, bz) + limit - minZ) / step));
+
+      for (let row = top; row <= bottom; row++) {
+        const z = shape.z(row);
+
+        for (let column = left; column <= right; column++) {
+          const x = shape.x(column);
+          const along = Math.max(0, Math.min(1, ((x - ax) * (bx - ax) + (z - az) * (bz - az)) / length2));
+          const dx = x - ax - along * (bx - ax);
+          const dz = z - az - along * (bz - az);
+          const distance = Math.sqrt(dx * dx + dz * dz);
+          const at = row * width + column;
+
+          if (distance < result.data[at]) {
+            result.data[at] = distance;
+          }
+        }
+      }
+    }
+  }
+
+  return result;
+}
+
 /** Distance to the nearest marked cell, up to `limit` metres. */
 export function distanceToMarked(shape: Grid, isMarked: (index: number) => boolean, limit: number): Grid {
   const result = shape.map(() => limit);
@@ -135,7 +178,7 @@ export function distanceToMarked(shape: Grid, isMarked: (index: number) => boole
 }
 
 /** Lowest height of the top view within every cell of `shape`. */
-function reduceHeights(view: TopView, shape: Grid): Grid {
+export function reduceHeights(view: TopView, shape: Grid): Grid {
   const result = shape.map(() => Infinity);
   const ratio = Math.round(shape.step / view.heights.step);
 
@@ -260,24 +303,28 @@ export function wallFoot({ inside, ground }: OpenSpace, x: number, y: number, z:
   return inside.sample(x, z) < WALL_FOOT && height < OVERHANG_HEIGHT - 0.05 ? ground.sample(x, z) - 0.1 : null;
 }
 
-const workDirectory = (config: MapConfig) => join("data/work", config.id, "square");
+/** The square and the streets around it are cleaned separately. */
+export type SpaceName = "square" | "streets";
 
-export async function saveOpenSpace(config: MapConfig, space: OpenSpace): Promise<void> {
-  const directory = workDirectory(config);
+export const workDirectory = (config: MapConfig, name: SpaceName) => join("data/work", config.id, name);
+
+export async function saveOpenSpace(config: MapConfig, name: SpaceName, space: OpenSpace): Promise<void> {
+  const directory = workDirectory(config, name);
   await mkdir(directory, { recursive: true });
 
-  for (const name of ["inside", "ground"] as const) {
-    const { buffer, byteOffset, byteLength } = space[name].data;
-    await writeFile(join(directory, `${name}.f32`), new Uint8Array(buffer, byteOffset, byteLength));
+  for (const field of ["inside", "ground"] as const) {
+    const { buffer, byteOffset, byteLength } = space[field].data;
+    await writeFile(join(directory, `${field}.f32`), new Uint8Array(buffer, byteOffset, byteLength));
   }
 }
 
-export async function loadOpenSpace(config: MapConfig, square: SquareConfig): Promise<OpenSpace> {
-  const load = async (name: string) => {
-    const bytes = await readFile(join(workDirectory(config), `${name}.f32`));
+/** `bounds` have to be the ones it was saved with. */
+export async function loadOpenSpace(config: MapConfig, name: SpaceName, bounds: Bounds): Promise<OpenSpace> {
+  const load = async (field: string) => {
+    const bytes = await readFile(join(workDirectory(config, name), `${field}.f32`));
     const data = new Float32Array(bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength));
 
-    return new Grid(Grid.covering(square.bounds, FIELD_STEP), data);
+    return new Grid(Grid.covering(bounds, FIELD_STEP), data);
   };
 
   return { inside: await load("inside"), ground: await load("ground") };

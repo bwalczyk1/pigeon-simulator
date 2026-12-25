@@ -15,7 +15,7 @@ export const krakowRynek: MapConfig = {
 
   sheetSize: 200,
   origin: { e: 7423920, n: 5547810, h: 210 },
-  osmBounds: { south: 50.0598, west: 19.9345, north: 50.0635, east: 19.9405 },
+  osmBounds: { south: 50.0572, west: 19.933, north: 50.065, east: 19.9445 },
 
   square: {
     bounds: { minX: -146, maxX: 142, minZ: -146, maxZ: 150 },

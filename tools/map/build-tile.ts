@@ -1,8 +1,12 @@
-import { mkdir, writeFile } from "node:fs/promises";
+import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { basename, join } from "node:path";
+import sharp from "sharp";
 import type { MapConfig } from "../../maps/map-config.ts";
+import { SUN_DIRECTION } from "../../src/world/sun.ts";
 import type { GeometryInfo, TexturedLevel, TileInfo } from "../../src/world/tile-format.ts";
+import { cornersOf, type FoundCar } from "./cars.ts";
 import { cutMesh } from "./cut.ts";
+import { flattenWalls } from "./flatten.ts";
 import {
   type EncodedGeometry,
   encodeCollision,
@@ -13,10 +17,16 @@ import {
   surface,
   weld,
 } from "./geometry.ts";
+import { Grid } from "./grid.ts";
 import type { ObjMesh } from "./obj.ts";
-import { cutValue, loadOpenSpace, wallFoot } from "./open-space.ts";
-import { loadSheet, outputDirectory, sheetTextures, tileCenter, tileKey, unpackSheet } from "./sheets.ts";
-import { textureName } from "./textures.ts";
+import { cutValue, FIELD_STEP, loadOpenSpace, type OpenSpace, wallFoot, workDirectory } from "./open-space.ts";
+import type { Point } from "./osm.ts";
+import { cleanPhoto, drawShadow, hull } from "./photo.ts";
+import { loadSheet, outputDirectory, sheetTextures, tileBounds, tileCenter, tileKey, unpackSheet } from "./sheets.ts";
+import { buildSurface, SURFACE_ERROR } from "./square.ts";
+import { mapBounds } from "./streets.ts";
+import { encode, textureName } from "./textures.ts";
+import { renderTopView } from "./top-view.ts";
 import { sampleVertexColors } from "./vertex-colors.ts";
 
 /** Share of the source triangles and the largest allowed surface error in metres. */
@@ -28,30 +38,82 @@ const TEXTURED_LEVELS = [
 const COLORED_LEVEL = { share: 0.25, maxError: 0.5 };
 const COLLISION_LEVEL = { share: 0, maxError: 0.05 };
 
-/** The scanned sheet without the part that is replaced by the smooth surface of the square. */
-async function loadCleanSheet(config: MapConfig, sheet: string, center: { x: number; z: number }): Promise<ObjMesh> {
-  const mesh = await loadSheet(config, sheet);
-  const { square } = config;
-  const half = config.sheetSize / 2;
-
-  const isAffected =
-    square &&
-    center.x + half > square.bounds.minX &&
-    center.x - half < square.bounds.maxX &&
-    center.z + half > square.bounds.minZ &&
-    center.z - half < square.bounds.maxZ;
-
-  if (!isAffected) {
-    return mesh;
-  }
-
-  const space = await loadOpenSpace(config, square);
+/** Removes the parts of a sheet that are replaced by the smooth surfaces of the square and the streets. */
+function cutOpenSpaces(mesh: ObjMesh, spaces: OpenSpace[]): ObjMesh {
+  const cuts = (x: number, y: number, z: number) => spaces.map((space) => cutValue(space, x, y, z));
 
   return cutMesh(
     mesh,
-    (x, y, z) => cutValue(space, x, y, z),
-    (x, y, z) => wallFoot(space, x, y, z),
+    (x, y, z) => Math.max(...cuts(x, y, z)),
+    (x, y, z) => {
+      const values = cuts(x, y, z);
+
+      return wallFoot(spaces[values.indexOf(Math.max(...values))], x, y, z);
+    },
   );
+}
+
+/** Shadows of everything that may reach into a tile from its neighbours. */
+const SURROUNDINGS = 20;
+const STREET_TEXTURE_STEP = FIELD_STEP / 3;
+const STREET_TEXTURE = { divisor: 1, quality: 160, flatten: 3, mipmaps: 8 };
+
+/** Ground plan of a car together with its shadow. */
+function carShadow(car: FoundCar): Point[] {
+  const corners = cornersOf(car);
+  const reach = (car.height * 0.8) / SUN_DIRECTION.y;
+
+  return hull([
+    ...corners,
+    ...corners.map(([x, z]): Point => [x - SUN_DIRECTION.x * reach, z - SUN_DIRECTION.z * reach]),
+  ]);
+}
+
+async function buildStreet(config: MapConfig, key: string, target: string, map: OpenSpace): Promise<TileInfo["street"]> {
+  const bounds = tileBounds(config, key);
+  const { x, z } = tileCenter(config, key);
+
+  const around = {
+    minX: bounds.minX - SURROUNDINGS,
+    maxX: bounds.maxX + SURROUNDINGS,
+    minZ: bounds.minZ - SURROUNDINGS,
+    maxZ: bounds.maxZ + SURROUNDINGS,
+  };
+
+  const space = { inside: map.inside.crop(around), ground: map.ground.crop(around) };
+  const mesh = weld(buildSurface(bounds, space), { x, z });
+
+  if (mesh.indices.length === 0) {
+    return null;
+  }
+
+  const surface = encodeTextured(mesh, simplify(mesh, 0, SURFACE_ERROR));
+  await writeFile(join(target, "street.bin"), surface.bytes);
+
+  const directory = workDirectory(config, "streets");
+  const { buffer, byteOffset, byteLength } = await readFile(join(directory, "clutter.f32"));
+  const heights = new Grid(map.inside, new Float32Array(buffer.slice(byteOffset, byteOffset + byteLength))).crop(around);
+  const view = await renderTopView(config, bounds, STREET_TEXTURE_STEP);
+  const photo = cleanPhoto(view, space, { heights, colors: new Float32Array() }, []);
+
+  for (const car of JSON.parse(await readFile(join(directory, "cars.json"), "utf8")) as FoundCar[]) {
+    drawShadow(photo, view.heights, carShadow(car), 0.18);
+  }
+
+  const { width, height } = view.heights;
+  const picture = join(directory, `${key}.png`);
+  await sharp(photo, { raw: { width, height, channels: 3 } }).png({ compressionLevel: 1 }).toFile(picture);
+  await encode(picture, join(target, "street.ktx2"), STREET_TEXTURE);
+
+  return {
+    surface: {
+      file: `${key}/street.bin`,
+      vertices: surface.vertices,
+      indices: surface.indices,
+      vertexBytes: surface.vertexBytes,
+    },
+    texture: `${key}/street.ktx2`,
+  };
 }
 
 /** Converts one source sheet into all geometry files of a tile. */
@@ -72,9 +134,12 @@ export async function buildTile(config: MapConfig, sheet: string): Promise<TileI
     };
   };
 
-  const mesh = await loadCleanSheet(config, sheet, center);
   const textures = await sheetTextures(await unpackSheet(config, sheet));
   const textureFiles = new Map(textures.map(({ material, file }) => [material, file]));
+  const straight = flattenWalls(await loadSheet(config, sheet));
+  const streets = await loadOpenSpace(config, "streets", mapBounds(config));
+  const { square } = config;
+  const mesh = cutOpenSpaces(straight, square ? [await loadOpenSpace(config, "square", square.bounds), streets] : [streets]);
   const textureOrder = new Map(textures.map(({ material }, index) => [material, index]));
   const welded = weld(mesh, center);
   const bare = surface(mesh, center);
@@ -111,6 +176,7 @@ export async function buildTile(config: MapConfig, sheet: string): Promise<TileI
     minY,
     maxY,
     textured,
+    street: await buildStreet(config, key, target, streets),
     colored: await save("far.bin", encodeColored(bare.positions, colors, coloredIndices)),
     collision: await save("collision.bin", encodeCollision(bare.positions, collisionIndices)),
   };

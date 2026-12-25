@@ -1,30 +1,42 @@
-import { MeshBasicMaterial, type Texture, Vector4 } from "three";
+import { DataTexture, MeshBasicMaterial, RedFormat, type Texture, Vector4 } from "three";
 import { LOOK_FRAGMENT, LOOK_UNIFORMS, lookUniforms } from "./map-material.ts";
 import { SHADE_FUNCTION } from "./shade.ts";
 import type { SquareInfo } from "./tile-format.ts";
 
-/** Length and width of a paving slab in metres. */
-const SLAB = [0.96, 0.48];
 const JOINT = 0.011;
 
 /**
  * Paving with its real pattern from the photographs. These show 5 cm per pixel, which is coarse for a pigeon on the
  * ground, so the joints between the slabs are drawn on top. `shadows` marks the shade of our own models.
  */
-export function createSquareMaterial(
-  info: SquareInfo,
+export const NO_SHADOWS = new DataTexture(new Uint8Array(1), 1, 1, RedFormat);
+NO_SHADOWS.needsUpdate = true;
+
+export interface PavingLook {
+  bounds: SquareInfo["bounds"];
+  /** Direction of the rows of slabs. */
+  angle: number;
+  slab: [length: number, width: number];
+  rosette?: SquareInfo["rosettes"][number];
+}
+
+/** Slabs of the main square and the smaller stones of the streets around it. */
+export const SQUARE_SLAB: PavingLook["slab"] = [0.96, 0.48];
+export const STREET_SLAB: PavingLook["slab"] = [0.4, 0.2];
+
+export function createPavingMaterial(
+  { bounds, angle, slab, rosette }: PavingLook,
   map: Texture,
   shadows: { value: Texture },
 ): MeshBasicMaterial {
   const material = new MeshBasicMaterial({ map, toneMapped: false });
-  const { minX, maxX, minZ, maxZ } = info.bounds;
-  const [rosette] = info.rosettes;
+  const { minX, maxX, minZ, maxZ } = bounds;
 
   material.onBeforeCompile = (shader) => {
     Object.assign(shader.uniforms, lookUniforms(), {
       shadows,
       area: { value: new Vector4(minX, minZ, maxX - minX, maxZ - minZ) },
-      paving: { value: new Vector4(Math.cos(info.pavingAngle), Math.sin(info.pavingAngle), ...SLAB) },
+      paving: { value: new Vector4(Math.cos(angle), Math.sin(angle), ...slab) },
       rosette: { value: rosette ? new Vector4(rosette.x, rosette.z, rosette.radius) : new Vector4() },
     });
 
@@ -79,7 +91,7 @@ export function createSquareMaterial(
       );
   };
 
-  material.customProgramCacheKey = () => "square";
+  material.customProgramCacheKey = () => "paving";
 
   return material;
 }

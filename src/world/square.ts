@@ -1,16 +1,13 @@
-import { DataTexture, Group, Mesh, RedFormat, type Texture, Vector3, type WebGLRenderer } from "three";
+import { Group, Mesh, type Texture, Vector3, type WebGLRenderer } from "three";
 import { Props, sunlightTest } from "../props/props.ts";
 import { drawShadowMask } from "../props/shadow-mask.ts";
 import type { Collider } from "./collider.ts";
 import type { GeometryPool } from "./geometry-pool.ts";
 import { type MapTextures, textureSize } from "./map-textures.ts";
 import type { PropLayout } from "./prop-layout.ts";
-import { createSquareMaterial } from "./square-material.ts";
+import { createPavingMaterial, NO_SHADOWS, SQUARE_SLAB } from "./paving-material.ts";
 import type { SquareInfo } from "./tile-format.ts";
 import { createTexturedGeometry } from "./tile-geometry.ts";
-
-const NO_SHADOWS = new DataTexture(new Uint8Array(1), 1, 1, RedFormat);
-NO_SHADOWS.needsUpdate = true;
 
 /** The open space of the map: a smooth paved surface in place of the scanned one, with our own models on it. */
 export class Square {
@@ -22,6 +19,7 @@ export class Square {
   private readonly textures: MapTextures;
   private readonly shadows: { value: Texture } = { value: NO_SHADOWS };
   private readonly props: Promise<Props>;
+  private shown: Props | null = null;
 
   constructor(info: SquareInfo, baseUrl: string, pool: GeometryPool, textures: MapTextures) {
     this.info = info;
@@ -32,9 +30,10 @@ export class Square {
   }
 
   async loadSurface(): Promise<void> {
-    const { surface, texture, center } = this.info;
+    const { surface, texture, center, bounds, pavingAngle, rosettes } = this.info;
+    const look = { bounds, angle: pavingAngle, slab: SQUARE_SLAB, rosette: rosettes[0] };
     const [decoded, map] = await Promise.all([this.pool.loadVisual(surface), this.textures.load(texture)]);
-    const mesh = new Mesh(createTexturedGeometry(decoded), createSquareMaterial(this.info, map, this.shadows));
+    const mesh = new Mesh(createTexturedGeometry(decoded), createPavingMaterial(look, map, this.shadows));
     mesh.position.set(center.x, 0, center.z);
     mesh.scale.set(...surface.steps!);
     mesh.updateMatrix();
@@ -47,6 +46,11 @@ export class Square {
     const props = await this.props;
     this.shadows.value = drawShadowMask(renderer, props.meshes, this.info);
     this.group.add(props.group);
+    this.shown = props;
+  }
+
+  update(viewpoint: Vector3): void {
+    this.shown?.update(viewpoint);
   }
 
   async loadCollision(collider: Collider): Promise<void> {

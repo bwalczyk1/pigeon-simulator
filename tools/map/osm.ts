@@ -22,6 +22,7 @@ interface RawElement {
   lat?: number;
   lon?: number;
   geometry?: { lat: number; lon: number }[];
+  members?: { role: string; geometry?: { lat: number; lon: number }[] }[];
 }
 
 function buildQuery({ osmBounds, square }: MapConfig): string {
@@ -32,12 +33,16 @@ function buildQuery({ osmBounds, square }: MapConfig): string {
     [out:json][timeout:60][bbox:${south},${west},${north},${east}];
     (
       node[highway=street_lamp];
+      way[highway];
+      way[amenity=parking];
       nwr[amenity~"^(bench|waste_basket)$"];
       node[natural=tree];
       node[shop=florist];
       node[barrier=bollard];
       way[building];
+      relation[building];
       way[landuse=grass];
+      way[leisure~"^(park|garden)$"];
       way["building:part"];
       way[barrier=wall];
       ${outlines}
@@ -76,16 +81,39 @@ export async function loadOsm(config: MapConfig): Promise<OsmObject[]> {
 
   const { elements } = JSON.parse(await readFile(file, "utf8")) as { elements: RawElement[] };
 
-  return elements.map(({ id, tags, lat, lon, geometry }) => ({
-    id,
-    tags: tags ?? {},
-
-    points: (geometry ?? [{ lat: lat!, lon: lon! }]).map((point): Point => {
+  const toGame = (points: { lat: number; lon: number }[]) =>
+    points.map((point): Point => {
       const { e, n } = project(point.lat, point.lon, PL2000_ZONE_7);
 
       return [e - config.origin.e, config.origin.n - n];
-    }),
-  }));
+    });
+
+  return elements.flatMap(({ id, tags = {}, lat, lon, geometry, members }): OsmObject[] => {
+    if (members) {
+      // Buildings with courtyards; only their outer walls are of interest.
+      return members
+        .filter((member) => member.role === "outer" && member.geometry)
+        .map((member) => ({ id, tags, points: toGame(member.geometry!) }));
+    }
+
+    return [{ id, tags, points: toGame(geometry ?? [{ lat: lat!, lon: lon! }]) }];
+  });
+}
+
+/** Whether a point lies within an outline. */
+export function isInside([x, z]: Point, outline: Point[]): boolean {
+  let inside = false;
+
+  for (let i = 0, j = outline.length - 1; i < outline.length; j = i++) {
+    const [ax, az] = outline[i];
+    const [bx, bz] = outline[j];
+
+    if (az > z !== bz > z && x < ((bx - ax) * (z - az)) / (bz - az) + ax) {
+      inside = !inside;
+    }
+  }
+
+  return inside;
 }
 
 export function middle(points: Point[]): Point {

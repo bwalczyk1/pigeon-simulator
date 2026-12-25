@@ -1,17 +1,16 @@
-import { existsSync } from "node:fs";
 import { mkdir, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import sharp from "sharp";
-import { krakowRynek } from "../../maps/krakow-rynek/map.config.ts";
 import type { MapConfig, SquareConfig } from "../../maps/map-config.ts";
+import type { PropLayout } from "../../src/world/prop-layout.ts";
 import { SQUARE_STEPS, type SquareInfo } from "../../src/world/tile-format.ts";
 import { cutMesh } from "./cut.ts";
 import { encodeTextured, simplify, weld } from "./geometry.ts";
 import type { ObjMesh } from "./obj.ts";
-import { findClutter, findOpenSpace, type OpenSpace, saveOpenSpace } from "./open-space.ts";
+import { type Bounds, findClutter, findOpenSpace, type OpenSpace, saveOpenSpace } from "./open-space.ts";
 import { loadOsm } from "./osm.ts";
 import { cleanPhoto } from "./photo.ts";
-import { findProps } from "./props.ts";
+import { findProps, type StreetLayout } from "./props.ts";
 import { outputDirectory } from "./sheets.ts";
 import { encode } from "./textures.ts";
 import { renderTopView } from "./top-view.ts";
@@ -23,7 +22,7 @@ const TEXTURE_STEP = 0.05;
 const TEXTURE_LEVEL = { divisor: 1, quality: 160, flatten: 3, mipmaps: 9 };
 
 const SURFACE_STEP = 1;
-const SURFACE_ERROR = 0.01;
+export const SURFACE_ERROR = 0.01;
 
 /** The surface continues below the scan around it, so that no gap can open between them. */
 const OVERLAP = 0.6;
@@ -31,7 +30,8 @@ const OVERLAP_DEPTH = 0.04;
 
 const directory = (config: MapConfig) => join(outputDirectory(config), "square");
 
-function buildSurface({ bounds }: SquareConfig, { inside, ground }: OpenSpace) {
+/** Smooth ground of an open space within some bounds; the texture covers exactly these. */
+export function buildSurface(bounds: Bounds, { inside, ground }: OpenSpace): ObjMesh {
   const columns = Math.round((bounds.maxX - bounds.minX) / SURFACE_STEP) + 1;
   const rows = Math.round((bounds.maxZ - bounds.minZ) / SURFACE_STEP) + 1;
   const positions = new Float64Array(columns * rows * 3);
@@ -66,24 +66,22 @@ function buildSurface({ bounds }: SquareConfig, { inside, ground }: OpenSpace) {
   return mesh;
 }
 
-export async function buildSquare(config: MapConfig, square: SquareConfig): Promise<SquareInfo> {
+export async function buildSquare(
+  config: MapConfig,
+  square: SquareConfig,
+): Promise<{ info: SquareInfo; space: OpenSpace; props: PropLayout }> {
   const { bounds } = square;
   const center = { x: Math.round((bounds.minX + bounds.maxX) / 2), z: Math.round((bounds.minZ + bounds.maxZ) / 2) };
   const osm = await loadOsm(config);
   const view = await renderTopView(config, bounds, TEXTURE_STEP);
   const space = findOpenSpace(config, square, osm, view);
   const clutter = findClutter(view, space);
-  await saveOpenSpace(config, space);
+  await saveOpenSpace(config, "square", space);
   await mkdir(directory(config), { recursive: true });
 
-  const mesh = weld(buildSurface(square, space), center);
+  const mesh = weld(buildSurface(bounds, space), center);
   const surface = encodeTextured(mesh, simplify(mesh, 0, SURFACE_ERROR), SQUARE_STEPS);
   await writeFile(join(directory(config), "surface.bin"), surface.bytes);
-
-  await writeFile(
-    join(directory(config), "props.json"),
-    JSON.stringify(findProps(square, osm, space, clutter)),
-  );
 
   const { width, height } = view.heights;
   const photo = cleanPhoto(view, space, clutter, square.rosettes);
@@ -107,26 +105,21 @@ export async function buildSquare(config: MapConfig, square: SquareConfig): Prom
 
   await writeFile(join(directory(config), "square.json"), JSON.stringify(info, null, 2));
 
-  return info;
+  return { info, space, props: findProps(square, osm, space, clutter) };
+}
+
+export async function writeProps(config: MapConfig, props: PropLayout, streets: StreetLayout | null): Promise<void> {
+  const layout = { ...props };
+
+  for (const [kind, places] of Object.entries(streets ?? {})) {
+    Object.assign(layout, { [kind]: [...(props[kind as keyof StreetLayout] as unknown[]), ...places] });
+  }
+
+  await writeFile(join(directory(config), "props.json"), JSON.stringify(layout));
 }
 
 const photoFile = (config: MapConfig) => join("data/work", config.id, "square", "photo.png");
 
 export async function buildSquareTexture(config: MapConfig): Promise<void> {
   await encode(photoFile(config), join(directory(config), "surface.ktx2"), TEXTURE_LEVEL);
-}
-
-if (import.meta.main && krakowRynek.square) {
-  const started = performance.now();
-  const lap = (step: string) => console.log(`${step}: ${((performance.now() - started) / 1000).toFixed(1)} s`);
-
-  if (!process.argv.includes("--texture-only") || !existsSync(photoFile(krakowRynek))) {
-    const { surface } = await buildSquare(krakowRynek, krakowRynek.square);
-    lap(`surface with ${surface.indices / 3} triangles`);
-  }
-
-  if (!process.argv.includes("--geometry-only")) {
-    await buildSquareTexture(krakowRynek);
-    lap("texture");
-  }
 }

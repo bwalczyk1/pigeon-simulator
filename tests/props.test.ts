@@ -2,19 +2,23 @@ import { Box3, Vector3 } from "three";
 import { describe, expect, it } from "vitest";
 import { IDLE_CONTROLS, PigeonBody } from "../src/pigeon/pigeon-body.ts";
 import { createCanopy, createPole, createTable } from "../src/props/cafe.ts";
+import { createCar, createVan } from "../src/props/car.ts";
 import { createFountain } from "../src/props/fountain.ts";
 import { createMonument } from "../src/props/monument.ts";
 import type { PropModel } from "../src/props/prop-model.ts";
 import { Props } from "../src/props/props.ts";
 import { createFlowerRack, createFlowerTent, createPretzelCart } from "../src/props/stalls.ts";
-import { createBench, createBin, createBollard, createLamp, createTub } from "../src/props/street.ts";
+import { createBench, createBin, createBollard, createLamp, createStreetLamp, createTub } from "../src/props/street.ts";
 import { createTree } from "../src/props/tree.ts";
 import { Collider } from "../src/world/collider.ts";
 import type { PropLayout } from "../src/world/prop-layout.ts";
 
 const MODELS: Record<string, () => PropModel> = {
   lamp: createLamp,
+  streetLamp: createStreetLamp,
   bench: createBench,
+  car: () => createCar().body,
+  van: () => createVan().body,
   bin: createBin,
   bollard: createBollard,
   tub: createTub,
@@ -46,8 +50,8 @@ describe.each(Object.entries(MODELS))("%s", (name, create) => {
     const drawn = boxOf(geometry);
     const solid = boxOf(collision);
 
-    // The lowest part only matters for models standing on the ground.
-    if (name !== "canopy") {
+    // The lowest part only matters for models standing on the ground; the body of a car rests on its wheels.
+    if (!["canopy", "car", "van"].includes(name)) {
       expect(Math.abs(drawn.min.y)).toBeLessThan(0.05);
     }
 
@@ -69,6 +73,8 @@ describe("Props", () => {
     flowerUmbrellas: [],
     flowerTents: [],
     pretzelCarts: [],
+    cars: [{ x: 60, y: 1.5, z: 0, yaw: 0.4, kind: "car", length: 4.2, color: "#d9443a" }],
+    streetLamps: [],
     bins: [],
     bollards: [0, 1, 2, 3].map((i) => ({ x: Math.cos(i * 1.57) * 7, y: 1.5, z: Math.sin(i * 1.57) * 7 })),
     walls: [{ points: [[30, 30], [35, 30], [35, 31], [30, 31], [30, 30]], y: 1.5, height: 0.5 }],
@@ -101,6 +107,7 @@ describe("Props", () => {
     expect(landingHeight(0, 20)).toBeGreaterThan(2.6);
     expect(landingHeight(-20, 0)).toBeGreaterThan(7);
     expect(landingHeight(10, 0)).toBeCloseTo(0.47, 1);
+    expect(landingHeight(60, 0)).toBeCloseTo(1.45, 1);
   });
 
   it("does not take its own models for buildings that block the sun", () => {

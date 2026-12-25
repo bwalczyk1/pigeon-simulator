@@ -5,10 +5,11 @@ import {
   ExtrudeGeometry,
   Group,
   InstancedMesh,
-  type Material,
+  MathUtils,
   Matrix4,
   Quaternion,
   Shape,
+  type Sphere,
   Vector3,
 } from "three";
 import { mergeVertices } from "three/addons/utils/BufferGeometryUtils.js";
@@ -18,12 +19,13 @@ import type { Place, PropLayout } from "../world/prop-layout.ts";
 import { SUN_DIRECTION } from "../world/sun.ts";
 import { createOutlineMaterial, createToonMaterial } from "../world/toon.ts";
 import { createCanopy, createPole, createTable, UMBRELLA_HEIGHT } from "./cafe.ts";
+import { CAR_LENGTH, createCar, createVan, VAN_LENGTH } from "./car.ts";
 import { createFountain } from "./fountain.ts";
 import { createMonument } from "./monument.ts";
 import { join, limb, randomFrom } from "./parts.ts";
 import type { PropModel } from "./prop-model.ts";
 import { createFlowerRack, createFlowerTent, createPretzelCart } from "./stalls.ts";
-import { BOLLARD_CHAIN_HEIGHT, createBench, createBin, createBollard, createLamp, createTub, TUB_HEIGHT } from "./street.ts";
+import { BOLLARD_CHAIN_HEIGHT, createBench, createBin, createBollard, createLamp, createStreetLamp, createTub, TUB_HEIGHT } from "./street.ts";
 import { createTree, TREE_HEIGHT, TREE_RADIUS } from "./tree.ts";
 
 /** Colour of our models in the shade of buildings, matching the shaded walls in the photographs. */
@@ -46,11 +48,22 @@ interface Instance {
   tint?: string;
 }
 
+/** Instances are drawn in groups of this size in metres, so that those out of sight cost nothing. */
+const SECTOR = 80;
+/** Models are visible up to this many times their own size, contours up to a fixed distance. */
+const VISIBLE_SIZES = 65;
+const VISIBLE_RANGE = { min: 130, max: 600 };
+const CONTOUR_RANGE = 90;
+
 interface Placed {
-  model: PropModel;
+  /** Some parts belong to a model that is solid already. */
+  model: Omit<PropModel, "collision"> & { collision?: PropModel["collision"] };
   instances: Instance[];
   matrices: Matrix4[];
   mesh: InstancedMesh;
+  contour: InstancedMesh;
+  bounds: Sphere;
+  range: number;
 }
 
 /** Edges need normals shared by all faces meeting there, or the contour would break open. */
@@ -114,6 +127,8 @@ export class Props {
     const { monument } = layout;
 
     this.add(createLamp(), layout.lamps.map((at) => ({ at })));
+    this.add(createStreetLamp(), layout.streetLamps.map((at) => ({ at })));
+    this.addCars(layout.cars);
     this.add(createBin(), layout.bins.map((at) => ({ at })));
     this.add(createBollard(), layout.bollards.map((at) => ({ at })));
 
@@ -172,17 +187,30 @@ export class Props {
     return this.placed.map(({ mesh }) => mesh);
   }
 
+  /** Hides what is too far away to be recognised. */
+  update(viewpoint: Vector3): void {
+    for (const { mesh, contour, bounds, range } of this.placed) {
+      const distance = bounds.distanceToPoint(viewpoint);
+      mesh.visible = distance < range;
+      contour.visible = distance < CONTOUR_RANGE;
+    }
+  }
+
   /** Lets the pigeon stand on the models and bump into them. */
   addTo(collider: Collider): void {
-    const parts = this.placed.flatMap(({ model, matrices }) =>
-      matrices.map((matrix) => {
-        const part = model.collision.clone().applyMatrix4(matrix);
+    const parts = this.placed.flatMap(({ model: { collision }, matrices }) => {
+      if (!collision) {
+        return [];
+      }
+
+      return matrices.map((matrix) => {
+        const part = collision.clone().applyMatrix4(matrix);
         part.deleteAttribute("color");
         part.deleteAttribute("normal");
 
         return part;
-      }),
-    );
+      });
+    });
 
     collider.addGeometry(mergeVertices(join(parts)), new Vector3(), true);
   }
@@ -203,40 +231,51 @@ export class Props {
     }
   }
 
-  private add(model: PropModel, instances: Instance[]): void {
-    if (instances.length === 0) {
-      return;
+  private addCars(cars: PropLayout["cars"]): void {
+    for (const [kind, { body, details }, length] of [
+      ["car", createCar(), CAR_LENGTH],
+      ["van", createVan(), VAN_LENGTH],
+    ] as const) {
+      const instances = cars
+        .filter((car) => car.kind === kind)
+        .map((car): Instance => ({ at: car, yaw: car.yaw, scale: [car.length / length, 1, 1], tint: car.color }));
+
+      this.add(body, instances);
+      // The windows and wheels keep their colour, and the body already stops the pigeon.
+      this.add({ geometry: details }, instances.map(({ tint: _, ...instance }) => instance));
     }
+  }
 
-    const matrices = instances.map(({ at, yaw = 0, scale = [1, 1, 1], lift = 0 }) =>
-      new Matrix4().compose(
-        new Vector3(at.x, at.y + lift, at.z),
-        new Quaternion().setFromEuler(new Euler(0, yaw, 0)),
-        new Vector3(...scale),
-      ),
-    );
-
+  private add(model: Placed["model"], instances: Instance[]): void {
+    const sectors = Map.groupBy(instances, ({ at }) => `${Math.floor(at.x / SECTOR)} ${Math.floor(at.z / SECTOR)}`);
     const geometry = mergeVertices(model.geometry, 1e-4);
+    const outline = createOutlineGeometry(model.silhouette ?? geometry);
+    geometry.computeBoundingSphere();
+    const size = geometry.boundingSphere!.radius * 2;
+    const range = MathUtils.clamp(size * VISIBLE_SIZES, VISIBLE_RANGE.min, VISIBLE_RANGE.max);
 
-    const [mesh, contour] = ([
-      [geometry, this.toon],
-      [createOutlineGeometry(model.silhouette ?? geometry), this.outline],
-    ] as [BufferGeometry, Material][]).map(([shape, material]) => {
-      const instanced = new InstancedMesh(shape, material, instances.length);
+    for (const members of sectors.values()) {
+      const matrices = members.map(({ at, yaw = 0, scale = [1, 1, 1], lift = 0 }) =>
+        new Matrix4().compose(
+          new Vector3(at.x, at.y + lift, at.z),
+          new Quaternion().setFromEuler(new Euler(0, yaw, 0)),
+          new Vector3(...scale),
+        ),
+      );
+
+      const mesh = new InstancedMesh(geometry, this.toon, members.length);
+      const contour = new InstancedMesh(outline, this.outline, members.length);
 
       for (const [i, matrix] of matrices.entries()) {
-        instanced.setMatrixAt(i, matrix);
+        mesh.setMatrixAt(i, matrix);
+        mesh.setColorAt(i, new Color(members[i].tint ?? "#ffffff"));
+        contour.setMatrixAt(i, matrix);
       }
 
-      return instanced;
-    });
-
-    for (const [i, { tint = "#ffffff" }] of instances.entries()) {
-      mesh.setColorAt(i, new Color(tint));
+      mesh.computeBoundingSphere();
+      this.group.add(mesh, contour);
+      this.placed.push({ model, instances: members, matrices, mesh, contour, bounds: mesh.boundingSphere!, range });
     }
-
-    this.group.add(mesh, contour);
-    this.placed.push({ model, instances, matrices, mesh });
   }
 }
 

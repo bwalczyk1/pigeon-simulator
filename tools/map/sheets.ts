@@ -21,6 +21,13 @@ export function tileCenter(config: MapConfig, key: string): { x: number; z: numb
   return { x: e + half - config.origin.e, z: config.origin.n - (n + half) };
 }
 
+export function tileBounds(config: MapConfig, key: string) {
+  const { x, z } = tileCenter(config, key);
+  const half = config.sheetSize / 2;
+
+  return { minX: x - half, maxX: x + half, minZ: z - half, maxZ: z + half };
+}
+
 export function outputDirectory(config: MapConfig): string {
   return join("public/maps", config.id);
 }

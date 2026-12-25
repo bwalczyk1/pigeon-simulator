@@ -13,7 +13,7 @@ npm run dev
 
 The first map build takes about half an hour, almost all of it spent on compressing textures. It can be interrupted:
 finished downloads and textures are skipped the next time. `npm run map:build -- --geometry-only` rebuilds just the
-geometry in about two minutes, `node tools/map/square.ts` only the surface of the square and what stands on it.
+geometry, the streets and what stands on them in about four minutes.
 
 `npm test` runs the unit tests, `npm run build` type-checks and creates a production build.
 
@@ -38,11 +38,13 @@ If the browser refuses to capture the mouse, hold a mouse button and drag to loo
 
 - `maps/` describes the available maps: which mesh sheets to use and where the origin is.
 - `tools/map/` turns the source sheets into tiles: three levels of detail, KTX2 textures and a collision mesh.
-- The scan melts people, umbrellas and stalls together with the ground. `tools/map/square.ts` cuts the whole square out,
-  finds the bare ground below, paints over everything that stood on it in the photographs and lays a smooth surface with
-  that picture. `tools/map/props.ts` finds out where the umbrellas, trees and stalls were.
+- The scan melts people, cars, umbrellas and stalls together with the ground. `tools/map/square.ts` and
+  `tools/map/streets.ts` cut the square and all streets out, find the bare ground below, paint over everything that
+  stood on it in the photographs and lay a smooth surface with that picture. `tools/map/cars.ts` and
+  `tools/map/props.ts` find out where the cars, umbrellas, trees and stalls were.
+- `tools/map/flatten.ts` finds the planes of walls and roofs and moves the noisy points of the scan onto them.
 - `src/world/` streams the tiles by distance and answers collision queries.
-- `src/props/` contains our own models, which are put in those places: the Mickiewicz monument, stalls, lamps, benches.
+- `src/props/` contains our own models, which are put in those places: the Mickiewicz monument, stalls, cars, lamps, benches.
 - `src/pigeon/` contains the flight model, the procedural pigeon and its animation. All parameters that decide how
   flying feels are in `src/pigeon/tuning.ts`.
 
@@ -52,6 +54,6 @@ The city model is the 3D mesh published by the Head Office of Geodesy and Cartog
 [geoportal.gov.pl](https://www.geoportal.gov.pl/pl/dane/3d-mesh/), captured on 3 October 2021 and processed by this
 project. It can be downloaded free of charge; confirm the terms with GUGiK before releasing the game commercially.
 
-The outline of the square and the positions of lamps, benches, trees, planters and bins come from
+The outlines of the square, streets and buildings and the positions of lamps, benches, trees and bins come from
 [OpenStreetMap](https://www.openstreetmap.org/copyright), © OpenStreetMap contributors, available under the Open
 Database License. The build downloads them once into `data/raw`.

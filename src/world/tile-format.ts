@@ -19,6 +19,7 @@ export const VERTEX_STRIDE = 12;
 /** x, y, z, padding as int16. */
 export const COLLISION_STRIDE = 8;
 
+
 /**
  * Atlas charts are only a few texels apart, so the smallest mipmaps would blend
  * unrelated surfaces into noise. Only the first ones are stored.
@@ -47,6 +48,8 @@ export interface TileInfo {
   maxY: number;
   /** From the most detailed one down. */
   textured: TexturedLevel[];
+  /** Clean surface of the streets; its texture covers the whole tile. */
+  street: { surface: GeometryInfo; texture: string } | null;
   /** Far level with a colour per vertex instead of textures. */
   colored: GeometryInfo;
   collision: GeometryInfo;

@@ -5,24 +5,26 @@ import type { MapConfig } from "../../maps/map-config.ts";
 import type { MapManifest, SquareInfo, TileInfo } from "../../src/world/tile-format.ts";
 import { fetchSheets } from "./fetch.ts";
 import { outputDirectory, run, tileKey } from "./sheets.ts";
-import { buildSquare, buildSquareTexture } from "./square.ts";
+import { buildSquare, buildSquareTexture, writeProps } from "./square.ts";
+import { buildStreets } from "./streets.ts";
 import { buildTextures } from "./textures.ts";
 
-/** Each build needs about 1 GB of memory and one core. */
-const PARALLEL_TILES = 4;
+/** Each of them needs about 1 GB of memory and one core. */
+const PARALLEL_PROCESSES = 4;
 
-async function buildGeometry(config: MapConfig): Promise<void> {
+/** Runs a script once per sheet, several at the same time. */
+async function forEachSheet(config: MapConfig, step: string, script: string): Promise<void> {
   const queue = [...config.sheets];
+  const started = performance.now();
 
   const worker = async () => {
     for (let sheet = queue.shift(); sheet; sheet = queue.shift()) {
-      const started = performance.now();
-      await run(process.execPath, ["tools/map/build-tile.ts", sheet]);
-      console.log(`geometry ${sheet}: ${((performance.now() - started) / 1000).toFixed(1)} s`);
+      await run(process.execPath, [script, sheet]);
+      console.log(`${step} ${sheet}: ${((performance.now() - started) / 1000).toFixed(0)} s`);
     }
   };
 
-  await Promise.all(Array.from({ length: PARALLEL_TILES }, worker));
+  await Promise.all(Array.from({ length: PARALLEL_PROCESSES }, worker));
 }
 
 async function writeManifest(config: MapConfig, square?: SquareInfo): Promise<void> {
@@ -41,10 +43,17 @@ async function writeManifest(config: MapConfig, square?: SquareInfo): Promise<vo
 const geometryOnly = process.argv.includes("--geometry-only");
 
 await fetchSheets(krakowRynek);
-// Tiles are cut along the outline found here, so the square comes first.
 const square = krakowRynek.square && (await buildSquare(krakowRynek, krakowRynek.square));
-await buildGeometry(krakowRynek);
-await writeManifest(krakowRynek, square);
+await forEachSheet(krakowRynek, "top view", "tools/map/reduce-sheet.ts");
+const streets = await buildStreets(krakowRynek, square?.space ?? null);
+
+if (square) {
+  await writeProps(krakowRynek, square.props, streets);
+}
+
+// Tiles are cut along the outlines found above.
+await forEachSheet(krakowRynek, "tile", "tools/map/build-tile.ts");
+await writeManifest(krakowRynek, square?.info);
 
 if (!geometryOnly) {
   if (square) {

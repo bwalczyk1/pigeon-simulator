@@ -1,5 +1,6 @@
 import type { SquareConfig } from "../../maps/map-config.ts";
 import type { Place, PropLayout, Turned, Umbrella } from "../../src/world/prop-layout.ts";
+import type { PaintedCar } from "./cars.ts";
 import { blur } from "./grid.ts";
 import type { Clutter, OpenSpace } from "./open-space.ts";
 import { middle, type OsmObject, type Point } from "./osm.ts";
@@ -12,6 +13,7 @@ const UMBRELLA_RADIUS = { min: 1.2, max: 1.75 };
 const GROUP_DISTANCE = 4.5;
 const STALL_DISTANCE = 2;
 const TREE_SPACING = 2.5;
+const VAN_HEIGHT = 1.95;
 
 type Kind = "cafe" | "flowers" | "plant";
 
@@ -114,15 +116,77 @@ function boxOf(points: Point[]): { middle: Point; yaw: number; length: number; w
   };
 }
 
-export function findProps(square: SquareConfig, osm: OsmObject[], space: OpenSpace, clutter: Clutter): PropLayout {
-  const { inside, ground } = space;
-  const isOpen = ([x, z]: Point, margin = 0.4) => inside.contains(x, z) && inside.sample(x, z) > margin;
+type TagTest = (tags: Record<string, string>) => boolean;
 
+/** Puts objects of OpenStreetMap on the clean ground. */
+function placer(osm: OsmObject[], { inside, ground }: OpenSpace) {
+  const isOpen = ([x, z]: Point, margin = 0.4) => inside.contains(x, z) && inside.sample(x, z) > margin;
   const place = ([x, z]: Point): Place => ({ x: round(x), y: round(ground.sample(x, z)), z: round(z) });
   const turned = (point: Point, yaw: number): Turned => ({ ...place(point), yaw: round(yaw) });
-  const select = (test: (tags: Record<string, string>) => boolean) => osm.filter(({ tags }) => test(tags));
-  const points = (test: (tags: Record<string, string>) => boolean) =>
+  const select = (test: TagTest) => osm.filter(({ tags }) => test(tags));
+
+  const points = (test: TagTest) =>
     select(test).filter(({ points }) => points.length === 1 && isOpen(points[0])).map(({ points }) => points[0]);
+
+  return { isOpen, place, turned, select, points };
+}
+
+/** Umbrellas of one kind just touch each other. */
+function findUmbrellas(
+  clutter: Clutter,
+  yaw: number,
+  isFree: (spot: { x: number; z: number }) => boolean,
+  turned: (point: Point, yaw: number) => Turned,
+): Record<"cafe" | "flowers", Umbrella[]> {
+  const result = { cafe: [] as Umbrella[], flowers: [] as Umbrella[] };
+
+  const spots = findPeaks(clutter)
+    .filter(isFree)
+    .filter((spot, _, all) => all.some((other) => other !== spot && distance(other, spot) < GROUP_DISTANCE));
+
+  for (const { x, z, height } of spots) {
+    const kind = kindOf(averageColor(clutter, x, z, 0.5));
+
+    if (kind !== "plant") {
+      result[kind].push({ ...turned([x, z], yaw), height: round(Math.max(2.6, height)), radius: 0 });
+    }
+  }
+
+  for (const group of [result.cafe, result.flowers]) {
+    for (const umbrella of group) {
+      const nearest = Math.min(...group.filter((other) => other !== umbrella).map((other) => distance(other, umbrella)));
+      umbrella.radius = round(Math.max(UMBRELLA_RADIUS.min, Math.min(UMBRELLA_RADIUS.max, nearest * 0.52)));
+    }
+  }
+
+  return result;
+}
+
+/** Everything of the layout that streets have, too. */
+export type StreetLayout = Pick<PropLayout, "cars" | "streetLamps" | "benches" | "bins" | "bollards" | "cafeUmbrellas">;
+
+export function findStreetProps(osm: OsmObject[], space: OpenSpace, clutter: Clutter, cars: PaintedCar[]): StreetLayout {
+  const { place, turned, points, isOpen } = placer(osm, space);
+  const isFree = (spot: { x: number; z: number }) => isOpen([spot.x, spot.z], 0.8) && cars.every((car) => distance(car, spot) > 3);
+
+  return {
+    cars: cars.map(({ x, z, angle, length, height, color }) => ({
+      ...turned([x, z], -angle),
+      kind: height > VAN_HEIGHT ? "van" : "car",
+      length: round(length),
+      color,
+    })),
+
+    streetLamps: points((tags) => tags.highway === "street_lamp").map(place),
+    benches: points((tags) => tags.amenity === "bench").map((point) => ({ ...turned(point, 0), length: 1.9 })),
+    bins: points((tags) => tags.amenity === "waste_basket").map(place),
+    bollards: points((tags) => tags.barrier === "bollard").map(place),
+    cafeUmbrellas: findUmbrellas(clutter, 0, isFree, turned).cafe,
+  };
+}
+
+export function findProps(square: SquareConfig, osm: OsmObject[], space: OpenSpace, clutter: Clutter): PropLayout {
+  const { isOpen, place, turned, select, points } = placer(osm, space);
 
   const [rosette] = square.rosettes;
   const fountain = osm.find(({ id }) => id === square.fountain);
@@ -186,33 +250,7 @@ export function findProps(square: SquareConfig, osm: OsmObject[], space: OpenSpa
     [...pretzelCarts, ...flowerTents].every((stall) => distance(stall, spot) >= STALL_DISTANCE) &&
     distance(rosette, spot) >= rosette.radius;
 
-  const umbrellas = findPeaks(clutter)
-    .filter(isFree)
-    .filter((spot, _, all) => all.some((other) => other !== spot && distance(other, spot) < GROUP_DISTANCE))
-    .map((spot) => ({ spot, kind: kindOf(averageColor(clutter, spot.x, spot.z, 0.5)) }));
-
-  const ofKind = (wanted: Kind): Umbrella[] =>
-    umbrellas
-      .filter(({ kind }) => kind === wanted)
-      .map(({ spot: { x, z, height } }) => ({
-        ...turned([x, z], alongPaving),
-        height: round(Math.max(2.6, height)),
-        radius: 0,
-      }));
-
-  const cafeUmbrellas = ofKind("cafe");
-  const flowerUmbrellas = ofKind("flowers");
-
-  // Umbrellas of a group just touch each other.
-  for (const group of [cafeUmbrellas, flowerUmbrellas]) {
-    for (const umbrella of group) {
-      const nearest = Math.min(
-        ...group.filter((other) => other !== umbrella).map((other) => distance(other, umbrella)),
-      );
-
-      umbrella.radius = round(Math.max(UMBRELLA_RADIUS.min, Math.min(UMBRELLA_RADIUS.max, nearest * 0.52)));
-    }
-  }
+  const umbrellas = findUmbrellas(clutter, alongPaving, isFree, turned);
 
   const walls = select((tags) => tags.barrier === "wall" && tags.height !== undefined)
     .filter(({ points }) => points.length > 4 && isOpen(points[0], 0))
@@ -229,10 +267,12 @@ export function findProps(square: SquareConfig, osm: OsmObject[], space: OpenSpa
     benches,
     trees,
     planters,
-    cafeUmbrellas,
-    flowerUmbrellas,
+    cafeUmbrellas: umbrellas.cafe,
+    flowerUmbrellas: umbrellas.flowers,
     flowerTents,
     pretzelCarts,
+    cars: [],
+    streetLamps: [],
     bins: points((tags) => tags.amenity === "waste_basket").map(place),
     bollards: points((tags) => tags.barrier === "bollard").map(place),
     walls,

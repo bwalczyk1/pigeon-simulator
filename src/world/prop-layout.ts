@@ -10,6 +10,9 @@ export interface PropLayout {
   flowerUmbrellas: Umbrella[];
   flowerTents: Turned[];
   pretzelCarts: Turned[];
+  cars: Car[];
+  /** Simple lanterns outside of the square. */
+  streetLamps: Place[];
   bins: Place[];
   bollards: Place[];
   walls: { points: [x: number, z: number][]; y: number; height: number }[];
@@ -33,4 +36,11 @@ export interface Turned extends Place {
 export interface Umbrella extends Turned {
   height: number;
   radius: number;
+}
+
+export interface Car extends Turned {
+  kind: "car" | "van";
+  length: number;
+  /** Paint as a hexadecimal sRGB colour. */
+  color: string;
 }
