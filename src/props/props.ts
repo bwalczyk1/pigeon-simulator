@@ -17,6 +17,7 @@ import { paint } from "../engine/paint.ts";
 import type { QualityLevel } from "../settings.ts";
 import type { Collider } from "../world/collider.ts";
 import type { Place, PropLayout } from "../world/prop-layout.ts";
+import { SHADE } from "../world/shade.ts";
 import { SUN_DIRECTION } from "../world/sun.ts";
 import { createOutlineMaterial, createToonMaterial } from "../world/toon.ts";
 import { createCanopy, createPole, createTable, UMBRELLA_HEIGHT } from "./cafe.ts";
@@ -29,8 +30,6 @@ import { createFlowerRack, createFlowerTent, createPretzelCart } from "./stalls.
 import { BOLLARD_CHAIN_HEIGHT, createBench, createBin, createBollard, createLamp, createStreetLamp, createTub, TUB_HEIGHT } from "./street.ts";
 import { createTree, TREE_HEIGHT, TREE_RADIUS } from "./tree.ts";
 
-/** Colour of our models in the shade of buildings, matching the shaded walls in the photographs. */
-const SHADE = new Color(0.34, 0.4, 0.54);
 const SUNLIGHT_RANGE = 150;
 const BENCH_WIDTH = 0.52;
 const LONG_BENCH_WIDTH = 1.15;

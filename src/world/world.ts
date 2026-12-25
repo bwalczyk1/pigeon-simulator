@@ -55,6 +55,11 @@ export class World {
     }
   }
 
+  /** Whether the collisions of the whole map are loaded. */
+  get isSolid(): boolean {
+    return this.collisionTiles === this.manifest.tiles.length;
+  }
+
   /** Horizontal extent of the map in metres. */
   get area(): { minX: number; maxX: number; minZ: number; maxZ: number } {
     const half = this.manifest.tileSize / 2;

@@ -1,0 +1,220 @@
+import { BufferAttribute, type BufferGeometry } from "three";
+import { ball, box, column, join, limb, ring, turnedShape, type Vector } from "../props/parts.ts";
+import { type Deformation, TURNS } from "./deform.ts";
+
+/** What moves together, matching the numbers in the shader. */
+const BODY = 0;
+const LEFT_LEG = 1;
+const RIGHT_LEG = 2;
+const LEFT_ARM = 3;
+const RIGHT_ARM = 4;
+const HEAD = 5;
+
+/** Parts painted in the colours of the individual person; anything else keeps the colour of the model. */
+const OWN = 0;
+const SHIRT = 1;
+const TROUSERS = 2;
+const HAIR = 3;
+const SKIN = 4;
+
+const WHITE = "#ffffff";
+const INK = "#2a2733";
+const SHOE = "#4a4350";
+const HIP = 0.74;
+const SHOULDER = 1.2;
+const NECK = 1.3;
+const HEAD_HEIGHT = 1.51;
+
+export type PersonKind = "stroller" | "lady" | "tourist" | "snacker";
+
+export const PERSON_KINDS: PersonKind[] = ["stroller", "lady", "tourist", "snacker"];
+
+/** Where a snacker holds the pretzel, relative to the feet. */
+export const PRETZEL: Vector = [0.17, 1.08, -0.32];
+
+function tag(geometry: BufferGeometry, limbIndex: number, slot = OWN): BufferGeometry {
+  const { count } = geometry.attributes.position;
+  const parts = Float32Array.from({ length: count * 2 }, (_, index) => (index % 2 === 0 ? limbIndex : slot));
+  geometry.setAttribute("part", new BufferAttribute(parts, 2));
+
+  return geometry;
+}
+
+function legs(slot: number, radius: number): BufferGeometry[] {
+  return [-1, 1].flatMap((side) => {
+    const index = side < 0 ? LEFT_LEG : RIGHT_LEG;
+
+    return [
+      tag(limb([side * 0.1, HIP, 0], [side * 0.1, 0.13, 0], radius, WHITE, 8), index, slot),
+      tag(ball(0.1, SHOE, [side * 0.1, 0.06, -0.045], [0.85, 0.6, 1.4]), index),
+    ];
+  });
+}
+
+function arm(side: -1 | 1): BufferGeometry[] {
+  const index = side < 0 ? LEFT_ARM : RIGHT_ARM;
+
+  return [
+    tag(limb([side * 0.2, SHOULDER, 0], [side * 0.27, 0.86, 0], 0.062, WHITE, 8), index, SHIRT),
+    tag(ball(0.068, WHITE, [side * 0.285, 0.76, 0]), index, SKIN),
+  ];
+}
+
+/** Forearm in front of the chest, holding something to eat. */
+function snackingArm(): BufferGeometry[] {
+  const [x, y, z] = PRETZEL;
+
+  return [
+    tag(limb([0.2, SHOULDER, 0], [0.29, 0.94, -0.04], 0.062, WHITE, 8), BODY, SHIRT),
+    tag(limb([0.29, 0.94, -0.04], [x + 0.03, y - 0.05, z + 0.09], 0.055, WHITE, 8), BODY, SHIRT),
+    tag(ball(0.066, WHITE, [x + 0.01, y - 0.03, z + 0.05]), BODY, SKIN),
+    tag(ring(0.085, 0.034, "#d98d3c", 14).translate(x, y + 0.05, z), BODY),
+    tag(ring(0.085, 0.014, "#f3dba4", 14).translate(x, y + 0.055, z - 0.026), BODY),
+  ];
+}
+
+function torso(profile: [number, number][], slot: number): BufferGeometry {
+  return tag(turnedShape(profile, WHITE, 14).scale(1, 1, 0.76), BODY, slot);
+}
+
+const SHIRT_PROFILE: [number, number][] = [
+  [0.01, 0.68], [0.19, 0.69], [0.205, 0.82], [0.215, 1.02], [0.19, 1.2], [0.1, 1.31], [0.01, 1.33],
+];
+
+/** Big round head with a friendly face, turned to -z. */
+function head(): BufferGeometry[] {
+  const face = [-1, 1].flatMap((side) => [
+    tag(ball(0.03, INK, [side * 0.075, HEAD_HEIGHT + 0.015, -0.187], [0.75, 1.25, 0.45]), HEAD),
+    tag(ball(0.045, WHITE, [side * 0.205, HEAD_HEIGHT - 0.01, 0.01], [0.6, 1, 0.8]), HEAD, SKIN),
+  ]);
+
+  return [
+    tag(limb([0, NECK - 0.06, 0], [0, NECK + 0.08, 0], 0.07, WHITE, 8), HEAD, SKIN),
+    tag(ball(0.21, WHITE, [0, HEAD_HEIGHT, 0], [0.97, 1.02, 0.95]), HEAD, SKIN),
+    tag(ball(0.032, WHITE, [0, HEAD_HEIGHT - 0.035, -0.205]), HEAD, SKIN),
+    ...face,
+  ];
+}
+
+/** Hair covering the top and the back of the head. */
+function shortHair(): BufferGeometry[] {
+  return [tag(ball(0.222, WHITE, [0, HEAD_HEIGHT + 0.05, 0.035], [0.98, 0.9, 0.95]), HEAD, HAIR)];
+}
+
+function longHair(): BufferGeometry[] {
+  return [
+    ...shortHair(),
+    tag(ball(0.2, WHITE, [0, HEAD_HEIGHT - 0.12, 0.085], [0.98, 1.25, 0.62]), HEAD, HAIR),
+    tag(ball(0.075, WHITE, [0, HEAD_HEIGHT + 0.25, 0.06]), HEAD, HAIR),
+  ];
+}
+
+function strawHat(): BufferGeometry[] {
+  return [
+    tag(column({ bottom: 0.36, height: 0.025, sides: 18 }, "#f0d28c", [0, HEAD_HEIGHT + 0.12, 0.01]), HEAD),
+    tag(column({ bottom: 0.215, top: 0.18, height: 0.06, sides: 18 }, "#d8574a", [0, HEAD_HEIGHT + 0.14, 0.01]), HEAD),
+    tag(column({ bottom: 0.2, top: 0.16, height: 0.09, sides: 18 }, "#f0d28c", [0, HEAD_HEIGHT + 0.19, 0.01]), HEAD),
+  ];
+}
+
+function cap(): BufferGeometry[] {
+  return [
+    tag(ball(0.224, WHITE, [0, HEAD_HEIGHT + 0.07, 0.01], [0.98, 0.78, 0.98]), HEAD, TROUSERS),
+    tag(ball(0.16, WHITE, [0, HEAD_HEIGHT + 0.09, -0.2], [1, 0.14, 0.9]), HEAD, TROUSERS),
+  ];
+}
+
+const MODELS: Record<PersonKind, () => BufferGeometry[]> = {
+  stroller: () => [torso(SHIRT_PROFILE, SHIRT), ...legs(TROUSERS, 0.088), ...arm(-1), ...arm(1), ...head(), ...shortHair()],
+
+  lady: () => [
+    torso([[0.01, 0.42], [0.3, 0.43], [0.25, 0.62], [0.17, 0.92], [0.185, 1.06], [0.165, 1.2], [0.09, 1.31], [0.01, 1.33]], SHIRT),
+    ...legs(SKIN, 0.065),
+    ...arm(-1),
+    ...arm(1),
+    ...head(),
+    ...longHair(),
+  ],
+
+  tourist: () => [
+    torso(SHIRT_PROFILE, SHIRT),
+    ...legs(TROUSERS, 0.088),
+    ...arm(-1),
+    ...arm(1),
+    ...head(),
+    ...shortHair(),
+    ...strawHat(),
+    tag(ball(0.2, "#3f7f8c", [0, 1.02, 0.23], [0.95, 1.2, 0.62]), BODY),
+    tag(ball(0.12, "#e8b23f", [0, 0.92, 0.34], [1, 0.8, 0.5]), BODY),
+    tag(box([0.15, 0.1, 0.06], INK, [0, 0.96, -0.18]), BODY),
+    tag(column({ bottom: 0.036, height: 0.05, sides: 12 }, "#7f8aa0").rotateX(-Math.PI / 2).translate(0, 1.01, -0.2), BODY),
+  ],
+
+  snacker: () => [
+    torso(SHIRT_PROFILE, SHIRT),
+    ...legs(TROUSERS, 0.088),
+    ...arm(-1),
+    ...snackingArm(),
+    ...head(),
+    ...shortHair(),
+    ...cap(),
+  ],
+};
+
+export function createPerson(kind: PersonKind): BufferGeometry {
+  return join(MODELS[kind]());
+}
+
+/** `motion` holds the position in the stride, the amount of walking, raised arms and droppings on the head. */
+export const PERSON_DEFORMATION: Deformation = {
+  name: "person",
+
+  declarations: /* glsl */ `
+    attribute vec2 part;
+    attribute vec4 motion;
+    ${TURNS}
+
+    void deform(inout vec3 point, inout vec3 outward) {
+      float limb = part.x;
+      float stride = sin(motion.x) * 0.62 * motion.y;
+      float shake = sin(motion.x * 5.0) * 0.22 * motion.z;
+
+      if (limb > 0.5 && limb < 2.5) {
+        turnX(point, outward, vec2(${HIP}, 0.0), limb < 1.5 ? stride : -stride);
+      } else if (limb > 2.5 && limb < 4.5) {
+        float side = limb < 3.5 ? -1.0 : 1.0;
+        turnZ(point, outward, vec2(side * 0.2, ${SHOULDER}), side * (0.45 * motion.z + shake));
+        turnX(point, outward, vec2(${SHOULDER}, 0.0), side * stride * 0.85 * (1.0 - motion.z) + 2.75 * motion.z);
+      } else if (limb > 4.5) {
+        turnX(point, outward, vec2(${NECK}, 0.0), 0.35 * motion.z + sin(motion.x * 2.0) * 0.03 * motion.y);
+      }
+
+      point.y += abs(cos(motion.x)) * 0.035 * motion.y;
+    }
+  `,
+
+  fragmentDeclarations: /* glsl */ `
+    varying vec4 dropping;
+  `,
+
+  colorDeclarations: /* glsl */ `
+    attribute vec3 shirt;
+    attribute vec3 trousers;
+    attribute vec3 hair;
+    attribute vec3 skin;
+    varying vec4 dropping;
+  `,
+
+  color: /* glsl */ `
+    float slot = part.y;
+    vColor.rgb *= slot < 0.5 ? vec3(1.0) : slot < 1.5 ? shirt : slot < 2.5 ? trousers : slot < 3.5 ? hair : skin;
+    dropping = vec4(position, part.x > 4.5 ? motion.w : 0.0);
+  `,
+
+  fragmentColor: /* glsl */ `
+    float around = atan(dropping.x, dropping.z);
+    float drip = ${HEAD_HEIGHT + 0.06} + 0.07 * sin(around * 5.0) + 0.04 * sin(around * 13.0);
+    float covered = step(mix(2.1, drip, dropping.w), dropping.y);
+    diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.93, 0.95, 0.88), covered);
+  `,
+};

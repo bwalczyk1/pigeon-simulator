@@ -1,0 +1,178 @@
+import { Color, Group, MathUtils, type Vector3 } from "three";
+import { SHADE } from "../world/shade.ts";
+import { ActorMesh, type ActorLook } from "./actor-mesh.ts";
+import type { Ground } from "./ground.ts";
+import { Person, PERSON_RADIUS } from "./person.ts";
+import { createPerson, PERSON_DEFORMATION, PERSON_KINDS, type PersonKind } from "./person-model.ts";
+
+/** People live around the player; whoever is left behind turns up again on the other side. */
+const REACH = 115;
+/** Nobody appears closer than this, except before the start. */
+const ARRIVAL = 65;
+const TRIES_PER_STEP = 4;
+const ELBOW_ROOM = 0.75;
+
+const SHIRTS = ["#e4574c", "#f2b632", "#3f8fd2", "#58a55c", "#f4f1e8", "#8a5fc0", "#ef8fae", "#2e4a7d", "#45b5aa", "#f0834a"];
+const TROUSERS = ["#3b4a6b", "#5b6a8c", "#8b7355", "#3a3a44", "#c9b48a", "#6b4a3a", "#7a8471"];
+const HAIR = ["#3a2a20", "#5b3a22", "#8a5a2c", "#d9a94a", "#22201f", "#b0b0b4", "#a3412a"];
+const SKIN = ["#f6cfae", "#eebb94", "#d99c72", "#a8714a", "#7a4c30", "#f8d9c0"];
+
+export interface Pedestrian extends Person {
+  readonly kind: PersonKind;
+}
+
+class Walker extends Person implements Pedestrian {
+  readonly kind: PersonKind;
+  readonly shirt: Color;
+  readonly trousers: Color;
+  readonly hair: Color;
+  readonly skin: Color;
+
+  constructor(kind: PersonKind, random: () => number) {
+    const isChild = kind !== "tourist" && random() < 0.16;
+    super(random, isChild ? 0.62 + random() * 0.12 : 0.93 + random() * 0.14);
+    const pick = (colors: string[]) => new Color(colors[Math.floor(random() * colors.length)]);
+    this.kind = kind;
+    this.shirt = pick(SHIRTS);
+    this.trousers = pick(TROUSERS);
+    this.hair = pick(HAIR);
+    this.skin = pick(SKIN);
+  }
+}
+
+const LOOK: ActorLook<Walker> = {
+  deformation: PERSON_DEFORMATION,
+
+  tints: {
+    shirt: ({ shirt }) => shirt,
+    trousers: ({ trousers }) => trousers,
+    hair: ({ hair }) => hair,
+    skin: ({ skin }) => skin,
+  },
+
+  pose(person, matrix, motion, light) {
+    const { x, y, z, size } = person;
+    matrix.makeRotationY(person.yaw).scale({ x: size, y: size, z: size } as Vector3).setPosition(x, y, z);
+    motion.set(person.stride, person.walk, person.panic, person.splat);
+    light.copy(SHADE).lerp(WHITE, person.light);
+  },
+};
+
+const WHITE = new Color("#ffffff");
+
+/** Everybody walking around the player. */
+export class Crowd {
+  readonly group = new Group();
+  readonly people: Walker[] = [];
+  private readonly meshes = new Map<PersonKind, ActorMesh<Walker>>();
+  private readonly ground: Ground;
+  private readonly random: () => number;
+  /** People still looking for a place to appear. */
+  private readonly waiting: Walker[] = [];
+  private created = 0;
+
+  constructor(ground: Ground, capacity: number, random: () => number = Math.random) {
+    this.ground = ground;
+    this.random = random;
+
+    for (const kind of PERSON_KINDS) {
+      const mesh = new ActorMesh(createPerson(kind), LOOK, capacity);
+      this.meshes.set(kind, mesh);
+      this.group.add(mesh.group);
+    }
+  }
+
+  step(center: { x: number; z: number }, wanted: number, dt: number): void {
+    this.populate(center, wanted);
+
+    for (const person of this.people) {
+      person.step(this.ground, dt);
+    }
+
+    this.keepApart(dt);
+  }
+
+  /** Fills the surroundings at once, before the player gets to see them. */
+  fill(center: { x: number; z: number }, wanted: number): void {
+    for (let i = 0; i < 40 && this.people.length < wanted; i++) {
+      this.populate(center, wanted, 0, 25);
+    }
+
+    // Gives everybody a different place in what they are doing.
+    for (const person of this.people) {
+      for (let i = 0; i < 12; i++) {
+        person.step(this.ground, 0.25);
+      }
+    }
+  }
+
+  update(viewpoint: Vector3, contourDistance: number): void {
+    for (const [kind, mesh] of this.meshes) {
+      mesh.update(this.people.filter((person) => person.kind === kind), viewpoint, contourDistance);
+    }
+  }
+
+  /** The person whose body contains a point, if any. */
+  at({ x, y, z }: { x: number; y: number; z: number }, margin = 0): Walker | null {
+    const reach = PERSON_RADIUS + margin;
+
+    return (
+      this.people.find(
+        (person) =>
+          y > person.y - margin &&
+          y < person.y + person.height + margin &&
+          Math.hypot(x - person.x, z - person.z) < reach * Math.max(0.8, person.size),
+      ) ?? null
+    );
+  }
+
+  private populate(center: { x: number; z: number }, wanted: number, nearest = ARRIVAL, tries = TRIES_PER_STEP): void {
+    while (this.people.length + this.waiting.length < wanted) {
+      this.waiting.push(new Walker(PERSON_KINDS[this.created++ % PERSON_KINDS.length], this.random));
+    }
+
+    for (let i = this.people.length - 1; i >= 0; i--) {
+      const { x, z } = this.people[i];
+
+      if (Math.hypot(x - center.x, z - center.z) > REACH + 10 || this.people.length > wanted) {
+        this.waiting.push(...this.people.splice(i, 1));
+      }
+    }
+
+    this.waiting.length = Math.min(this.waiting.length, Math.max(0, wanted - this.people.length));
+
+    for (let i = 0; i < tries && this.waiting.length > 0; i++) {
+      const distance = Math.sqrt(MathUtils.lerp(nearest ** 2, REACH ** 2, this.random()));
+      const angle = this.random() * Math.PI * 2;
+      const spot = this.ground.openAir(center.x + Math.cos(angle) * distance, center.z + Math.sin(angle) * distance);
+
+      // Leaving a few steps in every direction keeps people out of corners between cars and walls.
+      if (spot && [0, 2, 4].some((turn) => this.ground.way(spot, spot.x + Math.cos(turn) * 3, spot.z + Math.sin(turn) * 3))) {
+        const person = this.waiting.pop()!;
+        person.place(spot);
+        this.people.push(person);
+      }
+    }
+  }
+
+  private keepApart(dt: number): void {
+    const { people } = this;
+
+    for (const [i, a] of people.entries()) {
+      for (let j = i + 1; j < people.length; j++) {
+        const b = people[j];
+        const dx = a.x - b.x;
+        const dz = a.z - b.z;
+
+        if (Math.abs(dx) > ELBOW_ROOM || Math.abs(dz) > ELBOW_ROOM) {
+          continue;
+        }
+
+        const distance = Math.hypot(dx, dz) || 0.01;
+        const push = Math.max(0, ELBOW_ROOM - distance) * 2.5 * dt;
+        a.nudge((dx / distance) * push, (dz / distance) * push);
+        b.nudge((-dx / distance) * push, (-dz / distance) * push);
+      }
+    }
+  }
+}

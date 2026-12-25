@@ -1,3 +1,8 @@
+import { Color } from "three";
+
+/** Colour of our own models in the shade of buildings, matching the shaded walls in the photographs. */
+export const SHADE = new Color(0.34, 0.4, 0.54);
+
 /**
  * Turns photographed sunlit paving into what the same photographs show in the shade. Anything that is already
  * dark stays, so our shadows merge with the photographed ones instead of darkening them twice. Linear colours.
