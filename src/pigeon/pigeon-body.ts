@@ -1,0 +1,315 @@
+import { MathUtils, Vector3 } from "three";
+import type { Collider } from "../world/collider.ts";
+import { TUNING } from "./tuning.ts";
+
+export interface PigeonControls {
+  /** Where the player looks; yaw 0 faces north (-z). */
+  aimYaw: number;
+  aimPitch: number;
+  flap: boolean;
+  dive: boolean;
+  brake: boolean;
+  /** Walking input relative to the view, -1..1. */
+  walkSide: number;
+  walkForward: number;
+  run: boolean;
+  takeoff: boolean;
+}
+
+export const IDLE_CONTROLS: PigeonControls = {
+  aimYaw: 0,
+  aimPitch: 0,
+  flap: false,
+  dive: false,
+  brake: false,
+  walkSide: 0,
+  walkForward: 0,
+  run: false,
+  takeoff: false,
+};
+
+/** Horizontal limits of the map. */
+export interface FlightArea {
+  minX: number;
+  maxX: number;
+  minZ: number;
+  maxZ: number;
+}
+
+export type PigeonMode = "flying" | "grounded";
+export type PigeonEvent = { type: "landed" | "tookOff" } | { type: "bumped"; impact: number };
+
+const UP = new Vector3(0, 1, 0);
+const { flight, dive, brake, landing, takeoff, ground, bounds, gravity, radius } = TUNING;
+
+export function directionOf(yaw: number, pitch: number, target = new Vector3()): Vector3 {
+  return target.set(-Math.sin(yaw) * Math.cos(pitch), Math.sin(pitch), -Math.cos(yaw) * Math.cos(pitch));
+}
+
+/** Shortest signed angle from `from` to `to`. */
+export function angleTo(from: number, to: number): number {
+  return MathUtils.euclideanModulo(to - from + Math.PI, Math.PI * 2) - Math.PI;
+}
+
+/** Physics of the pigeon: position, attitude and how both react to the controls. */
+export class PigeonBody {
+  readonly position = new Vector3();
+  readonly velocity = new Vector3();
+  readonly surfaceNormal = UP.clone();
+  yaw = 0;
+  pitch = 0;
+  roll = 0;
+  mode: PigeonMode = "flying";
+  /** Share of the weight carried by the wings, 0..1. */
+  lift = 1;
+  /** What happened during the last step. */
+  events: PigeonEvent[] = [];
+
+  private turnSpeed = 0;
+  /** Seconds since take-off; the wings beat on their own for the first moment. */
+  private airTime = takeoff.boostTime;
+  private stun = 0;
+  private readonly collider: Collider;
+  private readonly area: FlightArea;
+
+  constructor(collider: Collider, area: FlightArea) {
+    this.collider = collider;
+    this.area = area;
+  }
+
+  get speed(): number {
+    return this.velocity.length();
+  }
+
+  get stunned(): boolean {
+    return this.stun > 0;
+  }
+
+  place(position: Vector3, yaw: number, mode: PigeonMode = "flying"): void {
+    this.position.copy(position);
+    this.velocity.set(0, 0, 0);
+    this.surfaceNormal.copy(UP);
+    this.yaw = yaw;
+    this.pitch = 0;
+    this.roll = 0;
+    this.stun = 0;
+    this.turnSpeed = 0;
+    this.airTime = takeoff.boostTime;
+    this.mode = mode;
+  }
+
+  step(controls: PigeonControls, dt: number): void {
+    this.events = [];
+    this.stun = Math.max(0, this.stun - dt);
+
+    if (this.mode === "grounded") {
+      this.walk(controls, dt);
+    } else {
+      this.fly(controls, dt);
+    }
+  }
+
+  private fly(controls: PigeonControls, dt: number): void {
+    this.airTime += dt;
+    const flapping = (controls.flap || this.airTime < takeoff.boostTime) && !this.stunned;
+    const diving = controls.dive && !controls.brake;
+    const speed = this.speed;
+    this.lift = Math.min(1, (speed / flight.stallSpeed) ** 2) * (diving ? dive.lift : 1);
+
+    this.steer(controls, flapping, dt);
+    this.applyForces(controls, flapping, diving, dt);
+    this.stayInside(dt);
+    this.moveAndCollide(controls, dt);
+  }
+
+  private steer(controls: PigeonControls, flapping: boolean, dt: number): void {
+    // Slow birds pivot faster, fast ones carve wide turns.
+    const agility = MathUtils.clamp(1.4 - this.speed / 40, 0.7, 1.4);
+    const maxTurn = flight.turnRate * agility;
+    const wanted = MathUtils.clamp(angleTo(this.yaw, controls.aimYaw) * 4.5, -maxTurn, maxTurn);
+    this.turnSpeed = MathUtils.damp(this.turnSpeed, wanted, 10, dt);
+    this.yaw += this.turnSpeed * dt;
+
+    // Without enough lift the nose drops, which wins back speed.
+    const stall = flapping || controls.brake ? 0 : (1 - this.lift) * 0.7;
+    const aimPitch = MathUtils.clamp(controls.aimPitch - stall, -1.45, 1.1);
+    const pitchStep = flight.pitchRate * dt;
+    this.pitch += MathUtils.clamp((aimPitch - this.pitch) * Math.min(1, 6 * dt), -pitchStep, pitchStep);
+
+    const roll = MathUtils.clamp(this.turnSpeed * flight.rollPerTurn * 1.6, -flight.maxRoll, flight.maxRoll);
+    this.roll = MathUtils.damp(this.roll, controls.brake ? roll * 0.4 : roll, 7, dt);
+  }
+
+  private applyForces(controls: PigeonControls, flapping: boolean, diving: boolean, dt: number): void {
+    const { velocity } = this;
+    const forward = directionOf(this.yaw, this.pitch);
+    const speed = velocity.length();
+
+    // Wings turn the flight path towards the beak without costing energy.
+    if (speed > 0.01) {
+      const share = 1 - Math.exp(-flight.alignment * Math.max(this.lift, flapping ? 0.6 : 0) * dt);
+      const reversed = velocity.dot(forward) < 0;
+      velocity.lerp(forward.clone().multiplyScalar(speed), share);
+
+      if (!reversed && velocity.lengthSq() > 0) {
+        velocity.setLength(speed);
+      }
+    }
+
+    // Lift cancels gravity across the flight path only, so diving accelerates and climbing costs speed.
+    const path = speed > 0.01 ? velocity.clone().normalize() : forward;
+    const alongPath = -gravity * path.y;
+    const acrossPath = new Vector3(0, -gravity, 0).addScaledVector(path, -alongPath);
+    velocity.addScaledVector(path, alongPath * dt);
+    velocity.addScaledVector(acrossPath, (1 - this.lift) * dt);
+
+    let deceleration = flight.drag * speed ** 2 * (diving ? dive.drag : 1) + flight.inducedDrag / Math.max(speed, 5) ** 2;
+
+    if (controls.brake) {
+      deceleration += brake.drag * speed ** 2 + 2;
+    }
+
+    if (speed > flight.maxSpeed) {
+      deceleration += (speed - flight.maxSpeed) * 4;
+    }
+
+    velocity.addScaledVector(path, -Math.min(deceleration * dt, velocity.length()));
+
+    if (flapping) {
+      velocity.addScaledVector(forward, flight.flapThrust * Math.max(0, 1 - speed / flight.flapTopSpeed) * dt);
+      velocity.y += gravity * (1 - this.lift) * flight.flapSupport * dt;
+    } else if (controls.brake && speed < flight.stallSpeed * 1.3) {
+      velocity.y = MathUtils.damp(velocity.y, -brake.sinkSpeed, brake.sinkResponse, dt);
+    }
+  }
+
+  /** Wind that gently carries the pigeon back from the edge of the map. */
+  private stayInside(dt: number): void {
+    const { position, velocity, area } = this;
+
+    const pressure = (value: number, min: number, max: number) =>
+      MathUtils.clamp((min + bounds.margin - value) / bounds.margin, 0, 1.5) -
+      MathUtils.clamp((value - max + bounds.margin) / bounds.margin, 0, 1.5);
+
+    velocity.x += pressure(position.x, area.minX, area.maxX) * bounds.push * dt;
+    velocity.z += pressure(position.z, area.minZ, area.maxZ) * bounds.push * dt;
+    velocity.y -= Math.max(0, position.y - bounds.ceiling) * 0.6 * dt;
+
+    // Nothing gets past the edge itself, however fast it is.
+    position.x = MathUtils.clamp(position.x, area.minX, area.maxX);
+    position.z = MathUtils.clamp(position.z, area.minZ, area.maxZ);
+  }
+
+  private moveAndCollide(controls: PigeonControls, dt: number): void {
+    const touched = this.collider.moveSphere(this.position, this.velocity.clone().multiplyScalar(dt), radius);
+
+    if (touched.length === 0) {
+      return;
+    }
+
+    const arrival = this.speed;
+    let impact = 0;
+    let floor: Vector3 | null = null;
+
+    for (const normal of touched) {
+      const into = -this.velocity.dot(normal);
+
+      if (into > 0) {
+        this.velocity.addScaledVector(normal, into);
+        impact = Math.max(impact, into);
+      }
+
+      if (normal.y >= landing.minNormalY && normal.y > (floor?.y ?? 0)) {
+        floor = normal;
+      }
+    }
+
+    if (impact > landing.maxImpact) {
+      this.velocity.addScaledVector(touched[0], impact * landing.bounce);
+      this.stun = landing.stunTime;
+      this.events.push({ type: "bumped", impact });
+
+      return;
+    }
+
+    const settling = controls.brake || (arrival < landing.maxSpeed && !controls.flap);
+
+    if (floor && settling && this.airTime > takeoff.boostTime) {
+      this.land(floor);
+    }
+  }
+
+  private land(normal: Vector3): void {
+    this.mode = "grounded";
+    this.surfaceNormal.copy(normal);
+    this.velocity.multiplyScalar(0.25).setY(0);
+    this.turnSpeed = 0;
+    this.lift = 0;
+    this.events.push({ type: "landed" });
+  }
+
+  private walk(controls: PigeonControls, dt: number): void {
+    if (controls.takeoff && !this.stunned) {
+      this.takeOff(controls);
+
+      return;
+    }
+
+    const sin = Math.sin(controls.aimYaw);
+    const cos = Math.cos(controls.aimYaw);
+    const { walkSide: side, walkForward: ahead } = controls;
+    const wanted = new Vector3(side * cos - ahead * sin, 0, -side * sin - ahead * cos).clampLength(0, 1);
+    const moving = wanted.lengthSq() > 0.01;
+    wanted.multiplyScalar(controls.run ? ground.runSpeed : ground.walkSpeed);
+
+    this.velocity.setY(0);
+    this.velocity.lerp(wanted, 1 - Math.exp(-ground.acceleration * dt));
+
+    if (moving) {
+      this.yaw += angleTo(this.yaw, Math.atan2(-wanted.x, -wanted.z)) * (1 - Math.exp(-ground.turnRate * dt));
+    }
+
+    this.pitch = MathUtils.damp(this.pitch, 0, 8, dt);
+    this.roll = MathUtils.damp(this.roll, 0, 8, dt);
+    this.followGround(dt);
+  }
+
+  private followGround(dt: number): void {
+    const { position, velocity } = this;
+    const before = position.clone();
+
+    // Walking slightly above the surface keeps small bumps of the scan from blocking the way.
+    position.y += ground.stepHeight;
+    this.collider.moveSphere(position, velocity.clone().multiplyScalar(dt), radius);
+    const hit = this.collider.groundBelow(position, radius + ground.stepHeight + ground.dropHeight);
+
+    if (!hit) {
+      position.y -= ground.stepHeight;
+      this.mode = "flying";
+      this.airTime = takeoff.boostTime;
+
+      return;
+    }
+
+    if (hit.normal.y < landing.minNormalY && hit.point.y + radius > before.y) {
+      // Too steep to climb.
+      position.copy(before);
+      velocity.set(0, 0, 0);
+
+      return;
+    }
+
+    position.y = MathUtils.damp(before.y, hit.point.y + radius, 25, dt);
+    position.y = Math.max(position.y, hit.point.y + radius * 0.8);
+    this.surfaceNormal.lerp(hit.normal, 1 - Math.exp(-10 * dt)).normalize();
+  }
+
+  private takeOff(controls: PigeonControls): void {
+    this.mode = "flying";
+    this.airTime = 0;
+    this.pitch = 0.5;
+    this.velocity.addScaledVector(directionOf(controls.aimYaw, 0), takeoff.forward);
+    this.velocity.y = takeoff.up;
+    this.events.push({ type: "tookOff" });
+  }
+}
