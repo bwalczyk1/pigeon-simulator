@@ -1,7 +1,16 @@
 import { Game } from "./game.ts";
+import { button, element } from "./ui/elements.ts";
 
 const canvas = document.querySelector<HTMLCanvasElement>("#view")!;
 const ui = document.querySelector<HTMLElement>("#ui")!;
+
+function showFailure(reason: string): void {
+  const reload = button("Spróbuj ponownie", () => location.reload(), "primary");
+  const text = `Nie udało się uruchomić gry: ${reason}`;
+  ui.replaceChildren(element("section", "menu", element("h1", "", "Ojej"), element("p", "", text), reload));
+}
+
+addEventListener("game-failed", (event) => showFailure((event as CustomEvent<string>).detail));
 
 try {
   const game = await Game.create(canvas, ui);
@@ -11,8 +20,5 @@ try {
   }
 } catch (error) {
   console.error(error);
-  const message = document.createElement("section");
-  message.className = "start";
-  message.textContent = `Nie udało się uruchomić gry: ${(error as Error).message}`;
-  ui.append(message);
+  showFailure((error as Error).message);
 }

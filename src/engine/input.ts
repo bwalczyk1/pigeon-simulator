@@ -28,6 +28,11 @@ export class Input {
     this.canvas = canvas;
 
     addEventListener("keydown", (event) => {
+      // Buttons and sliders of the menu need their keys themselves.
+      if (event.target instanceof Element && event.target.closest("button, input, select, summary, a")) {
+        return;
+      }
+
       if (event.code === "Space" || event.code.startsWith("Arrow")) {
         event.preventDefault();
       }
@@ -52,9 +57,15 @@ export class Input {
     return this.finger === null ? 0 : this.steering.turn;
   }
 
-  /** Captures the mouse. Browsers may refuse, e.g. right after Esc, so the game must not depend on it. */
-  async requestLock(): Promise<void> {
+  /** Captures the mouse or hides the bars of a phone. Browsers may refuse, so the game must not depend on it. */
+  async capture(): Promise<void> {
     if (this.usesTouch) {
+      try {
+        await document.documentElement.requestFullscreen?.({ navigationUI: "hide" });
+      } catch (error) {
+        console.info("no full screen", error);
+      }
+
       return;
     }
 
@@ -62,6 +73,13 @@ export class Input {
       await this.canvas.requestPointerLock();
     } catch (error) {
       console.info("mouse not captured, drag to look around", error);
+    }
+  }
+
+  /** Gives the mouse back. */
+  free(): void {
+    if (this.locked) {
+      document.exitPointerLock();
     }
   }
 
@@ -116,7 +134,7 @@ export class Input {
       this.usesTouch = false;
 
       if (!this.locked) {
-        void this.requestLock();
+        void this.capture();
       }
 
       if (event.button === 0) {

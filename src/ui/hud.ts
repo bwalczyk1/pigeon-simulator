@@ -1,0 +1,161 @@
+import { MathUtils, type PerspectiveCamera, Vector3 } from "three";
+import { COMBO_TIME, type Score } from "../life/score.ts";
+import { MOST_DROPPINGS, type Stamina } from "../life/stamina.ts";
+import { element } from "./elements.ts";
+import { clock } from "./texts.ts";
+
+const MOST_POPUPS = 16;
+/** Distance of the food marker from the edge of the screen, in pixels. */
+const EDGE = 56;
+const MARGIN = { x: 100, y: 110 };
+
+export type PopupKind = "points" | "small" | "speech";
+
+interface Popup {
+  node: HTMLElement;
+  position: Vector3;
+  left: number;
+}
+
+const POPUP_TIME: Record<PopupKind, number> = { points: 1.5, small: 0.9, speech: 2.2 };
+
+export interface HudState {
+  score: Score;
+  stamina: Stamina;
+  /** Infinity in free flight. */
+  timeLeft: number;
+  /** Food to show the way to, if any. */
+  food: { position: Vector3; distance: number } | null;
+  hint: string;
+}
+
+/** Points, strength, time and little texts floating over the city. */
+export class Hud {
+  private readonly root = element("div", "hud");
+  private readonly points = element("strong", "points", "0");
+  private readonly combo = element("span", "combo");
+  private readonly time = element("div", "time");
+  private readonly energy = element("div", "energy");
+  private readonly droppings = element("div", "droppings");
+  private readonly hint = element("div", "hint");
+  private readonly food = element("div", "food-marker");
+  private readonly popups: Popup[] = [];
+  private shownPoints = 0;
+  private readonly shown = new Map<HTMLElement, string>();
+
+  constructor(parent: HTMLElement) {
+    const bar = element("div", "energy-row", element("span", "icon", "🥨"), this.energy);
+    bar.setAttribute("aria-label", "Energia");
+    const drops = element("div", "droppings-row", element("span", "icon", "💩"), this.droppings);
+    drops.setAttribute("aria-label", "Amunicja");
+    this.root.append(element("div", "score", this.points, this.combo), this.time, element("div", "stamina", bar, drops), this.hint, this.food);
+    this.root.hidden = true;
+    parent.append(this.root);
+    this.droppings.append(...Array.from({ length: MOST_DROPPINGS }, () => element("i")));
+  }
+
+  set visible(visible: boolean) {
+    this.root.hidden = !visible;
+  }
+
+  /** Lets a text rise from a place in the city. */
+  popup(text: string, position: Vector3, kind: PopupKind, color = ""): void {
+    if (this.popups.length === MOST_POPUPS) {
+      this.popups.shift()!.node.remove();
+    }
+
+    const node = element("div", `popup ${kind}`, element("span", "", text));
+    node.style.color = color;
+    this.root.append(node);
+    this.popups.push({ node, position: position.clone(), left: POPUP_TIME[kind] });
+  }
+
+  /** Removes everything that belongs to the last round. */
+  clear(): void {
+    for (const { node } of this.popups.splice(0)) {
+      node.remove();
+    }
+
+    this.shownPoints = 0;
+  }
+
+  update({ score, stamina, timeLeft, food, hint }: HudState, camera: PerspectiveCamera, dt: number): void {
+    // Counts up instead of jumping.
+    this.shownPoints += Math.ceil((score.points - this.shownPoints) * Math.min(1, dt * 10));
+    this.write(this.points, this.shownPoints.toLocaleString("pl-PL"));
+    this.write(this.combo, score.combo > 1 ? `seria ×${score.multiplier}` : "");
+    this.combo.hidden = score.combo < 2;
+    this.combo.style.setProperty("--left", (score.timeLeft / COMBO_TIME).toFixed(2));
+    this.time.hidden = !Number.isFinite(timeLeft);
+    this.write(this.time, Number.isFinite(timeLeft) ? clock(timeLeft) : "");
+    this.time.classList.toggle("ending", timeLeft <= 10);
+    this.energy.style.setProperty("--energy", stamina.energy.toFixed(3));
+    this.energy.classList.toggle("low", stamina.isHungry);
+
+    for (const [i, drop] of [...this.droppings.children].entries()) {
+      drop.classList.toggle("full", i < stamina.droppings);
+    }
+
+    this.write(this.hint, hint);
+    this.hint.hidden = hint === "";
+    this.showFood(food, camera);
+    this.movePopups(camera, dt);
+  }
+
+  /** Touches the page only when the text changed. */
+  private write(node: HTMLElement, text: string): void {
+    if (this.shown.get(node) !== text) {
+      this.shown.set(node, text);
+      node.textContent = text;
+    }
+  }
+
+  private showFood(food: HudState["food"], camera: PerspectiveCamera): void {
+    this.food.hidden = food === null;
+
+    if (!food) {
+      return;
+    }
+
+    const { x, y, behind } = project(food.position, camera);
+    const halfWidth = innerWidth / 2 - EDGE;
+    const halfHeight = innerHeight / 2 - EDGE * 1.6;
+    // Food behind the player is shown at the lower edge on the side to turn to.
+    const dx = behind ? -x * 1e3 : x * (innerWidth / 2);
+    const dy = behind ? innerHeight : -y * (innerHeight / 2);
+    const scale = Math.max(1, Math.abs(dx) / halfWidth, Math.abs(dy) / halfHeight);
+    this.food.style.transform = `translate(${innerWidth / 2 + dx / scale}px, ${innerHeight / 2 + dy / scale}px)`;
+    this.write(this.food, `🥨 ${Math.round(food.distance)} m`);
+  }
+
+  private movePopups(camera: PerspectiveCamera, dt: number): void {
+    for (const popup of [...this.popups]) {
+      popup.left -= dt;
+
+      if (popup.left <= 0) {
+        popup.node.remove();
+        this.popups.splice(this.popups.indexOf(popup), 1);
+
+        continue;
+      }
+
+      const { x, y, behind } = project(popup.position, camera);
+      // Stays readable when the place itself is outside of the picture.
+      const left = MathUtils.clamp(((x + 1) * innerWidth) / 2, MARGIN.x, innerWidth - MARGIN.x);
+      const top = MathUtils.clamp(((1 - y) * innerHeight) / 2, MARGIN.y, innerHeight - MARGIN.y);
+      popup.node.hidden = behind;
+      popup.node.style.transform = `translate(${left}px, ${top}px)`;
+    }
+  }
+}
+
+const point = new Vector3();
+
+/** Position on the screen from -1 to 1. */
+function project(position: Vector3, camera: PerspectiveCamera): { x: number; y: number; behind: boolean } {
+  point.copy(position).applyMatrix4(camera.matrixWorldInverse);
+  const behind = point.z > -0.05;
+  point.copy(position).project(camera);
+
+  return { x: point.x, y: point.y, behind };
+}

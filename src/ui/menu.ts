@@ -1,0 +1,246 @@
+import type { Records } from "../records.ts";
+import { ROUND_TIME, type RoundKind } from "../round.ts";
+import type { Settings, SettingValues } from "../settings.ts";
+import { button, element } from "./elements.ts";
+import { plural } from "./texts.ts";
+
+const KEYBOARD: [string, string][] = [
+  ["Mysz / ← → ↑ ↓", "kierunek lotu i patrzenia"],
+  ["W / lewy przycisk", "machanie skrzydłami, na ziemi chodzenie"],
+  ["Spacja / klik", "start z ziemi"],
+  ["Q / prawy przycisk", "bomba"],
+  ["S", "hamowanie i lądowanie"],
+  ["E", "jedzenie"],
+  ["Shift", "nurkowanie, na ziemi bieg"],
+  ["A / D", "skręt"],
+  ["V", "widok z oczu gołębia"],
+  ["M", "dźwięk"],
+  ["R / Esc", "od nowa / pauza"],
+];
+
+const TOUCH: [string, string][] = [
+  ["Przytrzymaj", "machanie skrzydłami, na ziemi chodzenie"],
+  ["Przesuń", "skręt, wznoszenie i nurkowanie"],
+  ["Zostaw palec z boku", "ciągły skręt"],
+  ["Dotknij", "start z ziemi"],
+  ["🛬", "hamowanie i lądowanie"],
+  ["🥨", "jedzenie, gdy obok leżą okruchy"],
+  ["💩", "bomba"],
+];
+
+const QUALITIES: [SettingValues["quality"], string][] = [
+  ["auto", "Automatyczna"],
+  ["low", "Niska"],
+  ["medium", "Średnia"],
+  ["high", "Wysoka"],
+];
+
+export interface Result {
+  points: number;
+  hits: number;
+  combo: number;
+  isRecord: boolean;
+}
+
+export interface MenuActions {
+  play(kind: RoundKind): void;
+  resume(): void;
+  restart(): void;
+  quit(): void;
+}
+
+/** Everything the player sees when not flying: start, pause, result and settings. */
+export class Menu {
+  private readonly root = element("section", "menu");
+  private readonly head = element("div", "menu-head");
+  private readonly actions = element("div", "menu-actions");
+  private readonly bar = element("div", "progress");
+  private readonly controls = element("ul", "controls");
+  private readonly records: Records;
+  private readonly mapName: string;
+  private readonly handlers: MenuActions;
+  private progress = 0;
+  private starting = true;
+
+  constructor(parent: HTMLElement, mapName: string, settings: Settings, records: Records, handlers: MenuActions) {
+    this.mapName = mapName;
+    this.records = records;
+    this.handlers = handlers;
+
+    this.root.append(
+      this.head,
+      this.actions,
+      this.bar,
+      section("Sterowanie", this.controls, true),
+      section("Ustawienia", createSettings(settings)),
+      section("Źródła i licencje", createCredits()),
+    );
+
+    parent.append(this.root);
+    this.usesTouch = false;
+    this.showStart();
+  }
+
+  set usesTouch(usesTouch: boolean) {
+    this.controls.replaceChildren(
+      ...(usesTouch ? TOUCH : KEYBOARD).map(([key, action]) => element("li", "", element("kbd", "", key), action)),
+    );
+  }
+
+  hide(): void {
+    this.root.hidden = true;
+  }
+
+  showStart(): void {
+    const { points } = this.records;
+    this.show("Pigeon Simulator", this.mapName, points > 0 ? `Rekord rundy: ${format(points)} pkt` : "");
+    this.starting = true;
+
+    this.actions.replaceChildren(
+      button(`Runda na punkty (${ROUND_TIME / 60}\u00a0min)`, () => this.handlers.play("timed"), "primary"),
+      button("Lot bez limitu czasu", () => this.handlers.play("free")),
+    );
+
+    this.setProgress(this.progress);
+  }
+
+  showPause(): void {
+    this.show("Pauza", "Gołąb zaczeka.");
+
+    this.actions.replaceChildren(
+      button("Wróć do gry", () => this.handlers.resume(), "primary"),
+      button("Od nowa", () => this.handlers.restart()),
+      button("Zakończ", () => this.handlers.quit()),
+    );
+  }
+
+  showResult({ points, hits, combo, isRecord }: Result): void {
+    const best = isRecord ? "Nowy rekord! 🏆" : `Rekord rundy: ${format(this.records.points)} pkt`;
+    const details = `${plural(hits, "trafienie", "trafienia", "trafień")}, najdłuższa seria: ${combo}`;
+    this.show("Koniec rundy!", details, best);
+    this.head.insertBefore(element("strong", "result", `${format(points)} pkt`), this.head.children[1]);
+
+    this.actions.replaceChildren(
+      button("Jeszcze raz", () => this.handlers.play("timed"), "primary"),
+      button("Lot bez limitu czasu", () => this.handlers.play("free")),
+    );
+  }
+
+  /** Share of the city that has to be there before the pigeon can fly. */
+  setProgress(progress: number): void {
+    if (progress === this.progress && !this.starting) {
+      return;
+    }
+
+    this.progress = progress;
+    const ready = progress >= 1;
+    this.starting = !ready;
+    this.bar.hidden = ready;
+    this.bar.style.setProperty("--progress", String(progress));
+    this.bar.textContent = `Wczytuję miasto… ${Math.round(progress * 100)}%`;
+
+    for (const item of this.actions.querySelectorAll("button")) {
+      item.disabled = !ready;
+    }
+  }
+
+  private show(title: string, ...lines: string[]): void {
+    this.root.hidden = false;
+    this.root.scrollTop = 0;
+    this.head.replaceChildren(element("h1", "", title), ...lines.filter(Boolean).map((line) => element("p", "", line)));
+  }
+}
+
+const format = (points: number) => points.toLocaleString("pl-PL");
+
+function section(title: string, content: HTMLElement, open = false): HTMLElement {
+  const details = element("details", "", element("summary", "", title), content);
+  details.open = open;
+
+  return details;
+}
+
+function createSettings(settings: Settings): HTMLElement {
+  const quality = element("select");
+
+  quality.append(
+    ...QUALITIES.map(([value, label]) => {
+      const option = element("option", "", label);
+      option.value = value;
+
+      return option;
+    }),
+  );
+
+  quality.value = settings.get("quality");
+  quality.addEventListener("change", () => settings.set("quality", quality.value as SettingValues["quality"]));
+
+  const slider = (key: "volume" | "sensitivity", min: number, max: number) => {
+    const input = element("input");
+    input.type = "range";
+    input.min = String(min);
+    input.max = String(max);
+    input.step = "0.05";
+    input.value = String(settings.get(key));
+    input.addEventListener("input", () => settings.set(key, Number(input.value)));
+
+    return input;
+  };
+
+  const checkbox = (key: "muted" | "invertY") => {
+    const input = element("input");
+    input.type = "checkbox";
+    input.checked = settings.get(key);
+    input.addEventListener("change", () => settings.set(key, input.checked));
+
+    settings.onChange((changed) => {
+      if (changed === key) {
+        input.checked = settings.get(key);
+      }
+    });
+
+    return input;
+  };
+
+  const rows: [string, HTMLElement][] = [
+    ["Jakość obrazu", quality],
+    ["Głośność", slider("volume", 0, 1)],
+    ["Wycisz dźwięk", checkbox("muted")],
+    ["Czułość skrętu", slider("sensitivity", 0.4, 2)],
+    ["Odwróć górę i dół", checkbox("invertY")],
+  ];
+
+  return element("div", "settings", ...rows.map(([label, control]) => element("label", "", element("span", "", label), control)));
+}
+
+function link(text: string, url: string): HTMLAnchorElement {
+  const created = element("a", "", text);
+  created.href = url;
+  created.target = "_blank";
+  created.rel = "noopener";
+
+  return created;
+}
+
+function createCredits(): HTMLElement {
+  return element(
+    "div",
+    "credits",
+    element(
+      "p",
+      "",
+      "Model 3D miasta: ",
+      link("Główny Urząd Geodezji i Kartografii", "https://www.geoportal.gov.pl"),
+      " (geoportal.gov.pl), zdjęcia z 2021 r., przetworzony: wygładzone ściany, wyczyszczony bruk i ulice.",
+    ),
+    element(
+      "p",
+      "",
+      "Położenie latarni, ławek, drzew i obrysy budynków: © autorzy ",
+      link("OpenStreetMap", "https://www.openstreetmap.org/copyright"),
+      ", licencja ODbL.",
+    ),
+    element("p", "", "Biblioteki: three.js, three-mesh-bvh, meshoptimizer (MIT) i Basis Universal (Apache 2.0)."),
+    element("p", "", "Gołębie, ludzie, samochody i dźwięki powstają w kodzie gry. Żaden turysta nie ucierpiał."),
+  );
+}

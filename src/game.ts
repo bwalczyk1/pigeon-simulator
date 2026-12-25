@@ -3,12 +3,21 @@ import { FreeCamera } from "./engine/free-camera.ts";
 import { Input } from "./engine/input.ts";
 import { FIXED_STEP, startLoop } from "./engine/loop.ts";
 import { type CameraTarget, PigeonCamera } from "./engine/pigeon-camera.ts";
-import { type Actions, Life, type LifeEvent } from "./life/life.ts";
+import { Resolution } from "./engine/resolution.ts";
+import { Sound } from "./engine/sound.ts";
+import { Feedback } from "./feedback.ts";
+import { type Actions, Life } from "./life/life.ts";
 import { Pigeon } from "./pigeon/pigeon.ts";
 import { TUNING } from "./pigeon/tuning.ts";
-import { browserStore, Settings } from "./settings.ts";
+import { Records } from "./records.ts";
+import { Round, type RoundKind } from "./round.ts";
+import { Settings } from "./settings.ts";
+import { browserStore } from "./storage.ts";
 import { DebugPanel } from "./ui/debug-panel.ts";
-import { StartScreen } from "./ui/start-screen.ts";
+import { Hints } from "./ui/hints.ts";
+import { Hud, type HudState } from "./ui/hud.ts";
+import { Menu } from "./ui/menu.ts";
+import { TouchButtons } from "./ui/touch-buttons.ts";
 import { World } from "./world/world.ts";
 
 /** East side of the square, looking west at the Cloth Hall. */
@@ -16,6 +25,14 @@ const START = { position: new Vector3(75, 14, 25), yaw: 1.25 };
 
 /** Collision tiles needed before the pigeon can be let loose; the rest keeps loading. */
 const TILES_TO_START = 6;
+
+/** Seconds at the end of a round that can be heard. */
+const COUNTDOWN = 10;
+/** With this few droppings left, the way to the next food is shown. */
+const SHORT_OF_DROPPINGS = 2;
+const FOOD_IN_REACH = 2;
+
+type Mode = "menu" | "playing" | "paused" | "finished";
 
 export class Game {
   readonly input: Input;
@@ -26,15 +43,21 @@ export class Game {
   readonly world: World;
   readonly settings: Settings;
   readonly life: Life;
-  playing = false;
+  readonly round = new Round();
+  readonly records: Records;
+  mode: Mode = "menu";
   private readonly scene: Scene;
   private readonly freeCamera: FreeCamera;
-  private readonly startScreen: StartScreen;
+  private readonly menu: Menu;
+  private readonly hud: Hud;
+  private readonly buttons: TouchButtons;
   private readonly debugPanel: DebugPanel;
-  private readonly lifeEvents: LifeEvent[] = [];
+  private readonly sound = new Sound();
+  private readonly feedback: Feedback;
+  private readonly resolution = new Resolution();
+  private readonly hints = new Hints();
   private freeFlight = false;
-  /** View direction to return to when the menu closes. */
-  private playYaw = START.yaw;
+  private usesTouch: boolean | null = null;
 
   private constructor(
     canvas: HTMLCanvasElement,
@@ -48,24 +71,27 @@ export class Game {
     this.renderer = renderer;
     this.scene = scene;
     this.world = world;
+    this.records = new Records(browserStore());
     this.input = new Input(canvas);
     this.freeCamera = new FreeCamera(this.camera);
     this.view = new PigeonCamera(this.camera, world.collider);
     this.pigeon = new Pigeon(scene, world.collider, world.area);
     this.life = new Life(scene, world);
-    this.startScreen = new StartScreen(ui, world.manifest.name, () => this.play());
+    this.hud = new Hud(ui);
+    this.buttons = new TouchButtons(ui, this.input);
+    this.feedback = new Feedback(this.hud, this.sound);
+
+    this.menu = new Menu(ui, world.manifest.name, settings, this.records, {
+      play: (kind) => this.play(kind),
+      resume: () => this.resume(),
+      restart: () => this.play(this.round.kind),
+      quit: () => this.quit(),
+    });
+
     this.debugPanel = new DebugPanel(ui);
     this.restart();
-
-    addEventListener("resize", () => this.resize());
-    settings.onChange(() => this.resize());
-    this.resize();
-
-    document.addEventListener("pointerlockchange", () => {
-      if (!this.input.locked) {
-        this.pause();
-      }
-    });
+    this.applySettings();
+    this.listen(canvas);
   }
 
   static async create(canvas: HTMLCanvasElement, ui: HTMLElement): Promise<Game> {
@@ -84,17 +110,25 @@ export class Game {
     return this.world.collisionTiles >= TILES_TO_START;
   }
 
-  play(): void {
-    if (this.playing) {
-      return;
-    }
+  get playing(): boolean {
+    return this.mode === "playing";
+  }
 
-    // Undoes the camera circling behind the menu, which must not change the course.
-    this.view.yaw = this.playYaw;
-    this.playing = true;
-    this.startScreen.visible = false;
+  /** Starts a new round or an endless flight. */
+  play(kind: RoundKind = "free"): void {
+    this.round.start(kind);
+    this.restart();
+    this.resume();
+  }
+
+  resume(): void {
+    this.mode = "playing";
+    this.menu.hide();
+    this.hud.visible = true;
+    this.input.releaseAll();
     this.input.takeLook();
-    void this.input.requestLock();
+    this.sound.start();
+    void this.input.capture();
   }
 
   pause(): void {
@@ -102,30 +136,42 @@ export class Game {
       return;
     }
 
-    this.playYaw = this.view.yaw;
-    this.playing = false;
-    this.startScreen.visible = true;
+    this.leave("paused");
+    this.sound.pause();
+    this.menu.showPause();
   }
 
+  quit(): void {
+    this.leave("menu");
+    this.menu.showStart();
+  }
+
+  /** Puts everything back to how a flight begins. */
   restart(): void {
-    this.pigeon.place(START.position, START.yaw);
-    this.pigeon.body.velocity.set(-Math.sin(START.yaw), 0, -Math.cos(START.yaw)).multiplyScalar(9);
-    this.view.yaw = START.yaw;
-    this.playYaw = START.yaw;
-    this.view.pitch = -0.12;
-    this.view.snap(this.cameraTarget());
+    this.respawn();
     this.life.reset();
+    this.hud.clear();
   }
 
   step(dt: number): void {
-    const { input, pigeon, view } = this;
+    const { input, pigeon, mode } = this;
 
     if (input.wasPressed("F4")) {
       this.toggleFreeFlight();
     }
 
+    if (input.wasPressed("KeyM")) {
+      this.settings.set("muted", !this.settings.get("muted"));
+    }
+
     if (input.wasPressed("Escape")) {
       this.pause();
+    }
+
+    if (mode === "paused") {
+      input.endStep();
+
+      return;
     }
 
     let actions: Actions | null = null;
@@ -133,42 +179,35 @@ export class Game {
     if (this.freeFlight) {
       this.freeCamera.update(input, dt);
     } else if (this.playing && this.ready) {
-      if (input.wasPressed("KeyR") || pigeon.body.position.y < -20) {
-        this.restart();
-      }
-
-      if (input.wasPressed("KeyV")) {
-        this.toggleView();
-      }
-
-      view.turn(input, dt);
-
-      if (pigeon.body.mode === "flying") {
-        view.yaw -= input.axis("KeyA", "KeyD") * TUNING.flight.steerRate * dt;
-      }
-
-      actions = { pecking: input.isHeld("KeyE"), dropping: input.isHeld("KeyQ", "Mouse2") };
-      pigeon.step(Pigeon.controlsFrom(input, view.yaw, view.pitch), actions.pecking, dt);
+      actions = this.control(dt);
     }
 
-    this.lifeEvents.push(...this.life.step(pigeon, actions, this.settings.level, dt));
+    const events = this.life.step(pigeon, actions, this.settings.level, dt);
+
+    if (actions) {
+      this.feedback.hearPigeon(pigeon, dt);
+      this.feedback.show(events, dt);
+      this.count(dt);
+    }
 
     input.endStep();
   }
 
   render(alpha: number, frameDt: number): void {
-    const { world, camera, renderer, view, pigeon } = this;
-    this.startScreen.setProgress(Math.min(1, world.collisionTiles / TILES_TO_START));
+    const { world, camera, renderer, view, pigeon, playing } = this;
+    const { body } = pigeon;
+    const { level } = this.settings;
 
-    if (!this.playing && !this.freeFlight) {
+    if (!playing && this.mode !== "paused" && !this.freeFlight) {
       // Slowly circles the pigeon while the menu is open.
-      view.yaw += frameDt * 0.06;
+      view.yaw += Math.min(frameDt, 0.1) * 0.06;
     }
 
-    pigeon.render(this.playing ? alpha : 1, frameDt);
+    const share = playing ? alpha : 1;
+    pigeon.render(share, this.mode === "paused" ? 0 : frameDt);
 
     if (!this.freeFlight) {
-      if (this.playing) {
+      if (playing) {
         view.look(this.input, this.settings.get("sensitivity"), this.settings.get("invertY"));
       }
 
@@ -176,12 +215,16 @@ export class Game {
     }
 
     pigeon.visible = this.freeFlight || view.showsPigeon;
-
+    camera.updateMatrixWorld();
     world.update(camera.position);
-    this.lifeEvents.length = 0;
-    this.life.render(camera.position, pigeon, this.playing, this.playing ? alpha : 1, this.settings.level);
+    this.life.render(camera.position, pigeon, playing, share, level);
     renderer.render(this.scene, camera);
-    this.debugPanel.update(frameDt, () => this.debugLines());
+    this.sound.update(camera.position, view.yaw, playing ? body.speed : 0, camera.position.y);
+    this.updateInterface(frameDt);
+
+    if (playing && this.settings.get("quality") === "auto" && world.isSolid && this.resolution.update(frameDt)) {
+      this.resize();
+    }
   }
 
   /** Runs the game with some keys held and without real time passing, for automated checks. */
@@ -200,7 +243,142 @@ export class Game {
     }
   }
 
-  toggleView(): void {
+  private listen(canvas: HTMLCanvasElement): void {
+    addEventListener("resize", () => this.resize());
+    this.settings.onChange(() => this.applySettings());
+
+    document.addEventListener("pointerlockchange", () => {
+      if (!this.input.locked) {
+        this.pause();
+      }
+    });
+
+    document.addEventListener("visibilitychange", () => {
+      if (document.hidden) {
+        this.pause();
+        this.sound.pause();
+      }
+    });
+
+    canvas.addEventListener("webglcontextlost", (event) => {
+      event.preventDefault();
+      this.pause();
+      dispatchEvent(new CustomEvent("game-failed", { detail: "Karta graficzna przestała odpowiadać." }));
+    });
+  }
+
+  /** Moves the pigeon and returns what the player does besides flying. */
+  private control(dt: number): Actions {
+    const { input, pigeon, view } = this;
+
+    if (input.wasPressed("KeyR")) {
+      this.round.start(this.round.kind);
+      this.restart();
+    } else if (pigeon.body.position.y < -20) {
+      this.respawn();
+    }
+
+    if (input.wasPressed("KeyV")) {
+      this.toggleView();
+    }
+
+    view.turn(input, dt);
+
+    if (pigeon.body.mode === "flying") {
+      view.yaw -= input.axis("KeyA", "KeyD") * TUNING.flight.steerRate * dt;
+    }
+
+    const pecking = input.isHeld("KeyE");
+    pigeon.step(Pigeon.controlsFrom(input, view.yaw, view.pitch), pecking, dt);
+
+    return { pecking, dropping: input.isHeld("KeyQ", "Mouse2") };
+  }
+
+  private count(dt: number): void {
+    const { round } = this;
+    const before = Math.ceil(round.timeLeft);
+    const isOver = round.step(dt);
+    const now = Math.ceil(round.timeLeft);
+
+    if (now !== before && now > 0 && now <= COUNTDOWN) {
+      this.sound.tick();
+    }
+
+    if (isOver) {
+      this.finish();
+    }
+  }
+
+  private finish(): void {
+    const { points, hits, longestCombo: combo } = this.life.score;
+    const isRecord = this.records.submit({ points, combo });
+    this.leave("finished");
+    this.sound.finish(isRecord);
+    this.menu.showResult({ points, hits, combo, isRecord });
+  }
+
+  private leave(mode: Mode): void {
+    this.mode = mode;
+    this.hud.visible = false;
+    this.input.releaseAll();
+    this.input.free();
+  }
+
+  private respawn(): void {
+    this.pigeon.place(START.position, START.yaw);
+    this.pigeon.body.velocity.set(-Math.sin(START.yaw), 0, -Math.cos(START.yaw)).multiplyScalar(9);
+    this.view.yaw = START.yaw;
+    this.view.pitch = -0.12;
+    this.view.snap(this.cameraTarget());
+  }
+
+  private updateInterface(frameDt: number): void {
+    const { input, life, pigeon, playing } = this;
+    const { mode } = pigeon.body;
+    const eating = playing && life.foodAhead(pigeon);
+
+    if (input.usesTouch !== this.usesTouch) {
+      this.usesTouch = input.usesTouch;
+      this.menu.usesTouch = input.usesTouch;
+      document.body.classList.toggle("touch", input.usesTouch);
+    }
+
+    this.menu.setProgress(Math.min(1, this.world.collisionTiles / TILES_TO_START));
+    this.buttons.update(playing && input.usesTouch, mode === "grounded", eating);
+
+    if (playing) {
+      this.hud.update(this.hudState(eating, frameDt), this.camera, frameDt);
+    }
+
+    this.debugPanel.update(frameDt, () => this.debugLines());
+  }
+
+  private hudState(eating: boolean, dt: number): HudState {
+    const { life, pigeon, round, input } = this;
+    const { body } = pigeon;
+    const { stamina, score } = life;
+    const isShort = stamina.isHungry || stamina.droppings <= SHORT_OF_DROPPINGS;
+    const meal = isShort ? life.meals?.nearest(body.position.x, body.position.z) : null;
+    const position = meal && new Vector3(meal.x, meal.y + 0.4, meal.z);
+    const distance = position?.distanceTo(body.position) ?? 0;
+
+    return {
+      score,
+      stamina,
+      timeLeft: round.timeLeft,
+      food: position && distance > FOOD_IN_REACH ? { position, distance } : null,
+      hint: this.hints.choose({ body, stamina, eating, usesTouch: input.usesTouch, flapping: pigeon.isFlapping }, dt),
+    };
+  }
+
+  private applySettings(): void {
+    const { settings } = this;
+    this.sound.setVolume(settings.get("muted") ? 0 : settings.get("volume"));
+    this.resolution.reset();
+    this.resize();
+  }
+
+  private toggleView(): void {
     this.view.toggleMode();
     this.pigeon.firstPerson = this.view.mode === "first-person";
   }
@@ -218,7 +396,7 @@ export class Game {
   }
 
   private resize(): void {
-    this.renderer.setPixelRatio(Math.min(devicePixelRatio, this.settings.level.pixelRatio));
+    this.renderer.setPixelRatio(Math.min(devicePixelRatio, this.settings.level.pixelRatio) * this.resolution.scale);
     this.renderer.setSize(innerWidth, innerHeight, false);
     this.camera.aspect = innerWidth / innerHeight;
     this.camera.updateProjectionMatrix();
@@ -232,6 +410,7 @@ export class Game {
     return [
       `${info.render.calls} calls, ${(info.render.triangles / 1e6).toFixed(2)} M triangles`,
       `${((tiles.textureBytes + (square?.textureBytes ?? 0) + streets.textureBytes) / 1e6).toFixed(0)} MB textures, levels ${tiles.levels.join("")}`,
+      `quality ${this.settings.quality}, ${this.renderer.domElement.width} x ${this.renderer.domElement.height}`,
       `${body.mode} ${body.speed.toFixed(1)} m/s, lift ${body.lift.toFixed(2)}`,
       `at ${body.position.toArray().map((value) => value.toFixed(1)).join(" ")}, yaw ${body.yaw.toFixed(2)}`,
     ];

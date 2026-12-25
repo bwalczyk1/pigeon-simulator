@@ -1,3 +1,5 @@
+import { load, save, type Store } from "./storage.ts";
+
 export type Quality = "low" | "medium" | "high";
 
 /** What a level of quality means for the picture. */
@@ -51,28 +53,31 @@ export interface SettingValues {
   quality: Quality | "auto";
   /** 0 to 1. */
   volume: number;
+  muted: boolean;
   /** Factor for mouse and touch steering. */
   sensitivity: number;
   invertY: boolean;
 }
 
-const DEFAULTS: SettingValues = { quality: "auto", volume: 0.7, sensitivity: 1, invertY: false };
+const DEFAULTS: SettingValues = { quality: "auto", volume: 0.7, muted: false, sensitivity: 1, invertY: false };
 const KEY = "pigeon-simulator.settings";
-
-type Store = Pick<Storage, "getItem" | "setItem">;
 
 /** The player's choices, kept in the browser. */
 export class Settings {
   private values: SettingValues;
   private readonly store: Store | null;
-  private readonly listeners: (() => void)[] = [];
+  private readonly listeners: ((key: keyof SettingValues) => void)[] = [];
   /** Phones get a lighter picture unless the player decides otherwise. */
   private readonly isPhone: boolean;
 
   constructor(store: Store | null, isPhone: boolean) {
     this.store = store;
     this.isPhone = isPhone;
-    this.values = { ...DEFAULTS, ...this.load() };
+    this.values = load(store, KEY, DEFAULTS);
+
+    if (this.values.quality !== "auto" && !(this.values.quality in QUALITY)) {
+      this.values.quality = "auto";
+    }
   }
 
   get<K extends keyof SettingValues>(key: K): SettingValues[K] {
@@ -81,15 +86,10 @@ export class Settings {
 
   set<K extends keyof SettingValues>(key: K, value: SettingValues[K]): void {
     this.values = { ...this.values, [key]: value };
-
-    try {
-      this.store?.setItem(KEY, JSON.stringify(this.values));
-    } catch {
-      // Private windows may refuse to store anything; the choice then holds until the page is closed.
-    }
+    save(this.store, KEY, this.values);
 
     for (const listener of this.listeners) {
-      listener();
+      listener(key);
     }
   }
 
@@ -107,33 +107,7 @@ export class Settings {
     return QUALITY[this.quality];
   }
 
-  onChange(listener: () => void): void {
+  onChange(listener: (key: keyof SettingValues) => void): void {
     this.listeners.push(listener);
-  }
-
-  private load(): Partial<SettingValues> {
-    try {
-      const saved = JSON.parse(this.store?.getItem(KEY) ?? "{}") as Partial<SettingValues>;
-      const known = Object.keys(DEFAULTS) as (keyof SettingValues)[];
-
-      // Anything else comes from another version of the game.
-      const usable = known.filter((key) => typeof saved[key] === typeof DEFAULTS[key]);
-      const values: Partial<SettingValues> = Object.fromEntries(usable.map((key) => [key, saved[key]]));
-
-      return values.quality && !["auto", ...Object.keys(QUALITY)].includes(values.quality)
-        ? { ...values, quality: "auto" }
-        : values;
-    } catch {
-      return {};
-    }
-  }
-}
-
-/** Storage of the browser, or null where it is switched off. */
-export function browserStore(): Store | null {
-  try {
-    return globalThis.localStorage ?? null;
-  } catch {
-    return null;
   }
 }

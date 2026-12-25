@@ -1,0 +1,121 @@
+import { Vector3 } from "three";
+import type { Sound } from "./engine/sound.ts";
+import type { LifeEvent } from "./life/life.ts";
+import type { Pigeon } from "./pigeon/pigeon.ts";
+import type { Hud } from "./ui/hud.ts";
+import { COMPLAINTS, HIT_LABELS, NEAR_MISS_LABEL, pick } from "./ui/texts.ts";
+
+const POINTS_COLOR = "#ffe27a";
+/** Birds of one group leave at once; hearing a few of them is enough. */
+const FLUTTER_PAUSE = 0.09;
+const COO_PAUSE = [7, 18] as const;
+
+/** Turns what happens in the game into texts and sounds. */
+export class Feedback {
+  private readonly hud: Hud;
+  private readonly sound: Sound;
+  private beats = 0;
+  private untilFlutter = 0;
+  private untilCoo = 4;
+
+  constructor(hud: Hud, sound: Sound) {
+    this.hud = hud;
+    this.sound = sound;
+  }
+
+  /** What the pigeon itself did during the last step. */
+  hearPigeon(pigeon: Pigeon, dt: number): void {
+    const { body, beats } = pigeon;
+    const { sound } = this;
+
+    if (beats !== this.beats) {
+      this.beats = beats;
+      sound.flap(0.75 + body.strength * 0.25);
+    }
+
+    for (const { type } of body.events) {
+      if (type === "tookOff") {
+        sound.takeOff();
+      } else if (type === "landed") {
+        sound.land();
+      } else {
+        sound.bump();
+      }
+    }
+
+    this.untilCoo -= body.mode === "grounded" ? dt : 0;
+
+    if (this.untilCoo <= 0) {
+      const [shortest, longest] = COO_PAUSE;
+      this.untilCoo = shortest + Math.random() * (longest - shortest);
+      sound.coo();
+    }
+  }
+
+  show(events: readonly LifeEvent[], dt: number): void {
+    this.untilFlutter = Math.max(0, this.untilFlutter - dt);
+
+    for (const event of events) {
+      this.showOne(event);
+    }
+  }
+
+  private showOne(event: LifeEvent): void {
+    const { hud, sound } = this;
+
+    switch (event.type) {
+      case "bite":
+        sound.peck();
+        hud.popup(`+${event.award.points}`, above(event.position, 0.35), "small", POINTS_COLOR);
+        break;
+
+      case "dropped":
+        sound.drop();
+        break;
+
+      case "empty":
+        sound.empty();
+        break;
+
+      case "nearMiss":
+        sound.whoosh();
+        hud.popup(`${NEAR_MISS_LABEL} +${event.award.points}`, above(event.position, 0.3), "small", POINTS_COLOR);
+        break;
+
+      case "bumpedPerson":
+        sound.bump();
+        break;
+
+      case "birdLeft":
+        if (this.untilFlutter === 0) {
+          this.untilFlutter = FLUTTER_PAUSE;
+          sound.flutter(event.position);
+        }
+
+        break;
+
+      case "hit":
+        this.showHit(event);
+    }
+  }
+
+  private showHit({ target, position, award, person }: Extract<LifeEvent, { type: "hit" }>): void {
+    const { hud, sound } = this;
+    sound.splat(position);
+
+    if (person) {
+      sound.yell(position, person.size);
+      hud.popup(pick(COMPLAINTS), above(position, 0.45), "speech");
+    }
+
+    if (award.points > 0) {
+      const factor = award.multiplier > 1 ? ` ×${award.multiplier}` : "";
+      sound.points(award.multiplier);
+      hud.popup(`+${award.points}${factor} ${pick(HIT_LABELS[target])}`, above(position, person ? 1.1 : 0.6), "points", POINTS_COLOR);
+    }
+  }
+}
+
+function above(position: Vector3, height: number): Vector3 {
+  return position.clone().setY(position.y + height);
+}

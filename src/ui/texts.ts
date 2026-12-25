@@ -1,0 +1,49 @@
+import type { Target } from "../life/score.ts";
+
+/** What appears above something that was hit. */
+export const HIT_LABELS: Record<Target, string[]> = {
+  person: ["Trafiony!", "Prosto w głowę!", "Celnie!", "Pamiątka z Krakowa!"],
+  dirtyPerson: ["I jeszcze raz!", "Poprawka!"],
+  car: ["Prosto z myjni!", "Nowy lakier!"],
+  monument: ["Wieszcz trafiony!"],
+  table: ["Zupa dnia!", "Smacznego!"],
+  ground: [],
+};
+
+/** What people say about it. */
+export const COMPLAINTS = [
+  "Fuj!",
+  "No nie!",
+  "Ej!",
+  "Moja fryzura!",
+  "Gołębie!!!",
+  "Bleee…",
+  "Serio?!",
+  "To na szczęście?",
+  "Nowa koszula!",
+];
+
+export const NEAR_MISS_LABEL = "O włos!";
+
+export function pick(choices: string[]): string {
+  return choices[Math.floor(Math.random() * choices.length)];
+}
+
+/** "1 trafienie", "2 trafienia", "5 trafień". */
+export function plural(count: number, one: string, few: string, many: string): string {
+  const tens = count % 100;
+  const ones = count % 10;
+
+  if (count === 1) {
+    return `${count} ${one}`;
+  }
+
+  return ones >= 2 && ones <= 4 && (tens < 12 || tens > 14) ? `${count} ${few}` : `${count} ${many}`;
+}
+
+/** 95 seconds as "1:35". */
+export function clock(seconds: number): string {
+  const whole = Math.ceil(seconds);
+
+  return `${Math.floor(whole / 60)}:${String(whole % 60).padStart(2, "0")}`;
+}

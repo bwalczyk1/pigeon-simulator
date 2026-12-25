@@ -162,13 +162,15 @@ export class Droppings<T> {
       this.mesh.setMatrixAt(count++, matrix.compose(position, turn, new Vector3(1, 1, 1)));
     }
 
+    // The small drops would be all contour.
+    this.contour.count = count;
+
     for (const { position: at, size, age } of this.drops) {
       const scale = size * (1 - age / 0.5);
       this.mesh.setMatrixAt(count++, matrix.compose(at, turn.identity(), new Vector3(scale, scale, scale)));
     }
 
     this.mesh.count = count;
-    this.contour.count = count;
     this.mesh.instanceMatrix.needsUpdate = true;
     this.aim.count = aimAt ? 1 : 0;
 

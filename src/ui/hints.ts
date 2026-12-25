@@ -1,0 +1,50 @@
+import type { Stamina } from "../life/stamina.ts";
+import type { PigeonBody } from "../pigeon/pigeon-body.ts";
+
+export interface Situation {
+  body: Pick<PigeonBody, "mode" | "speed">;
+  stamina: Pick<Stamina, "isHungry" | "droppings">;
+  /** Whether food lies within reach. */
+  eating: boolean;
+  flapping: boolean;
+  usesTouch: boolean;
+}
+
+/** Seconds of standing around before the way back into the air is explained. */
+const IDLE_TIME = 4;
+/** Seconds of flapping after which the player knows how to fly. */
+const LEARNING_TIME = 3;
+
+/** Finds a text for the lower edge of the screen that helps right now. */
+export class Hints {
+  /** What the player has done so far, so that nothing is explained twice. */
+  private flapped = 0;
+  private standing = 0;
+
+  /** Call once per frame. Returns an empty text when everything is clear. */
+  choose({ body, stamina, eating, flapping, usesTouch }: Situation, dt: number): string {
+    const grounded = body.mode === "grounded";
+    this.flapped += flapping ? dt : 0;
+    this.standing = grounded && body.speed < 0.2 && !eating ? this.standing + dt : 0;
+
+    if (eating) {
+      return usesTouch ? "Przytrzymaj 🥨, aby jeść" : "Przytrzymaj E, aby jeść";
+    }
+
+    if (this.standing > IDLE_TIME) {
+      return usesTouch ? "Dotknij ekranu, aby wystartować" : "Spacja lub klik: start";
+    }
+
+    if (!grounded && this.flapped < LEARNING_TIME) {
+      return usesTouch
+        ? "Przytrzymaj palec, aby machać skrzydłami. Przesuwaj, aby skręcać."
+        : "Przytrzymaj W lub lewy przycisk, aby machać skrzydłami";
+    }
+
+    if (stamina.droppings === 0) {
+      return "Brak amunicji. Wyląduj przy jedzeniu i najedz się";
+    }
+
+    return stamina.isHungry ? "Głodny gołąb słabiej macha. Znajdź coś do jedzenia" : "";
+  }
+}

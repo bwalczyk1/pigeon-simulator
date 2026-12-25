@@ -106,6 +106,13 @@ export class Meals {
     return best;
   }
 
+  /** Food to fly to; a whole pretzel is worth a detour. */
+  nearest(x: number, z: number): Meal | null {
+    const distance = (meal: Meal) => Math.hypot(meal.x - x, meal.z - z) - (meal.kind === "pretzel" ? 15 : 0);
+
+    return this.items.reduce<Meal | null>((best, meal) => (best && distance(best) <= distance(meal) ? best : meal), null);
+  }
+
   bite(meal: Meal): void {
     meal.bites--;
 
