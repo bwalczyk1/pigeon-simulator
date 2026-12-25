@@ -1,13 +1,12 @@
-# Started by `npm run deploy`, which also makes sure that the map is there.
-name: deploy
+# Publishes the game: started by a version tag such as v0.1.0, or by hand in the Actions tab. Building the map takes too
+# long for GitHub, so it comes ready from the "map" release; `npm run map:publish` puts it there and writes its name to
+# maps/archive.txt.
+name: release
 
 on:
+  push:
+    tags: ["v*"]
   workflow_dispatch:
-    inputs:
-      map:
-        description: Name of the map archive in the "map" release
-        required: true
-        type: string
 
 permissions:
   contents: read
@@ -34,19 +33,22 @@ jobs:
       - name: Get the map
         env:
           GH_TOKEN: ${{ github.token }}
-          MAP: ${{ inputs.map }}
         run: |
-          gh release download map --pattern "$MAP" --output map.tar
+          gh release download map --pattern "$(cat maps/archive.txt)" --output map.tar
+          mkdir -p public
           tar -xf map.tar -C public
           rm map.tar
 
       - run: npm run build
 
+      # GitHub Pages needs a public repository; in a private one this is only a rehearsal.
       - uses: actions/upload-pages-artifact@v5
+        if: ${{ !github.event.repository.private }}
         with:
           path: dist
 
   deploy:
+    if: ${{ !github.event.repository.private }}
     needs: build
     runs-on: ubuntu-latest
 

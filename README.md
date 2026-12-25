@@ -19,14 +19,25 @@ geometry, the streets and what stands on them in about four minutes.
 
 ## Publishing
 
+Every push to `main` is tested and built. A new version is published at <https://bwalczyk1.github.io/pigeon-simulator/>
+only by a version tag, or by starting the `release` workflow by hand in the Actions tab:
+
 ```sh
-npm run deploy
+npm version minor -m "released version %s"
+git push --follow-tags
 ```
 
-This publishes the code on `main` at <https://bwalczyk1.github.io/pigeon-simulator/> and needs the
-[GitHub CLI](https://cli.github.com). Building the map takes too long for GitHub, so the command uploads the local one
-from `public/maps` to the `map` release, unless it is there already. Then `.github/workflows/deploy.yml` tests and builds
-the game with that map and hands it to GitHub Pages. A player downloads about 180 MB on the first visit.
+If something fails, the previous version stays online.
+
+Building the map takes too long for GitHub. After changing it, run
+
+```sh
+npm run map:publish
+```
+
+which uploads `public/maps` to the `map` release (needs the [GitHub CLI](https://cli.github.com)) and writes the name of
+the archive to `maps/archive.txt`. Commit that file together with the code that needs the new map. A player downloads
+about 180 MB on the first visit.
 
 ## Controls
 

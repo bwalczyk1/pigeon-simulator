@@ -9,10 +9,10 @@
     "build": "tsc --noEmit && vite build",
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
-    "deploy": "node tools/deploy.ts",
     "map:fetch": "node tools/map/fetch.ts",
     "map:textures": "node tools/map/textures.ts",
-    "map:build": "node tools/map/build.ts"
+    "map:build": "node tools/map/build.ts",
+    "map:publish": "node tools/publish-map.ts"
   },
   "dependencies": {
     "meshoptimizer": "^1.3.0",
