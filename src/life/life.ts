@@ -1,49 +1,321 @@
 import { Color, Group, type Scene, Vector3 } from "three";
+import type { Pigeon } from "../pigeon/pigeon.ts";
+import { directionOf } from "../pigeon/pigeon-body.ts";
+import { TUNING } from "../pigeon/tuning.ts";
 import type { QualityLevel } from "../settings.ts";
+import type { SurfaceHit } from "../world/collider.ts";
+import type { PropLayout } from "../world/prop-layout.ts";
 import type { World } from "../world/world.ts";
-import { Crowd } from "./crowd.ts";
+import { BIRD_HEIGHT } from "./bird.ts";
+import { Crowd, type Pedestrian } from "./crowd.ts";
 import { Decals } from "./decals.ts";
+import { Droppings, type Impact } from "./droppings.ts";
+import { Flock, type Threat } from "./flock.ts";
 import { Ground } from "./ground.ts";
+import { Meals, mealSources, REACH } from "./meals.ts";
+import { PERSON_RADIUS } from "./person.ts";
+import { type Award, MEAL, NEAR_MISS, Score, type Target } from "./score.ts";
+import { Stamina } from "./stamina.ts";
 
 const MOST_PEOPLE = 160;
+const MOST_BIRDS = 48;
 const SHADOW = new Color("#9a9fb8");
+const BIRD_SHADOW_RANGE = 60;
 
-/** Everything alive around the player. */
+/** Seconds between two bites and between two droppings. */
+const BITE_TIME = 0.32;
+const DROP_TIME = 0.28;
+
+/** Flying past a head faster and closer than this scares people. */
+const NEAR = { speed: 7, distance: 0.95, calm: 9 };
+/** Snackers drop something this often, in seconds. */
+const CRUMBLE_TIME = [7, 26] as const;
+/** Height from which the aiming ring helps. */
+const AIM_HEIGHT = 2.5;
+
+export type LifeEvent =
+  | { type: "bite"; position: Vector3; award: Award }
+  | { type: "dropped"; position: Vector3 }
+  | { type: "empty" }
+  | { type: "hit"; target: Target; position: Vector3; award: Award; person: Pedestrian | null }
+  | { type: "nearMiss"; position: Vector3; award: Award }
+  | { type: "bumpedPerson"; position: Vector3 }
+  | { type: "birdLeft"; position: Vector3 };
+
+export interface Actions {
+  pecking: boolean;
+  dropping: boolean;
+}
+
+/** Everything alive around the player, and what the player does with it. */
 export class Life {
   readonly crowd: Crowd;
+  readonly flock: Flock;
+  readonly droppings: Droppings<Pedestrian>;
+  readonly score = new Score();
+  readonly stamina = new Stamina();
+  meals: Meals | null = null;
   private readonly group = new Group();
-  private readonly shadows = new Decals("shadow", MOST_PEOPLE);
+  private readonly shadows = new Decals("shadow", MOST_PEOPLE + MOST_BIRDS);
+  private readonly ground: Ground;
   private readonly world: World;
+  private layout: PropLayout | null = null;
   private started = false;
+  private untilBite = 0;
+  private untilDrop = 0;
+  private untilCrumb = 3;
+  private aimAt: SurfaceHit | null = null;
 
   constructor(scene: Scene, world: World) {
     this.world = world;
-    this.crowd = new Crowd(new Ground(world.collider), MOST_PEOPLE);
-    this.group.add(this.crowd.group, this.shadows.mesh);
+    this.ground = new Ground(world.collider);
+    this.crowd = new Crowd(this.ground, MOST_PEOPLE);
+    this.flock = new Flock(this.ground, MOST_BIRDS);
+    this.droppings = new Droppings(world.collider, (point) => this.crowd.at(point, 0.05));
+    this.group.add(this.crowd.group, this.flock.group, this.droppings.group, this.shadows.mesh);
     scene.add(this.group);
+
+    void world.square?.layout.then((layout) => {
+      this.layout = layout;
+      this.meals = new Meals(this.ground, mealSources(layout));
+      this.group.add(this.meals.group);
+    });
   }
 
-  step(center: Vector3, level: QualityLevel, dt: number): void {
+  /** Starts counting anew; people and pigeons just carry on. */
+  reset(): void {
+    this.score.reset();
+    this.stamina.reset();
+    this.droppings.clear();
+    this.untilDrop = 0;
+  }
+
+  /** `actions` is null while the player is not playing. */
+  step(pigeon: Pigeon, actions: Actions | null, level: QualityLevel, dt: number): LifeEvent[] {
     // Before all buildings are known, their insides would count as open ground.
     if (!this.world.isSolid) {
-      return;
+      return [];
     }
+
+    const { position } = pigeon.body;
 
     if (!this.started) {
       this.started = true;
-      this.crowd.fill(center, level.people);
+      this.crowd.fill(position, level.people);
     }
 
-    this.crowd.step(center, level.people, dt);
+    const events: LifeEvent[] = [];
+    this.crowd.step(position, level.people, dt);
+    this.crumble(dt);
+    this.meals?.step(dt);
+    const threats: Threat[] = [];
+
+    for (const impact of this.droppings.step(dt)) {
+      threats.push({ position: impact.position, radius: 2.2 });
+      this.count(impact, events);
+    }
+
+    if (actions) {
+      this.score.step(dt);
+      this.act(pigeon, actions, events, dt);
+      this.meetPeople(pigeon, events);
+    }
+
+    threats.push(...this.threatsBy(pigeon));
+    const leaving = this.flock.step(position, level.pigeons, this.meals, threats, this.crowd.people, dt);
+    events.push(...leaving.map((bird): LifeEvent => ({ type: "birdLeft", position: bird.position })));
+
+    return events;
   }
 
-  render(viewpoint: Vector3, level: QualityLevel): void {
+  /** `aiming` shows where the next dropping would land. */
+  render(viewpoint: Vector3, pigeon: Pigeon, aiming: boolean, alpha: number, level: QualityLevel): void {
+    const { body } = pigeon;
     this.crowd.update(viewpoint, level.contourDistance);
-    const { people } = this.crowd;
-    this.shadows.count = people.length;
+    this.flock.update(viewpoint, alpha, level.contourDistance);
+    this.meals?.render(viewpoint);
+    this.aimAt = aiming && body.mode === "flying" && this.stamina.droppings > 0 ? this.aim(pigeon) : null;
+    this.droppings.render(alpha, this.aimAt);
+    this.drawShadows(viewpoint);
+  }
 
-    for (const [i, { x, y, z, size }] of people.entries()) {
-      this.shadows.set(i, { position: new Vector3(x, y, z), radius: 0.42 * size, color: SHADOW });
+  /** Food the player could eat right now. */
+  foodAhead(pigeon: Pigeon, reach = REACH): boolean {
+    return this.reachableMeal(pigeon, reach) !== null;
+  }
+
+  private act(pigeon: Pigeon, { pecking, dropping }: Actions, events: LifeEvent[], dt: number): void {
+    const { body } = pigeon;
+    const grounded = body.mode === "grounded";
+    this.stamina.step({ flapping: pigeon.isFlapping, resting: grounded }, dt);
+    body.strength = this.stamina.strength;
+    this.untilBite = Math.max(0, this.untilBite - dt);
+    this.untilDrop = Math.max(0, this.untilDrop - dt);
+
+    if (pecking && grounded && this.untilBite === 0) {
+      const meal = this.reachableMeal(pigeon, REACH);
+
+      if (meal) {
+        this.untilBite = BITE_TIME;
+        this.meals!.bite(meal);
+        this.stamina.eat();
+        events.push({ type: "bite", position: new Vector3(meal.x, meal.y, meal.z), award: this.score.add(MEAL) });
+      }
     }
+
+    if (dropping && this.untilDrop === 0) {
+      this.untilDrop = DROP_TIME;
+
+      if (this.stamina.drop()) {
+        this.droppings.release(body.position, body.velocity);
+        events.push({ type: "dropped", position: body.position.clone() });
+      } else {
+        events.push({ type: "empty" });
+      }
+    }
+  }
+
+  private reachableMeal({ body }: Pigeon, reach: number) {
+    if (body.mode !== "grounded") {
+      return null;
+    }
+
+    const beak = directionOf(body.yaw, 0).multiplyScalar(0.12).add(body.position);
+
+    return this.meals?.within(beak.x, beak.y - TUNING.radius, beak.z, reach) ?? null;
+  }
+
+  private count(impact: Impact<Pedestrian>, events: LifeEvent[]): void {
+    const { person, position, height } = impact;
+    const target = this.targetOf(impact);
+    person?.hit();
+    events.push({ type: "hit", target, position, award: this.score.hit(target, height), person });
+  }
+
+  private targetOf({ person, surface, position }: Impact<Pedestrian>): Target {
+    if (person) {
+      return person.isDirty ? "dirtyPerson" : "person";
+    }
+
+    if (surface?.kind === "car") {
+      return "car";
+    }
+
+    if (surface?.kind !== "prop" || !this.layout) {
+      return "ground";
+    }
+
+    const { monument, cafeUmbrellas } = this.layout;
+
+    if (Math.hypot(position.x - monument.x, position.z - monument.z) < 4.5 && position.y > monument.y + 1.2) {
+      return "monument";
+    }
+
+    const isTable = cafeUmbrellas.some(({ x, z, radius }) => Math.hypot(position.x - x, position.z - z) < radius + 0.4);
+
+    return isTable ? "table" : "ground";
+  }
+
+  /** Keeps the pigeon out of people, who duck when it races past. */
+  private meetPeople({ body }: Pigeon, events: LifeEvent[]): void {
+    const { position, velocity, speed } = body;
+
+    for (const person of this.crowd.people) {
+      const dx = position.x - person.x;
+      const dz = position.z - person.z;
+      const distance = Math.hypot(dx, dz);
+      const above = position.y - person.y;
+
+      if (distance > 1.5 || above > person.height + 1) {
+        continue;
+      }
+
+      const reach = PERSON_RADIUS * person.size + TUNING.radius;
+
+      if (distance < reach && above < person.height + TUNING.radius) {
+        const [nx, nz] = distance > 0.01 ? [dx / distance, dz / distance] : [1, 0];
+        const into = -(velocity.x * nx + velocity.z * nz);
+        position.x += nx * (reach - distance);
+        position.z += nz * (reach - distance);
+
+        if (into > 0) {
+          velocity.x += nx * into * 1.3;
+          velocity.z += nz * into * 1.3;
+        }
+
+        if (into > 2) {
+          person.duck();
+          person.calm = NEAR.calm;
+          events.push({ type: "bumpedPerson", position: position.clone() });
+        }
+      } else if (body.mode === "flying" && speed > NEAR.speed && person.calm === 0) {
+        const head = Math.hypot(distance, above - person.height + 0.2);
+
+        if (head < NEAR.distance) {
+          person.duck();
+          person.calm = NEAR.calm;
+          const top = new Vector3(person.x, person.y + person.height, person.z);
+          events.push({ type: "nearMiss", position: top, award: this.score.add(NEAR_MISS) });
+        }
+      }
+    }
+  }
+
+  private threatsBy({ body }: Pigeon): Threat[] {
+    const { position, speed, mode } = body;
+    const own = mode === "flying" ? (speed > 4.5 ? 1.4 + speed * 0.16 : 0) : speed > 1.6 ? 0.9 : 0;
+    const threats: Threat[] = own > 0 ? [{ position, radius: own }] : [];
+
+    for (const { mood, x, y, z } of this.crowd.people) {
+      if (mood === "fleeing") {
+        threats.push({ position: { x, y, z }, radius: 1.4 });
+      }
+    }
+
+    return threats;
+  }
+
+  /** People with pretzels do not eat tidily. */
+  private crumble(dt: number): void {
+    this.untilCrumb -= dt;
+
+    if (this.untilCrumb > 0 || !this.meals) {
+      return;
+    }
+
+    const snackers = this.crowd.people.filter(({ kind, mood }) => kind === "snacker" && mood !== "shocked");
+    const [shortest, longest] = CRUMBLE_TIME;
+    this.untilCrumb = (shortest + Math.random() * (longest - shortest)) / Math.max(1, snackers.length * 0.35);
+    const person = snackers[Math.floor(Math.random() * snackers.length)];
+
+    if (person) {
+      const ahead = directionOf(person.yaw + (Math.random() - 0.5), 0).multiplyScalar(0.55);
+      this.meals.drop(person.x + ahead.x, person.y, person.z + ahead.z);
+    }
+  }
+
+  private aim({ body }: Pigeon): SurfaceHit | null {
+    const hit = this.droppings.predict(body.position, body.velocity);
+
+    return hit && body.position.y - hit.point.y > AIM_HEIGHT ? hit : null;
+  }
+
+  private drawShadows(viewpoint: Vector3): void {
+    let count = 0;
+
+    for (const { x, y, z, size } of this.crowd.people) {
+      this.shadows.set(count++, { position: new Vector3(x, y, z), radius: 0.42 * size, color: SHADOW });
+    }
+
+    for (const bird of this.flock.birds) {
+      // Birds in the air are too high for a shadow that would help anybody.
+      if (!bird.isAirborne && bird.position.distanceTo(viewpoint) < BIRD_SHADOW_RANGE) {
+        const position = bird.position.clone();
+        position.y -= BIRD_HEIGHT;
+        this.shadows.set(count++, { position, radius: 0.17, color: SHADOW });
+      }
+    }
+
+    this.shadows.count = count;
   }
 }

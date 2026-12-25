@@ -62,6 +62,8 @@ export class PigeonBody {
   mode: PigeonMode = "flying";
   /** Share of the weight carried by the wings, 0..1. */
   lift = 1;
+  /** Factor for the thrust of the wings; a hungry pigeon is weaker. */
+  strength = 1;
   /** What happened during the last step. */
   events: PigeonEvent[] = [];
 
@@ -176,7 +178,7 @@ export class PigeonBody {
     velocity.addScaledVector(path, -Math.min(deceleration * dt, velocity.length()));
 
     if (flapping) {
-      velocity.addScaledVector(forward, flight.flapThrust * Math.max(0, 1 - speed / flight.flapTopSpeed) * dt);
+      velocity.addScaledVector(forward, flight.flapThrust * this.strength * Math.max(0, 1 - speed / flight.flapTopSpeed) * dt);
       velocity.y += gravity * (1 - this.lift) * flight.flapSupport * dt;
     } else if (controls.brake && speed < flight.stallSpeed * 1.3) {
       velocity.y = MathUtils.damp(velocity.y, -brake.sinkSpeed, brake.sinkResponse, dt);

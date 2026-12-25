@@ -39,6 +39,11 @@ export class Pigeon {
     this.model.object.visible = visible;
   }
 
+  /** Whether the wings beat because the player wants them to. */
+  get isFlapping(): boolean {
+    return this.controls.flap && this.body.mode === "flying" && !this.body.stunned;
+  }
+
   /** Bank angle as drawn. */
   get roll(): number {
     return this.model.object.rotation.z;

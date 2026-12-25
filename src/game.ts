@@ -3,7 +3,7 @@ import { FreeCamera } from "./engine/free-camera.ts";
 import { Input } from "./engine/input.ts";
 import { FIXED_STEP, startLoop } from "./engine/loop.ts";
 import { type CameraTarget, PigeonCamera } from "./engine/pigeon-camera.ts";
-import { Life } from "./life/life.ts";
+import { type Actions, Life, type LifeEvent } from "./life/life.ts";
 import { IDLE_CONTROLS } from "./pigeon/pigeon-body.ts";
 import { Pigeon } from "./pigeon/pigeon.ts";
 import { TUNING } from "./pigeon/tuning.ts";
@@ -32,6 +32,7 @@ export class Game {
   private readonly freeCamera: FreeCamera;
   private readonly startScreen: StartScreen;
   private readonly debugPanel: DebugPanel;
+  private readonly lifeEvents: LifeEvent[] = [];
   private freeFlight = false;
   /** View direction to return to when the menu closes. */
   private playYaw = START.yaw;
@@ -119,8 +120,6 @@ export class Game {
   step(dt: number): void {
     const { input, pigeon, view } = this;
 
-    this.life.step(pigeon.body.position, this.settings.level, dt);
-
     if (input.wasPressed("F4")) {
       this.toggleFreeFlight();
     }
@@ -128,6 +127,8 @@ export class Game {
     if (input.wasPressed("Escape")) {
       this.pause();
     }
+
+    let actions: Actions | null = null;
 
     if (this.freeFlight) {
       this.freeCamera.update(input, dt);
@@ -146,8 +147,11 @@ export class Game {
         view.yaw -= input.axis("KeyA", "KeyD") * TUNING.flight.steerRate * dt;
       }
 
-      pigeon.step(Pigeon.controlsFrom(input, view.yaw, view.pitch), input.isHeld("KeyE"), dt);
+      actions = { pecking: input.isHeld("KeyE"), dropping: input.isHeld("KeyQ", "Mouse2") };
+      pigeon.step(Pigeon.controlsFrom(input, view.yaw, view.pitch), actions.pecking, dt);
     }
+
+    this.lifeEvents.push(...this.life.step(pigeon, actions, this.settings.level, dt));
 
     input.endStep();
   }
@@ -174,7 +178,8 @@ export class Game {
     pigeon.visible = this.freeFlight || view.showsPigeon;
 
     world.update(camera.position);
-    this.life.render(camera.position, this.settings.level);
+    this.lifeEvents.length = 0;
+    this.life.render(camera.position, pigeon, this.playing, this.playing ? alpha : 1, this.settings.level);
     renderer.render(this.scene, camera);
     this.debugPanel.update(frameDt, () => this.debugLines());
   }

@@ -13,6 +13,8 @@ import { createTexturedGeometry } from "./tile-geometry.ts";
 export class Square {
   readonly group = new Group();
   readonly info: SquareInfo;
+  /** Where our models stand. */
+  readonly layout: Promise<PropLayout>;
   textureBytes = 0;
   private readonly baseUrl: string;
   private readonly pool: GeometryPool;
@@ -26,7 +28,8 @@ export class Square {
     this.baseUrl = baseUrl;
     this.pool = pool;
     this.textures = textures;
-    this.props = this.loadProps();
+    this.layout = this.loadLayout();
+    this.props = this.layout.then((layout) => new Props(layout));
   }
 
   async loadSurface(): Promise<void> {
@@ -65,13 +68,13 @@ export class Square {
     (await this.props).shade(sunlightTest(collider));
   }
 
-  private async loadProps(): Promise<Props> {
+  private async loadLayout(): Promise<PropLayout> {
     const response = await fetch(`${this.baseUrl}/${this.info.props}`);
 
     if (!response.ok) {
       throw new Error(`${this.info.props}: ${response.status}`);
     }
 
-    return new Props((await response.json()) as PropLayout);
+    return (await response.json()) as PropLayout;
   }
 }
