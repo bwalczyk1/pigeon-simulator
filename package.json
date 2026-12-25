@@ -10,6 +10,7 @@
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
     "map:fetch": "node tools/map/fetch.ts",
+    "map:textures": "node tools/map/textures.ts",
     "map:build": "node tools/map/build.ts"
   },
   "dependencies": {

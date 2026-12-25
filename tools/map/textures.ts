@@ -1,0 +1,101 @@
+import { existsSync } from "node:fs";
+import { mkdir, rename, rm, writeFile } from "node:fs/promises";
+import { cpus } from "node:os";
+import { join } from "node:path";
+import { setTimeout as sleep } from "node:timers/promises";
+import sharp from "sharp";
+import { krakowRynek } from "../../maps/krakow-rynek/map.config.ts";
+import type { MapConfig } from "../../maps/map-config.ts";
+import { TEXTURE_MIPMAPS } from "../../src/world/tile-format.ts";
+import { archivePath, outputDirectory, run, sheetTextures, tileKey, unpackSheet } from "./sheets.ts";
+
+const KTX = "tools/bin/ktx-4.4.2/bin/ktx";
+const THREADS = Math.max(1, cpus().length - 2);
+
+/** Texture detail levels: 0 is the original resolution, 1 is half of it. */
+export const TEXTURE_LEVELS = [
+  { divisor: 1, quality: 160 },
+  { divisor: 2, quality: 160 },
+];
+
+export function textureName(index: number, level: number): string {
+  return `t${index}.l${level}.ktx2`;
+}
+
+export async function encode(source: string, target: string, divisor: number, quality: number): Promise<void> {
+  const partial = `${target}.part`;
+  const { width, height } = await sharp(source, { limitInputPixels: false }).metadata();
+  const base = { width: Math.max(4, width / divisor), height: Math.max(4, height / divisor) };
+  const levels = Math.min(TEXTURE_MIPMAPS, Math.floor(Math.log2(Math.max(base.width, base.height))) + 1);
+  const files = Array.from({ length: levels }, (_, level) => `${target}.${level}.raw`);
+
+  for (const [level, file] of files.entries()) {
+    const size = { width: Math.max(1, base.width >> level), height: Math.max(1, base.height >> level) };
+
+    const pixels = await sharp(source, { limitInputPixels: false })
+      .resize({ ...size, fit: "fill" })
+      .removeAlpha()
+      .raw()
+      .toBuffer();
+
+    await writeFile(file, pixels);
+  }
+
+  await run(KTX, [
+    "create",
+    ...["--raw", "--width", String(base.width), "--height", String(base.height), "--levels", String(levels)],
+    ...["--format", "R8G8B8_SRGB", "--assign-tf", "srgb"],
+    ...["--encode", "basis-lz", "--clevel", "1", "--qlevel", String(quality)],
+    ...["--threads", String(THREADS)],
+    ...files,
+    partial,
+  ]);
+
+  await Promise.all(files.map((file) => rm(file)));
+  await rename(partial, target);
+}
+
+async function buildSheetTextures(config: MapConfig, sheet: string, level: number): Promise<void> {
+  const directory = await unpackSheet(config, sheet);
+  const target = join(outputDirectory(config), tileKey(sheet));
+  const { divisor, quality } = TEXTURE_LEVELS[level];
+  await mkdir(target, { recursive: true });
+
+  for (const [index, { file }] of (await sheetTextures(directory)).entries()) {
+    const output = join(target, textureName(index, level));
+
+    if (!existsSync(output)) {
+      await encode(file, output, divisor, quality);
+    }
+  }
+}
+
+/**
+ * Encodes sheets as soon as they are downloaded; finished files are skipped.
+ * The light level goes first, so that the whole map is playable early on.
+ */
+export async function buildTextures(config: MapConfig): Promise<void> {
+  const pending = TEXTURE_LEVELS.flatMap((_, level) => config.sheets.map((sheet) => ({ sheet, level }))).sort(
+    (a, b) => b.level - a.level,
+  );
+
+  while (pending.length > 0) {
+    const ready = pending.findIndex(({ sheet }) => existsSync(archivePath(config, sheet)));
+
+    if (ready < 0) {
+      await sleep(3000);
+
+      continue;
+    }
+
+    const [{ sheet, level }] = pending.splice(ready, 1);
+    const started = performance.now();
+    await buildSheetTextures(config, sheet, level);
+    const seconds = ((performance.now() - started) / 1000).toFixed(0);
+    console.log(`textures ${sheet} level ${level}: ${seconds} s, ${pending.length} left`);
+  }
+}
+
+if (import.meta.main) {
+  await buildTextures(krakowRynek);
+}
