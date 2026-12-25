@@ -7,10 +7,13 @@ import sharp from "sharp";
 import { krakowRynek } from "../../maps/krakow-rynek/map.config.ts";
 import type { MapConfig } from "../../maps/map-config.ts";
 import { TEXTURE_MIPMAPS } from "../../src/world/tile-format.ts";
-import { archivePath, outputDirectory, run, sheetTextures, tileKey, unpackSheet } from "./sheets.ts";
+import { archivePath, outputDirectory, run, sheetTextures, tileCenter, tileKey, unpackSheet } from "./sheets.ts";
 
 const KTX = "tools/bin/ktx-4.4.2/bin/ktx";
-const THREADS = Math.max(1, cpus().length - 2);
+
+/** One encoder keeps only about four cores busy, so two of them share the machine. */
+const PARALLEL_SHEETS = 2;
+const THREADS = Math.max(1, Math.floor(cpus().length / PARALLEL_SHEETS));
 
 export interface TextureLevel {
   /** Divides the original resolution. */
@@ -85,30 +88,40 @@ async function buildSheetTextures(config: MapConfig, sheet: string, level: numbe
   }
 }
 
+function distanceFromOrigin(config: MapConfig, sheet: string): number {
+  const { x, z } = tileCenter(config, tileKey(sheet));
+
+  return Math.hypot(x, z);
+}
+
 /**
  * Encodes sheets as soon as they are downloaded; finished files are skipped.
- * The light level goes first, so that the whole map is playable early on.
+ * The light level and the middle of the map go first, so that the game is playable early on.
  */
 export async function buildTextures(config: MapConfig): Promise<void> {
   const pending = TEXTURE_LEVELS.flatMap((_, level) => config.sheets.map((sheet) => ({ sheet, level }))).sort(
-    (a, b) => b.level - a.level,
+    (a, b) => b.level - a.level || distanceFromOrigin(config, a.sheet) - distanceFromOrigin(config, b.sheet),
   );
 
-  while (pending.length > 0) {
-    const ready = pending.findIndex(({ sheet }) => existsSync(archivePath(config, sheet)));
+  const worker = async () => {
+    while (pending.length > 0) {
+      const ready = pending.findIndex(({ sheet }) => existsSync(archivePath(config, sheet)));
 
-    if (ready < 0) {
-      await sleep(3000);
+      if (ready < 0) {
+        await sleep(3000);
 
-      continue;
+        continue;
+      }
+
+      const [{ sheet, level }] = pending.splice(ready, 1);
+      const started = performance.now();
+      await buildSheetTextures(config, sheet, level);
+      const seconds = ((performance.now() - started) / 1000).toFixed(0);
+      console.log(`textures ${sheet} level ${level}: ${seconds} s, ${pending.length} waiting`);
     }
+  };
 
-    const [{ sheet, level }] = pending.splice(ready, 1);
-    const started = performance.now();
-    await buildSheetTextures(config, sheet, level);
-    const seconds = ((performance.now() - started) / 1000).toFixed(0);
-    console.log(`textures ${sheet} level ${level}: ${seconds} s, ${pending.length} left`);
-  }
+  await Promise.all(Array.from({ length: PARALLEL_SHEETS }, worker));
 }
 
 if (import.meta.main) {

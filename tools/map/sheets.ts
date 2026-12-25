@@ -13,6 +13,14 @@ export function tileKey(sheet: string): string {
   return sheet.slice(sheet.indexOf("_") + 1);
 }
 
+/** Middle of a tile in game space. */
+export function tileCenter(config: MapConfig, key: string): { x: number; z: number } {
+  const [e, n] = key.split("_").map((part) => Number(part) * 100);
+  const half = config.sheetSize / 2;
+
+  return { x: e + half - config.origin.e, z: config.origin.n - (n + half) };
+}
+
 export function outputDirectory(config: MapConfig): string {
   return join("public/maps", config.id);
 }

@@ -12,7 +12,7 @@ import {
   surface,
   weld,
 } from "./geometry.ts";
-import { loadSheet, outputDirectory, sheetTextures, tileKey, unpackSheet } from "./sheets.ts";
+import { loadSheet, outputDirectory, sheetTextures, tileCenter, tileKey, unpackSheet } from "./sheets.ts";
 import { textureName } from "./textures.ts";
 import { sampleVertexColors } from "./vertex-colors.ts";
 
@@ -24,13 +24,6 @@ const TEXTURED_LEVELS = [
 
 const COLORED_LEVEL = { share: 0.25, maxError: 0.5 };
 const COLLISION_LEVEL = { share: 0, maxError: 0.05 };
-
-function tileCenter(config: MapConfig, key: string): { x: number; z: number } {
-  const [e, n] = key.split("_").map((part) => Number(part) * 100);
-  const half = config.sheetSize / 2;
-
-  return { x: e + half - config.origin.e, z: config.origin.n - (n + half) };
-}
 
 /** Converts one source sheet into all geometry files of a tile. */
 export async function buildTile(config: MapConfig, sheet: string): Promise<TileInfo> {
