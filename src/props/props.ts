@@ -15,7 +15,7 @@ import {
 import { mergeVertices } from "three/addons/utils/BufferGeometryUtils.js";
 import { paint } from "../engine/paint.ts";
 import type { QualityLevel } from "../settings.ts";
-import type { Collider } from "../world/collider.ts";
+import type { Collider, SurfaceKind } from "../world/collider.ts";
 import type { Place, PropLayout } from "../world/prop-layout.ts";
 import { SHADE } from "../world/shade.ts";
 import { SUN_DIRECTION } from "../world/sun.ts";
@@ -59,6 +59,7 @@ export type PropReach = Pick<QualityLevel, "propDistance" | "contourDistance">;
 interface Placed {
   /** Some parts belong to a model that is solid already. */
   model: Omit<PropModel, "collision"> & { collision?: PropModel["collision"] };
+  kind: SurfaceKind;
   instances: Instance[];
   matrices: Matrix4[];
   mesh: InstancedMesh;
@@ -199,21 +200,23 @@ export class Props {
 
   /** Lets the pigeon stand on the models and bump into them. */
   addTo(collider: Collider): void {
-    const parts = this.placed.flatMap(({ model: { collision }, matrices }) => {
-      if (!collision) {
-        return [];
-      }
+    for (const [kind, placed] of Map.groupBy(this.placed, (item) => item.kind)) {
+      const parts = placed.flatMap(({ model: { collision }, matrices }) => {
+        if (!collision) {
+          return [];
+        }
 
-      return matrices.map((matrix) => {
-        const part = collision.clone().applyMatrix4(matrix);
-        part.deleteAttribute("color");
-        part.deleteAttribute("normal");
+        return matrices.map((matrix) => {
+          const part = collision.clone().applyMatrix4(matrix);
+          part.deleteAttribute("color");
+          part.deleteAttribute("normal");
 
-        return part;
+          return part;
+        });
       });
-    });
 
-    collider.addGeometry(mergeVertices(join(parts)), new Vector3(), "prop");
+      collider.addGeometry(mergeVertices(join(parts)), new Vector3(), kind);
+    }
   }
 
   /** Darkens whatever stands in the shade of a building. Needs the collisions of the map. */
@@ -241,13 +244,13 @@ export class Props {
         .filter((car) => car.kind === kind)
         .map((car): Instance => ({ at: car, yaw: car.yaw, scale: [car.length / length, 1, 1], tint: car.color }));
 
-      this.add(body, instances);
+      this.add(body, instances, "car");
       // The windows and wheels keep their colour, and the body already stops the pigeon.
-      this.add({ geometry: details }, instances.map(({ tint: _, ...instance }) => instance));
+      this.add({ geometry: details }, instances.map(({ tint: _, ...instance }) => instance), "car");
     }
   }
 
-  private add(model: Placed["model"], instances: Instance[]): void {
+  private add(model: Placed["model"], instances: Instance[], kind: SurfaceKind = "prop"): void {
     const sectors = Map.groupBy(instances, ({ at }) => `${Math.floor(at.x / SECTOR)} ${Math.floor(at.z / SECTOR)}`);
     const geometry = mergeVertices(model.geometry, 1e-4);
     const outline = createOutlineGeometry(model.silhouette ?? geometry);
@@ -275,7 +278,7 @@ export class Props {
 
       mesh.computeBoundingSphere();
       this.group.add(mesh, contour);
-      this.placed.push({ model, instances: members, matrices, mesh, contour, bounds: mesh.boundingSphere!, range });
+      this.placed.push({ model, kind, instances: members, matrices, mesh, contour, bounds: mesh.boundingSphere!, range });
     }
   }
 }

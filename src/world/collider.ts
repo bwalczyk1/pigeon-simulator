@@ -4,8 +4,8 @@ import type { GeometryPool } from "./geometry-pool.ts";
 import type { CollisionData } from "./geometry.worker.ts";
 import type { MapManifest } from "./tile-format.ts";
 
-/** The scanned city, the smooth paving of streets and squares, or one of our own small models. */
-export type SurfaceKind = "city" | "ground" | "prop";
+/** The scanned city, the smooth paving of streets and squares, a parked car or one of our other small models. */
+export type SurfaceKind = "city" | "ground" | "car" | "prop";
 
 export interface SurfaceHit {
   kind: SurfaceKind;
@@ -75,7 +75,7 @@ export class Collider {
       localRay.origin.copy(origin).sub(offset);
       localRay.direction.copy(direction);
 
-      return kind === "prop" || bvh.raycastFirst(localRay, DoubleSide, 0, distance) === null;
+      return kind === "prop" || kind === "car" || bvh.raycastFirst(localRay, DoubleSide, 0, distance) === null;
     });
   }
 
