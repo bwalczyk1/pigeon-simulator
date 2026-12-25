@@ -26,6 +26,8 @@ const START = { position: new Vector3(75, 14, 25), yaw: 1.25 };
 /** Collision tiles needed before the pigeon can be let loose; the rest keeps loading. */
 const TILES_TO_START = 6;
 
+const DROP_KEYS = ["KeyQ", "Mouse2"];
+
 /** Seconds at the end of a round that can be heard. */
 const COUNTDOWN = 10;
 /** With this few droppings left, the way to the next food is shown. */
@@ -291,7 +293,10 @@ export class Game {
     const pecking = input.isHeld("KeyE");
     pigeon.step(Pigeon.controlsFrom(input, view.yaw, view.pitch), pecking, dt);
 
-    return { pecking, dropping: input.isHeld("KeyQ", "Mouse2") };
+    // A quick tap may begin and end between two steps.
+    const dropping = input.isHeld(...DROP_KEYS) || input.wasPressed(...DROP_KEYS);
+
+    return { pecking, dropping };
   }
 
   private count(dt: number): void {
