@@ -12,6 +12,9 @@ import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 import { paint } from "../engine/paint.ts";
 import { PALETTE } from "./palette.ts";
 
+/** Number of segments; birds seen from afar only need a share of them. */
+const segments = (count: number, detail: number) => Math.max(5, Math.round(count * detail));
+
 /** Radii of the torso's cross-section at a given distance from the front (-1) to the back (1). */
 function torsoSection(along: number): { width: number; top: number; bottom: number; lift: number } {
   const back = Math.max(0, along);
@@ -34,8 +37,8 @@ export function torsoHalfWidth(y: number, z: number): number {
 }
 
 /** Chubby torso tapering towards the tail; the feet end up `radius` below its centre. */
-export function createTorso(): BufferGeometry {
-  const geometry = new SphereGeometry(1, 56, 40).rotateX(Math.PI / 2);
+export function createTorso(detail = 1): BufferGeometry {
+  const geometry = new SphereGeometry(1, segments(56, detail), segments(40, detail)).rotateX(Math.PI / 2);
   const position = geometry.attributes.position;
   const point = new Vector3();
 
@@ -56,14 +59,16 @@ export function createTorso(): BufferGeometry {
 }
 
 /** Neck with the shiny bands, standing on its pivot. */
-export function createNeck(): BufferGeometry {
-  const profile = Array.from({ length: 41 }, (_, i) => {
-    const t = i / 40;
+export function createNeck(detail = 1): BufferGeometry {
+  const rings = segments(40, detail);
+
+  const profile = Array.from({ length: rings + 1 }, (_, i) => {
+    const t = i / rings;
 
     return new Vector2(0.066 - 0.022 * Math.sin(Math.min(1, t * 1.15) * Math.PI * 0.5), t * 0.1 - 0.015);
   });
 
-  return paint(new LatheGeometry(profile, 28), ({ y }) => {
+  return paint(new LatheGeometry(profile, segments(28, detail)), ({ y }) => {
     if (y < 0.012) {
       return PALETTE.back;
     }
@@ -76,12 +81,12 @@ export function createNeck(): BufferGeometry {
   });
 }
 
-export function createHead(): BufferGeometry {
-  const skull = paint(new SphereGeometry(0.06, 28, 20).scale(1, 0.96, 1.04), PALETTE.head);
-  const beak = paint(new ConeGeometry(0.017, 0.055, 14).rotateX(-Math.PI / 2 - 0.22).translate(0, -0.014, -0.08), PALETTE.beak);
+export function createHead(detail = 1): BufferGeometry {
+  const skull = paint(new SphereGeometry(0.06, segments(28, detail), segments(20, detail)).scale(1, 0.96, 1.04), PALETTE.head);
+  const beak = paint(new ConeGeometry(0.017, 0.055, segments(14, detail)).rotateX(-Math.PI / 2 - 0.22).translate(0, -0.014, -0.08), PALETTE.beak);
 
   const cere = [-1, 1].map((side) =>
-    paint(new SphereGeometry(0.0125, 12, 10).translate(side * 0.008, 0.002, -0.062), PALETTE.cere),
+    paint(new SphereGeometry(0.0125, segments(12, detail), segments(10, detail)).translate(side * 0.008, 0.002, -0.062), PALETTE.cere),
   );
 
   return mergeGeometries([skull, beak, ...cere])!;

@@ -67,6 +67,15 @@ export class Ground {
     return this.isFree(from, previous) ? way : null;
   }
 
+  /** Whether one can fly straight between two places at a height above them. */
+  isOpen(from: Spot, to: Spot, height: number): boolean {
+    const start = new Vector3(from.x, from.y + height, from.z);
+    const direction = new Vector3(to.x, to.y + height, to.z).sub(start);
+    const length = direction.length();
+
+    return this.collider.raycast(start, direction.divideScalar(length || 1), length) === null;
+  }
+
   private isFree(from: Spot, to: Spot): boolean {
     const start = new Vector3(from.x, from.y, from.z);
     const direction = new Vector3(to.x, to.y, to.z).sub(start);
