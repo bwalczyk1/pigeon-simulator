@@ -1,5 +1,5 @@
 import { MathUtils, Quaternion, type Scene, Vector3 } from "three";
-import type { Input } from "../engine/input.ts";
+import { CLICK, type Input, TOUCH } from "../engine/input.ts";
 import type { Collider } from "../world/collider.ts";
 import { BlobShadow } from "./blob-shadow.ts";
 import { type FlightArea, IDLE_CONTROLS, PigeonBody, type PigeonControls } from "./pigeon-body.ts";
@@ -56,8 +56,9 @@ export class Pigeon {
     aimYaw: number,
     aimPitch: number,
   ): PigeonControls {
-    // The left mouse button does the same as W.
-    const ahead = input.isHeld("KeyW", "Mouse0");
+    // The left mouse button and a finger do the same as W while they are held, and the same as the space bar when they
+    // are released at once.
+    const ahead = input.isHeld("KeyW", "Mouse0", TOUCH);
 
     return {
       aimYaw,
@@ -68,7 +69,7 @@ export class Pigeon {
       walkSide: input.axis("KeyA", "KeyD"),
       walkForward: Number(ahead) - Number(input.isHeld("KeyS")),
       run: input.isHeld("ShiftLeft", "ShiftRight"),
-      takeoff: input.wasPressed("Space"),
+      takeoff: input.wasPressed("Space", CLICK),
     };
   }
 

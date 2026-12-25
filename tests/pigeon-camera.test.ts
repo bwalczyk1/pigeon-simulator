@@ -5,7 +5,10 @@ import { Collider } from "../src/world/collider.ts";
 
 /** Holds the given keys for a while. */
 function hold(view: PigeonCamera, seconds: number, ...keys: string[]): void {
-  const input = { axis: (negative: string, positive: string) => Number(keys.includes(positive)) - Number(keys.includes(negative)) };
+  const input = {
+    axis: (negative: string, positive: string) => Number(keys.includes(positive)) - Number(keys.includes(negative)),
+    touchTurn: 0,
+  };
 
   for (let i = 0; i < Math.round(seconds * 60); i++) {
     view.turn(input, 1 / 60);
@@ -23,6 +26,17 @@ describe("arrow keys", () => {
     const right = create();
     hold(right, 1, "ArrowRight");
     expect(right.yaw).toBeCloseTo(-view.yaw);
+  });
+
+  it("are matched by a finger resting on the right or left", () => {
+    const [keys, finger] = [create(), create()];
+    hold(keys, 1, "ArrowRight");
+
+    for (let i = 0; i < 60; i++) {
+      finger.turn({ axis: () => 0, touchTurn: 1 }, 1 / 60);
+    }
+
+    expect(finger.yaw).toBeCloseTo(keys.yaw);
   });
 
   it("raise and lower the beak within the same limits as the mouse", () => {

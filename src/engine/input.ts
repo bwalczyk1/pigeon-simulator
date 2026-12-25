@@ -1,9 +1,26 @@
-/** Collects keyboard and mouse state between simulation steps. */
+import { Press } from "./press.ts";
+import { TouchSteering } from "./touch-steering.ts";
+
+/** Pressed for one step when the left mouse button or a finger was released quickly. */
+export const CLICK = "Click";
+/** Held as long as a finger rests on the screen. */
+export const TOUCH = "Touch";
+
+const MOUSE_WOBBLE = 40;
+const FINGER_WOBBLE = 16;
+
+/** Collects keyboard, mouse and touch state between simulation steps. */
 export class Input {
+  /** Set by the first touch and unset by the mouse, because some computers have both. */
+  usesTouch = matchMedia("(pointer: coarse)").matches;
   private readonly held = new Set<string>();
   private readonly pressed = new Set<string>();
   private lookX = 0;
   private lookY = 0;
+  private finger: number | null = null;
+  private readonly steering = new TouchSteering();
+  private readonly mousePress = new Press(MOUSE_WOBBLE);
+  private readonly fingerPress = new Press(FINGER_WOBBLE);
   private readonly canvas: HTMLCanvasElement;
 
   constructor(canvas: HTMLCanvasElement) {
@@ -20,32 +37,26 @@ export class Input {
     });
 
     addEventListener("keyup", (event) => this.release(event.code));
-    addEventListener("blur", () => this.held.clear());
-
-    canvas.addEventListener("mousedown", (event) => {
-      if (!this.locked) {
-        void this.requestLock();
-      }
-
-      this.press(`Mouse${event.button}`);
-    });
-
-    addEventListener("mouseup", (event) => this.release(`Mouse${event.button}`));
-
-    addEventListener("mousemove", (event) => {
-      // Without a captured mouse, dragging still turns the view.
-      if (this.locked || this.isHeld("Mouse0", "Mouse2")) {
-        this.look(event.movementX, event.movementY);
-      }
-    });
+    addEventListener("blur", () => this.releaseAll());
+    this.listenToMouse();
+    this.listenToTouch();
   }
 
   get locked(): boolean {
     return document.pointerLockElement === this.canvas;
   }
 
+  /** Steering of a finger that rests beside its starting point: -1 (left) to 1 (right). */
+  get touchTurn(): number {
+    return this.finger === null ? 0 : this.steering.turn;
+  }
+
   /** Captures the mouse. Browsers may refuse, e.g. right after Esc, so the game must not depend on it. */
   async requestLock(): Promise<void> {
+    if (this.usesTouch) {
+      return;
+    }
+
     try {
       await this.canvas.requestPointerLock();
     } catch (error) {
@@ -62,6 +73,11 @@ export class Input {
     this.held.delete(code);
   }
 
+  releaseAll(): void {
+    this.held.clear();
+    this.finger = null;
+  }
+
   look(x: number, y: number): void {
     this.lookX += x;
     this.lookY += y;
@@ -71,8 +87,8 @@ export class Input {
     return codes.some((code) => this.held.has(code));
   }
 
-  wasPressed(code: string): boolean {
-    return this.pressed.has(code);
+  wasPressed(...codes: string[]): boolean {
+    return codes.some((code) => this.pressed.has(code));
   }
 
   /** -1, 0 or 1 depending on which of the two keys is held. */
@@ -92,5 +108,100 @@ export class Input {
   /** Forgets single presses; call once per simulation step. */
   endStep(): void {
     this.pressed.clear();
+  }
+
+  private listenToMouse(): void {
+    this.canvas.addEventListener("mousedown", (event) => {
+      this.usesTouch = false;
+
+      if (!this.locked) {
+        void this.requestLock();
+      }
+
+      if (event.button === 0) {
+        this.mousePress.begin(event.timeStamp);
+      }
+
+      this.press(`Mouse${event.button}`);
+    });
+
+    addEventListener("mouseup", (event) => {
+      if (event.button === 0 && this.isHeld("Mouse0") && this.mousePress.end(event.timeStamp)) {
+        this.pressed.add(CLICK);
+      }
+
+      this.release(`Mouse${event.button}`);
+    });
+
+    addEventListener("mousemove", (event) => {
+      this.mousePress.move(event.movementX, event.movementY);
+
+      // Without a captured mouse, dragging still turns the view.
+      if (this.locked || this.isHeld("Mouse0", "Mouse2")) {
+        this.look(event.movementX, event.movementY);
+      }
+    });
+
+    // The right button belongs to the game.
+    this.canvas.addEventListener("contextmenu", (event) => event.preventDefault());
+  }
+
+  /** The first finger on the picture flies the pigeon; buttons are separate elements with fingers of their own. */
+  private listenToTouch(): void {
+    const { canvas, steering, fingerPress } = this;
+    const own = (event: TouchEvent) => [...event.changedTouches].find((touch) => touch.identifier === this.finger);
+
+    canvas.addEventListener(
+      "touchstart",
+      (event) => {
+        // Otherwise the browser would send mouse events for the same touch.
+        event.preventDefault();
+        this.usesTouch = true;
+
+        if (this.finger !== null) {
+          return;
+        }
+
+        const [touch] = event.changedTouches;
+        this.finger = touch.identifier;
+        steering.begin(touch.clientX, touch.clientY);
+        fingerPress.begin(event.timeStamp);
+        this.press(TOUCH);
+      },
+      { passive: false },
+    );
+
+    canvas.addEventListener(
+      "touchmove",
+      (event) => {
+        event.preventDefault();
+        const touch = own(event);
+
+        if (touch) {
+          const { x, y } = steering.move(touch.clientX, touch.clientY);
+          fingerPress.move(x, y);
+          this.look(x, y);
+        }
+      },
+      { passive: false },
+    );
+
+    const lift = (event: TouchEvent) => {
+      event.preventDefault();
+
+      if (!own(event)) {
+        return;
+      }
+
+      this.finger = null;
+      this.release(TOUCH);
+
+      if (event.type === "touchend" && fingerPress.end(event.timeStamp)) {
+        this.pressed.add(CLICK);
+      }
+    };
+
+    canvas.addEventListener("touchend", lift, { passive: false });
+    canvas.addEventListener("touchcancel", lift, { passive: false });
   }
 }

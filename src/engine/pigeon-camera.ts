@@ -12,6 +12,9 @@ const ARROWS = { yaw: 1.9, pitch: 1.25, response: 9 };
 const CLEARANCE = 0.12;
 const FIELD_OF_VIEW = 62;
 const FIRST_PERSON_FIELD_OF_VIEW = 82;
+/** A phone held upright would otherwise look through a slit. */
+const NARROWEST_VIEW = 46;
+const TALLEST_VIEW = 96;
 
 /** Eyes relative to the centre of the body. */
 const EYE_HEIGHT = 0.1;
@@ -47,10 +50,14 @@ export class PigeonCamera {
     this.pitch = MathUtils.clamp(this.pitch - y * LOOK_SPEED * sensitivity, PITCH.min, PITCH.max);
   }
 
-  /** Does the same as the mouse with the arrow keys; up raises the beak. Call once per simulation step. */
-  turn(input: Pick<Input, "axis">, dt: number): void {
+  /**
+   * Does the same as the mouse with the arrow keys or a finger resting beside its starting point; up raises the beak.
+   * Call once per simulation step.
+   */
+  turn(input: Pick<Input, "axis" | "touchTurn">, dt: number): void {
     const speed = this.arrowSpeed;
-    speed.yaw = MathUtils.damp(speed.yaw, input.axis("ArrowRight", "ArrowLeft") * ARROWS.yaw, ARROWS.response, dt);
+    const turn = MathUtils.clamp(input.axis("ArrowRight", "ArrowLeft") - input.touchTurn, -1, 1);
+    speed.yaw = MathUtils.damp(speed.yaw, turn * ARROWS.yaw, ARROWS.response, dt);
     speed.pitch = MathUtils.damp(speed.pitch, input.axis("ArrowDown", "ArrowUp") * ARROWS.pitch, ARROWS.response, dt);
     this.yaw += speed.yaw * dt;
     this.pitch = MathUtils.clamp(this.pitch + speed.pitch * dt, PITCH.min, PITCH.max);
@@ -85,9 +92,17 @@ export class PigeonCamera {
     }
 
     const speedUp = MathUtils.clamp((target.speed - 10) / 20, 0, 1) * 20;
-    const fieldOfView = (firstPerson ? FIRST_PERSON_FIELD_OF_VIEW : FIELD_OF_VIEW) + speedUp;
+    const fieldOfView = this.fitHeight((firstPerson ? FIRST_PERSON_FIELD_OF_VIEW : FIELD_OF_VIEW) + speedUp);
     this.camera.fov = MathUtils.damp(this.camera.fov, fieldOfView, 4, dt);
     this.camera.updateProjectionMatrix();
+  }
+
+  /** Raises the vertical angle on upright screens until the horizontal one is wide enough. */
+  private fitHeight(fieldOfView: number): number {
+    const width = Math.tan(MathUtils.degToRad(NARROWEST_VIEW) / 2);
+    const needed = MathUtils.radToDeg(Math.atan(width / this.camera.aspect)) * 2;
+
+    return Math.max(fieldOfView, Math.min(TALLEST_VIEW, needed));
   }
 
   private follow(target: CameraTarget, dt: number): void {
