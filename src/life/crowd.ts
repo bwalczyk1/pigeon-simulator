@@ -94,7 +94,8 @@ export class Crowd {
 
   /** Fills the surroundings at once, before the player gets to see them. */
   fill(center: { x: number; z: number }, wanted: number): void {
-    for (let i = 0; i < 40 && this.people.length < wanted; i++) {
+    // At least once, because everybody may still be where the player was before.
+    for (let i = 0; i === 0 || (i < 40 && this.people.length < wanted); i++) {
       this.populate(center, wanted, 0, 25);
     }
 

@@ -95,6 +95,15 @@ describe("Crowd", () => {
     expect(crowd.people.every(({ x, z }) => Math.hypot(x + 90, z + 90) < 130)).toBe(true);
   });
 
+  it("is there at once when the player starts somewhere else", () => {
+    const crowd = new Crowd(ground, 60, randomFrom(1));
+    crowd.fill({ x: -80, z: -80 }, 30);
+    crowd.fill({ x: 90, z: 90 }, 30);
+
+    expect(crowd.people).toHaveLength(30);
+    expect(crowd.people.every(({ x, z }) => Math.hypot(x - 90, z - 90) < 130)).toBe(true);
+  });
+
   it("shrinks when the picture has to get lighter", () => {
     const crowd = new Crowd(ground, 60, randomFrom(1));
     crowd.fill({ x: 40, z: 40 }, 40);
