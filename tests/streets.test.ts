@@ -4,7 +4,9 @@ import { flattenWalls } from "../tools/map/flatten.ts";
 import { Grid } from "../tools/map/grid.ts";
 import type { ObjMesh } from "../tools/map/obj.ts";
 import { distanceToLines } from "../tools/map/open-space.ts";
+import type { OsmObject } from "../tools/map/osm.ts";
 import { drawShadow, hull } from "../tools/map/photo.ts";
+import { findStreets } from "../tools/map/streets.ts";
 
 const area = Grid.covering({ minX: 0, maxX: 40, minZ: 0, maxZ: 40 }, 0.25);
 
@@ -73,6 +75,33 @@ describe("findCars", () => {
 
     expect(van.height).toBeCloseTo(2.3, 1);
     expect(van.length).toBeGreaterThan(4.8);
+  });
+});
+
+describe("findStreets", () => {
+  const block = (x: number, z: number, length: number, width: number, height: number) => ({ x, z, angle: 0, length, width, height });
+
+  const osm: OsmObject[] = [
+    { id: 1, tags: { highway: "residential" }, points: [[0, 20], [40, 20]] },
+    { id: 2, tags: { building: "house" }, points: [[0, 0], [40, 0], [40, 10], [0, 10]] },
+    { id: 3, tags: { building: "roof", layer: "1" }, points: [[10, 10], [30, 10], [30, 13], [10, 13]] },
+  ];
+
+  const heights = streetWith(block(20, 5, 40, 10, 15), block(20, 11.5, 20, 3, 3.4), car(12, 18), block(30, 30, 3, 3, 2.8), block(8, 32, 3, 3, 7));
+  const view = { low: heights, high: heights, colors: new Float32Array(heights.data.length * 3) };
+  const { space, clutter } = findStreets(osm, view, null);
+
+  it("covers the ground up to the walls and to low roofs on posts", () => {
+    expect(space.inside.sample(5, 12)).toBeGreaterThan(1);
+    expect(space.inside.sample(20, 5)).toBeLessThan(0);
+    expect(space.inside.sample(20, 11.5)).toBeLessThan(0);
+    expect(space.ground.sample(12, 18)).toBeCloseTo(0, 1);
+  });
+
+  it("removes cars and umbrellas but keeps trees", () => {
+    expect(clutter.heights.sample(12, 18)).toBeCloseTo(1.5, 1);
+    expect(clutter.heights.sample(30, 30)).toBeCloseTo(2.8, 1);
+    expect(space.inside.sample(8, 32)).toBeLessThan(0);
   });
 });
 

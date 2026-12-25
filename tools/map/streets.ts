@@ -114,7 +114,8 @@ export function findStreets(
     shape,
     osm
       .filter(({ tags, points }) => {
-        const isBuilding = (tags.building && tags.building !== "roof") || tags["building:part"];
+        // Including roofs on posts, which are too low to be recognised by their height.
+        const isBuilding = tags.building || tags["building:part"];
 
         return points.length > 3 && (isBuilding || GREENERY.test(tags.leisure) || tags.landuse === "grass");
       })

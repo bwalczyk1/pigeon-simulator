@@ -99,7 +99,7 @@ export function createCar(): CarModel {
       ]),
       collision: join([
         box([CAR_LENGTH, 0.88, half * 2], WHITE),
-        hull([[-1.75, 0.8], [-1.42, 1.44], [0.12, 1.44], [0.88, 0.85]], 1.5, 0.02, WHITE),
+        hull([[-1.75, 0.8], [-1.42, 1.47], [0.12, 1.47], [0.88, 0.85]], 1.5, 0.02, WHITE),
       ]),
     },
 
@@ -127,7 +127,7 @@ export function createVan(): CarModel {
         ...[-1, 1].map((end) => box([0.12, 0.26, 0.2], WHITE, [1.62, 1.1, end * 1.05])),
       ]),
       collision: join([
-        box([3.9, 2.12, half * 2], WHITE, [-0.6, 0, 0]),
+        box([3.9, 2.15, half * 2], WHITE, [-0.6, 0, 0]),
         box([VAN_LENGTH, 1.05, half * 2], WHITE),
       ]),
     },
