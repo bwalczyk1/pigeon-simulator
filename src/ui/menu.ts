@@ -89,6 +89,11 @@ export class Menu {
 
   hide(): void {
     this.root.hidden = true;
+
+    // Some browsers leave the focus on the invisible button, which would then receive all keys.
+    if (document.activeElement instanceof HTMLElement) {
+      document.activeElement.blur();
+    }
   }
 
   showStart(): void {
