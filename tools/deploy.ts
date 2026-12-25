@@ -1,65 +1,108 @@
 import { execFileSync } from "node:child_process";
+import { createHash } from "node:crypto";
 import { existsSync } from "node:fs";
-import { writeFile } from "node:fs/promises";
+import { readdir, readFile, rm } from "node:fs/promises";
+import { join } from "node:path";
 
-/** Keeps what was published before, so that only changed files are sent the next time. */
-const STORE = "data/pages.git";
-const BUILD = "dist";
-const BRANCH = "gh-pages";
-const AUTHOR = { name: "pigeon-simulator", email: "pigeon-simulator@users.noreply.github.com" };
+const MAPS = "public/maps";
+const RELEASE = "map";
+const WORKFLOW = "deploy.yml";
 
-function git(...args: string[]): string {
-  return execFileSync("git", ["-c", "core.compression=1", "--git-dir", STORE, "--work-tree", BUILD, ...args], {
-    encoding: "utf8",
-    stdio: ["ignore", "pipe", "inherit"],
-    maxBuffer: 1 << 26,
+const NOTES = `Built maps, too large for the repository. \`npm run deploy\` uploads and uses them.
 
-    env: {
-      ...process.env,
-      GIT_AUTHOR_NAME: AUTHOR.name,
-      GIT_AUTHOR_EMAIL: AUTHOR.email,
-      GIT_COMMITTER_NAME: AUTHOR.name,
-      GIT_COMMITTER_EMAIL: AUTHOR.email,
-    },
-  }).trim();
-}
+3D model: Head Office of Geodesy and Cartography (GUGiK), geoportal.gov.pl, processed.
+Positions of street furniture and outlines: © OpenStreetMap contributors, available under the Open Database License.`;
 
-/** The last published version, or null when there is none or its history is to be dropped. */
-function previous(fresh: boolean): string | null {
-  const isPublished = git("for-each-ref", `refs/heads/${BRANCH}`) !== "";
+/** Runs a program and returns what it prints. */
+const read = (program: string, ...args: string[]) => execFileSync(program, args, { encoding: "utf8" }).trim();
 
-  return isPublished && !fresh ? git("rev-parse", BRANCH) : null;
-}
+/** Runs a program that reports to the terminal itself. */
+const run = (program: string, ...args: string[]) => void execFileSync(program, args, { stdio: "inherit" });
 
-/**
- * Builds the game and publishes it on the branch that GitHub Pages serves. Only files that have changed since the last
- * version are sent. As old maps stay in the history, `fresh` starts a new one and sends everything again.
- */
-async function deploy(repository: string, fresh: boolean): Promise<void> {
-  if (!existsSync("public/maps/krakow-rynek/manifest.json")) {
-    throw new Error('the map is not built, run "npm run map:build" first');
+/** GitHub builds what it has, so anything that was not pushed would be missing without a word. */
+function requirePushedCode(): void {
+  run("git", "fetch", "--quiet");
+
+  if (read("git", "status", "--porcelain")) {
+    throw new Error("commit your changes first");
   }
 
-  execFileSync("npm", ["run", "build"], { stdio: "inherit" });
-  // Otherwise GitHub would run the files through a site generator.
-  await writeFile(`${BUILD}/.nojekyll`, "");
+  if (read("git", "rev-parse", "HEAD") !== read("git", "rev-parse", "origin/main")) {
+    throw new Error("the current commit is not the one on origin/main, push it first");
+  }
+}
 
-  if (!existsSync(STORE)) {
-    execFileSync("git", ["init", "--quiet", "--bare", STORE]);
+/** Names the map after its content, so that it is uploaded only when it has changed. */
+async function nameMap(): Promise<string> {
+  const files = (await readdir(MAPS, { recursive: true, withFileTypes: true }))
+    .filter((entry) => entry.isFile() && !entry.name.startsWith("."))
+    .map((entry) => join(entry.parentPath, entry.name))
+    .sort();
+
+  const hash = createHash("sha256");
+
+  for (const file of files) {
+    hash.update(`${file}\n`).update(await readFile(file));
   }
 
-  git("add", "--all");
-  const parent = previous(fresh);
-  const commit = git("commit-tree", git("write-tree"), ...(parent ? ["-p", parent] : []), "-m", "published game");
-  git("update-ref", `refs/heads/${BRANCH}`, commit);
-  git("-c", "http.postBuffer=524288000", "push", "--force", repository, `${BRANCH}:${BRANCH}`);
-  console.log(`published ${commit.slice(0, 7)} to ${repository}`);
+  return `map-${hash.digest("hex").slice(0, 12)}.tar`;
 }
 
-const [repository, option] = process.argv.slice(2);
+async function uploadMap(name: string): Promise<void> {
+  const releases = JSON.parse(read("gh", "release", "list", "--json", "tagName")) as { tagName: string }[];
 
-if (!repository) {
-  throw new Error("usage: node tools/deploy.ts <url of the repository that serves the game> [--fresh]");
+  if (!releases.some(({ tagName }) => tagName === RELEASE)) {
+    run("gh", "release", "create", RELEASE, "--title", "Map data", "--notes", NOTES, "--prerelease");
+  }
+
+  const { assets } = JSON.parse(read("gh", "release", "view", RELEASE, "--json", "assets")) as { assets: { name: string }[] };
+
+  if (assets.some((asset) => asset.name === name)) {
+    console.log(`the map has not changed (${name})`);
+
+    return;
+  }
+
+  const archive = join("data", name);
+  console.log(`uploading the map (${name})`);
+
+  // Without this macOS adds its own files with extended attributes.
+  execFileSync("tar", ["-cf", archive, "--exclude", ".DS_Store", "-C", "public", "maps"], {
+    env: { ...process.env, COPYFILE_DISABLE: "1" },
+  });
+
+  try {
+    run("gh", "release", "upload", RELEASE, archive);
+  } finally {
+    await rm(archive);
+  }
 }
 
-await deploy(repository, option === "--fresh");
+/** Lets GitHub build and publish the game from the code on `main` and waits for the result. */
+function publish(map: string): void {
+  const started = new Date(Date.now() - 5000).toISOString();
+  run("gh", "workflow", "run", WORKFLOW, "--ref", "main", "-f", `map=${map}`);
+  let id = "";
+
+  // The run shows up in the list a moment later.
+  for (let attempt = 0; attempt < 15 && !id; attempt++) {
+    execFileSync("sleep", ["2"]);
+    id = read("gh", "run", "list", "--workflow", WORKFLOW, "--created", `>=${started}`, "--json", "databaseId", "--jq", ".[0].databaseId // empty");
+  }
+
+  if (!id) {
+    throw new Error("GitHub did not start the deployment, see the Actions tab");
+  }
+
+  run("gh", "run", "watch", id, "--exit-status", "--interval", "10");
+  console.log(`published: ${read("gh", "api", "repos/{owner}/{repo}/pages", "--jq", ".html_url")}`);
+}
+
+if (!existsSync(join(MAPS, "krakow-rynek/manifest.json"))) {
+  throw new Error('the map is not built, run "npm run map:build" first');
+}
+
+requirePushedCode();
+const map = await nameMap();
+await uploadMap(map);
+publish(map);

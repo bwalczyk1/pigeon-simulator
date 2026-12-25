@@ -1,0 +1,63 @@
+# Started by `npm run deploy`, which also makes sure that the map is there.
+name: deploy
+
+on:
+  workflow_dispatch:
+    inputs:
+      map:
+        description: Name of the map archive in the "map" release
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+
+      - run: npm ci
+      - run: npm test
+
+      - name: Get the map
+        env:
+          GH_TOKEN: ${{ github.token }}
+          MAP: ${{ inputs.map }}
+        run: |
+          gh release download map --pattern "$MAP" --output map.tar
+          tar -xf map.tar -C public
+          rm map.tar
+
+      - run: npm run build
+
+      - uses: actions/upload-pages-artifact@v5
+        with:
+          path: dist
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+
+    permissions:
+      pages: write
+      id-token: write
+
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v5

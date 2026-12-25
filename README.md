@@ -20,13 +20,13 @@ geometry, the streets and what stands on them in about four minutes.
 ## Publishing
 
 ```sh
-npm run deploy -- <url of the repository that serves the game>
+npm run deploy
 ```
 
-This builds the game and pushes it, together with the map from `public/maps`, to the `gh-pages` branch of that
-repository, which has to be the source of its GitHub Pages site. The first time takes about 420 MB, later only changed
-files are sent. GitHub recommends keeping such repositories below 1 GB: when rebuilt maps have piled up in the history,
-add `--fresh` to start a new one. A player downloads about 180 MB on the first visit.
+This publishes the code on `main` at <https://bwalczyk1.github.io/pigeon-simulator/> and needs the
+[GitHub CLI](https://cli.github.com). Building the map takes too long for GitHub, so the command uploads the local one
+from `public/maps` to the `map` release, unless it is there already. Then `.github/workflows/deploy.yml` tests and builds
+the game with that map and hands it to GitHub Pages. A player downloads about 180 MB on the first visit.
 
 ## Controls
 
