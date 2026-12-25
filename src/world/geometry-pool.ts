@@ -1,5 +1,6 @@
 import type { DecodedGeometry } from "./geometry-decoder.ts";
 import type { CollisionData, GeometryRequest, GeometryResponse } from "./geometry.worker.ts";
+import { retry } from "./retry.ts";
 import type { GeometryInfo } from "./tile-format.ts";
 
 const WORKERS = 3;
@@ -33,11 +34,11 @@ export class GeometryPool {
   }
 
   async loadVisual(info: GeometryInfo): Promise<DecodedGeometry> {
-    return ((await this.request("visual", info)) as { visual: DecodedGeometry }).visual;
+    return ((await retry(() => this.request("visual", info))) as { visual: DecodedGeometry }).visual;
   }
 
   async loadCollision(info: GeometryInfo, kind: "collision" | "surface" = "collision"): Promise<CollisionData> {
-    return ((await this.request(kind, info)) as { collision: CollisionData }).collision;
+    return ((await retry(() => this.request(kind, info))) as { collision: CollisionData }).collision;
   }
 
   private request(kind: GeometryRequest["kind"], info: GeometryInfo): Promise<GeometryResponse> {

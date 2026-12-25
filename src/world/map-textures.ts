@@ -1,5 +1,6 @@
 import type { CompressedTexture, WebGLRenderer } from "three";
 import { KTX2Loader } from "three/addons/loaders/KTX2Loader.js";
+import { retry } from "./retry.ts";
 import { TextureUploader } from "./texture-uploader.ts";
 
 const WORKERS = 3;
@@ -23,7 +24,7 @@ export class MapTextures {
   }
 
   async load(file: string): Promise<CompressedTexture> {
-    const texture = await this.loader.loadAsync(`${this.baseUrl}/${file}`);
+    const texture = await retry(() => this.loader.loadAsync(`${this.baseUrl}/${file}`));
     this.fit(texture);
     texture.anisotropy = 8;
     await this.uploader.add(texture);

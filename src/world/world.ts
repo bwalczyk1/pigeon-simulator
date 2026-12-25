@@ -4,6 +4,7 @@ import { Collider } from "./collider.ts";
 import { GeometryPool } from "./geometry-pool.ts";
 import type { LodSettings } from "./lod.ts";
 import { MapTextures } from "./map-textures.ts";
+import { retry } from "./retry.ts";
 import { Sky } from "./sky.ts";
 import { Square } from "./square.ts";
 import { Streets } from "./streets.ts";
@@ -76,7 +77,7 @@ export class World {
 
   static async load(renderer: WebGLRenderer, scene: Scene, mapId: string, settings: Settings): Promise<World> {
     const baseUrl = `${import.meta.env.BASE_URL}maps/${mapId}`;
-    const response = await fetch(`${baseUrl}/manifest.json`);
+    const response = await retry(() => fetch(`${baseUrl}/manifest.json`));
 
     if (!response.ok || !response.headers.get("content-type")?.includes("json")) {
       throw new Error(`map ${mapId} is not built, run "npm run map:build"`);

@@ -12,6 +12,7 @@ import type { GeometryPool } from "./geometry-pool.ts";
 import { chooseLevel, distanceToTile, farLevel, type LodSettings } from "./lod.ts";
 import { createMapMaterial } from "./map-material.ts";
 import { type MapTextures, textureSize } from "./map-textures.ts";
+import { NEXT_CHANCE } from "./retry.ts";
 import { type MapManifest, POSITION_STEP, type TileInfo } from "./tile-format.ts";
 import { createTexturedGeometry, createTileGeometry } from "./tile-geometry.ts";
 
@@ -29,10 +30,12 @@ interface TileState {
   wanted: number;
   shown: number;
   loading: boolean;
-  /** Levels that could not be loaded; the next coarser one is used instead. */
-  failed: Set<number>;
+  /** Levels that could not be loaded, with the time in milliseconds at which they get another chance. */
+  failed: Map<number, number>;
   mesh?: Mesh;
 }
+
+const hasFailed = ({ failed }: TileState, level: number) => (failed.get(level) ?? 0) > performance.now();
 
 /** Keeps every tile at the level of detail that suits its distance from the camera. */
 export class TileStreamer {
@@ -58,7 +61,7 @@ export class TileStreamer {
       wanted: far,
       shown: -1,
       loading: false,
-      failed: new Set<number>(),
+      failed: new Map<number, number>(),
     }));
 
     this.group.add(this.createWarmUpMesh());
@@ -79,18 +82,19 @@ export class TileStreamer {
       const current = tile.shown < 0 ? farLevel(this.settings) : tile.shown;
       tile.wanted = chooseLevel(tile.distance, current, this.settings);
 
-      while (tile.failed.has(tile.wanted) && tile.wanted < farLevel(this.settings)) {
+      while (hasFailed(tile, tile.wanted) && tile.wanted < farLevel(this.settings)) {
         tile.wanted++;
       }
     }
 
     const queue = this.tiles
-      .filter((tile) => !tile.loading && tile.shown !== tile.wanted && !tile.failed.has(tile.wanted))
+      .filter((tile) => !tile.loading && tile.shown !== tile.wanted && !hasFailed(tile, tile.wanted))
       .sort((a, b) => Number(a.shown >= 0) - Number(b.shown >= 0) || a.distance - b.distance);
 
     for (const tile of queue.slice(0, MAX_PARALLEL_LOADS - this.loads)) {
+      const far = farLevel(this.settings);
       // An empty spot is filled with the light far level first.
-      void this.load(tile, tile.shown < 0 ? farLevel(this.settings) : tile.wanted);
+      void this.load(tile, tile.shown < 0 && !hasFailed(tile, far) ? far : tile.wanted);
     }
   }
 
@@ -106,7 +110,7 @@ export class TileStreamer {
       tile.shown = level;
     } catch (error) {
       console.error(`tile ${tile.info.key} level ${level} failed to load`, error);
-      tile.failed.add(level);
+      tile.failed.set(level, performance.now() + NEXT_CHANCE);
     } finally {
       tile.loading = false;
       this.loads--;

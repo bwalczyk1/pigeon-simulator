@@ -6,6 +6,7 @@ import type { GeometryPool } from "./geometry-pool.ts";
 import { type MapTextures, textureSize } from "./map-textures.ts";
 import type { PropLayout } from "./prop-layout.ts";
 import { createPavingMaterial, NO_SHADOWS, SQUARE_SLAB } from "./paving-material.ts";
+import { retry } from "./retry.ts";
 import type { SquareInfo } from "./tile-format.ts";
 import { createTexturedGeometry } from "./tile-geometry.ts";
 
@@ -68,13 +69,15 @@ export class Square {
     (await this.props).shade(sunlightTest(collider));
   }
 
-  private async loadLayout(): Promise<PropLayout> {
-    const response = await fetch(`${this.baseUrl}/${this.info.props}`);
+  private loadLayout(): Promise<PropLayout> {
+    return retry(async () => {
+      const response = await fetch(`${this.baseUrl}/${this.info.props}`);
 
-    if (!response.ok) {
-      throw new Error(`${this.info.props}: ${response.status}`);
-    }
+      if (!response.ok) {
+        throw new Error(`${this.info.props}: ${response.status}`);
+      }
 
-    return (await response.json()) as PropLayout;
+      return (await response.json()) as PropLayout;
+    });
   }
 }

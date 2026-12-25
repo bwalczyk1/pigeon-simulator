@@ -3,6 +3,7 @@ import type { Collider } from "./collider.ts";
 import type { GeometryPool } from "./geometry-pool.ts";
 import { type MapTextures, textureSize } from "./map-textures.ts";
 import { createPavingMaterial, NO_SHADOWS, STREET_SLAB } from "./paving-material.ts";
+import { NEXT_CHANCE } from "./retry.ts";
 import { type MapManifest, POSITION_STEP, type TileInfo } from "./tile-format.ts";
 import { createTexturedGeometry } from "./tile-geometry.ts";
 
@@ -43,7 +44,10 @@ export class Streets {
       const tile = this.missing.shift()!;
 
       this.load(tile)
-        .catch((error) => console.error("a street failed to load", error))
+        .catch((error) => {
+          console.error("a street failed to load", error);
+          setTimeout(() => this.missing.push(tile), NEXT_CHANCE);
+        })
         .finally(() => {
           this.loading = false;
         });

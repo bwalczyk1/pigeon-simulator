@@ -2,6 +2,7 @@ import { BoxGeometry, PlaneGeometry, Vector3 } from "three";
 import { describe, expect, it } from "vitest";
 import { Collider } from "../src/world/collider.ts";
 import { chooseLevel, distanceToTile, type LodSettings } from "../src/world/lod.ts";
+import { retry } from "../src/world/retry.ts";
 import { cutIntoStrips } from "../src/world/texture-uploader.ts";
 import type { TileInfo } from "../src/world/tile-format.ts";
 
@@ -22,6 +23,35 @@ describe("level of detail", () => {
   it("does not flicker around a threshold", () => {
     expect(chooseLevel(50, 0, settings)).toBe(0);
     expect(chooseLevel(50, 1, settings)).toBe(1);
+  });
+});
+
+describe("retry", () => {
+  it("tries again until it works", async () => {
+    let attempts = 0;
+
+    const result = await retry(async () => {
+      if (++attempts < 3) {
+        throw new Error("no signal");
+      }
+
+      return "tile";
+    }, [0, 0, 0]);
+
+    expect([result, attempts]).toEqual(["tile", 3]);
+  });
+
+  it("gives up in the end", async () => {
+    let attempts = 0;
+
+    const failing = retry(async () => {
+      attempts++;
+
+      throw new Error("no signal");
+    }, [0, 0]);
+
+    await expect(failing).rejects.toThrow("no signal");
+    expect(attempts).toBe(3);
   });
 });
 
