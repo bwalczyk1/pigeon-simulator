@@ -61,6 +61,22 @@ export function createLamp(): PropModel {
   };
 }
 
+/** Single lantern on a slim post, as in the side streets. */
+export function createStreetLamp(): PropModel {
+  const height = 3.3;
+
+  return {
+    geometry: join([
+      turnedShape([[0.16, 0], [0.16, 0.1], [0.1, 0.18], [0.09, 0.7], [0.055, 0.8], [0.045, 3.1], [0.09, 3.2], [0.05, height]], IRON, 8),
+      ...lantern().map((part) => part.scale(1.1, 1.1, 1.1).translate(0, height, 0)),
+    ]),
+    collision: join([
+      column({ bottom: 0.09, height, sides: 5 }, IRON),
+      box([0.36, 0.6, 0.36], IRON, [0, height, 0]),
+    ]),
+  };
+}
+
 /** Backless stone bench, one metre long and wide; stretched to its real size. */
 export function createBench(): PropModel {
   return {

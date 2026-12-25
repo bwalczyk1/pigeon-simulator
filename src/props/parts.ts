@@ -53,13 +53,13 @@ export function column(
 }
 
 /** Arm, leg or bar with round ends. */
-export function limb(from: Vector, to: Vector, radius: number, color: string): BufferGeometry {
+export function limb(from: Vector, to: Vector, radius: number, color: string, sides = 12): BufferGeometry {
   const start = new Vector3(...from);
   const direction = new Vector3(...to).sub(start);
   const turn = new Quaternion().setFromUnitVectors(new Vector3(0, 1, 0), direction.clone().normalize());
   const middle = start.addScaledVector(direction, 0.5);
 
-  const geometry = new CapsuleGeometry(radius, direction.length(), 5, 12)
+  const geometry = new CapsuleGeometry(radius, direction.length(), Math.max(1, Math.round(sides / 3)), sides)
     .applyQuaternion(turn)
     .translate(middle.x, middle.y, middle.z);
 
@@ -72,9 +72,9 @@ export function turnedShape(profile: [radius: number, height: number][], color: 
 }
 
 export function ball(radius: number, color: string, [x, y, z]: Vector = [0, 0, 0], squash: Vector = [1, 1, 1]): BufferGeometry {
-  const detail = radius > 0.25 ? 20 : 12;
+  const detail = radius > 0.25 ? 20 : radius > 0.05 ? 12 : 8;
 
-  return paint(new SphereGeometry(radius, detail, detail * 0.7).scale(...squash).translate(x, y, z), colorOf(color));
+  return paint(new SphereGeometry(radius, detail, Math.round(detail * 0.7)).scale(...squash).translate(x, y, z), colorOf(color));
 }
 
 /** Rough ball with few triangles, for flowers and leaves. */
