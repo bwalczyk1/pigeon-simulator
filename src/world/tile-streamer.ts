@@ -1,9 +1,11 @@
 import {
   BufferAttribute,
   BufferGeometry,
+  DataTexture,
   Group,
   Mesh,
   type MeshBasicMaterial,
+  SRGBColorSpace,
   type Texture,
   type Vector3,
   type WebGLRenderer,
@@ -13,6 +15,7 @@ import type { DecodedGeometry } from "./geometry-decoder.ts";
 import type { GeometryPool } from "./geometry-pool.ts";
 import { chooseLevel, distanceToTile, farLevel, type LodSettings } from "./lod.ts";
 import { createMapMaterial } from "./map-material.ts";
+import { TextureUploader } from "./texture-uploader.ts";
 import { type MapManifest, POSITION_STEP, type TileInfo } from "./tile-format.ts";
 
 const MAX_PARALLEL_LOADS = 3;
@@ -40,8 +43,7 @@ export class TileStreamer {
   textureBytes = 0;
   private readonly tiles: TileState[];
   private readonly ktx2: KTX2Loader;
-  private readonly uploads: { texture: Texture; done(): void }[] = [];
-  private readonly renderer: WebGLRenderer;
+  private readonly uploader: TextureUploader;
   private readonly baseUrl: string;
   private readonly manifest: MapManifest;
   private readonly pool: GeometryPool;
@@ -55,7 +57,7 @@ export class TileStreamer {
     pool: GeometryPool,
     settings: LodSettings,
   ) {
-    this.renderer = renderer;
+    this.uploader = new TextureUploader(renderer);
     this.baseUrl = baseUrl;
     this.manifest = manifest;
     this.pool = pool;
@@ -71,6 +73,8 @@ export class TileStreamer {
       loading: false,
       failed: new Set<number>(),
     }));
+
+    this.group.add(this.createWarmUpMesh());
   }
 
   /** Share of tiles that already show the level they should, 0..1. */
@@ -83,13 +87,7 @@ export class TileStreamer {
   }
 
   update(viewpoint: Vector3): void {
-    // One upload per frame: a full-size atlas takes several milliseconds.
-    const upload = this.uploads.shift();
-
-    if (upload) {
-      this.renderer.initTexture(upload.texture);
-      upload.done();
-    }
+    this.uploader.update();
 
     for (const tile of this.tiles) {
       tile.distance = distanceToTile(tile.info, this.manifest.tileSize, viewpoint);
@@ -168,9 +166,9 @@ export class TileStreamer {
   }
 
   private async loadTexture(file: string): Promise<Texture> {
-    const texture: Texture = await this.ktx2.loadAsync(`${this.baseUrl}/${file}`);
+    const texture = await this.ktx2.loadAsync(`${this.baseUrl}/${file}`);
     texture.anisotropy = 8;
-    await new Promise<void>((done) => this.uploads.push({ texture, done }));
+    await this.uploader.add(texture);
 
     return texture;
   }
@@ -204,6 +202,24 @@ export class TileStreamer {
     geometry.computeBoundingSphere();
 
     return geometry;
+  }
+
+  /**
+   * An invisible triangle that uses the shader of textured tiles from the first frame on. Preparing a shader
+   * stops drawing for about a second, which must not happen when the first tile gets its textures.
+   */
+  private createWarmUpMesh(): Mesh {
+    const map = new DataTexture(new Uint8Array(4), 1, 1);
+    map.colorSpace = SRGBColorSpace;
+    map.needsUpdate = true;
+
+    const geometry = this.createGeometry({ vertices: new ArrayBuffer(3 * 12), indices: new Uint32Array(3) });
+    geometry.setAttribute("uv", new BufferAttribute(new Uint16Array(3 * 2), 2, true));
+
+    const mesh = new Mesh(geometry, createMapMaterial({ map }));
+    mesh.frustumCulled = false;
+
+    return mesh;
   }
 
   private createMesh(info: TileInfo, geometry: BufferGeometry, material: MeshBasicMaterial | MeshBasicMaterial[]): Mesh {

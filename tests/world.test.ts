@@ -2,6 +2,7 @@ import { BoxGeometry, PlaneGeometry, Vector3 } from "three";
 import { describe, expect, it } from "vitest";
 import { Collider } from "../src/world/collider.ts";
 import { chooseLevel, distanceToTile, type LodSettings } from "../src/world/lod.ts";
+import { cutIntoStrips } from "../src/world/texture-uploader.ts";
 import type { TileInfo } from "../src/world/tile-format.ts";
 
 const settings: LodSettings = { distances: [45, 320], hysteresis: 20 };
@@ -21,6 +22,52 @@ describe("level of detail", () => {
   it("does not flicker around a threshold", () => {
     expect(chooseLevel(50, 0, settings)).toBe(0);
     expect(chooseLevel(50, 1, settings)).toBe(1);
+  });
+});
+
+describe("texture strips", () => {
+  /** Block-compressed picture with 8 bytes per 4x4 pixels, every byte different from its neighbours. */
+  const mipmap = (width: number, height: number) => ({
+    width,
+    height,
+    data: Uint8Array.from({ length: Math.ceil(width / 4) * Math.ceil(height / 4) * 8 }, (_, index) => index % 251),
+  });
+
+  it("covers every mipmap exactly once and in order", () => {
+    const mipmaps = [mipmap(64, 40), mipmap(32, 20), mipmap(16, 10), mipmap(2, 2)];
+    const strips = cutIntoStrips(mipmaps, 300);
+
+    for (const [level, { width, height, data }] of mipmaps.entries()) {
+      const own = strips.filter((strip) => strip.level === level);
+      let y = 0;
+
+      for (const strip of own) {
+        expect(strip.y).toBe(y);
+        expect(strip.width).toBe(width);
+        y += strip.height;
+      }
+
+      expect(y).toBe(height);
+      expect(own.flatMap((strip) => [...strip.data])).toEqual([...data]);
+    }
+  });
+
+  it("starts strips at block borders and keeps them within the limit", () => {
+    const strips = cutIntoStrips([mipmap(64, 40)], 300);
+
+    expect(strips.map(({ y, height }) => [y, height])).toEqual([
+      [0, 8],
+      [8, 8],
+      [16, 8],
+      [24, 8],
+      [32, 8],
+    ]);
+
+    expect(Math.max(...strips.map(({ data }) => data.byteLength))).toBeLessThanOrEqual(300);
+  });
+
+  it("sends at least one row of blocks when the limit is too small", () => {
+    expect(cutIntoStrips([mipmap(64, 12)], 10)).toHaveLength(3);
   });
 });
 
