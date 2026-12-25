@@ -51,15 +51,22 @@ export class Pigeon {
   }
 
   /** Reads the player's input; the view direction decides where the pigeon heads. */
-  static controlsFrom(input: Input, aimYaw: number, aimPitch: number): PigeonControls {
+  static controlsFrom(
+    input: Pick<Input, "isHeld" | "wasPressed" | "axis">,
+    aimYaw: number,
+    aimPitch: number,
+  ): PigeonControls {
+    // The left mouse button does the same as W.
+    const ahead = input.isHeld("KeyW", "Mouse0");
+
     return {
       aimYaw,
       aimPitch,
-      flap: input.isHeld("Space", "KeyW"),
+      flap: ahead || input.isHeld("Space"),
       dive: input.isHeld("ShiftLeft", "ShiftRight"),
       brake: input.isHeld("KeyS"),
       walkSide: input.axis("KeyA", "KeyD"),
-      walkForward: input.axis("KeyS", "KeyW"),
+      walkForward: Number(ahead) - Number(input.isHeld("KeyS")),
       run: input.isHeld("ShiftLeft", "ShiftRight"),
       takeoff: input.wasPressed("Space"),
     };

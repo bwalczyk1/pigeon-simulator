@@ -23,7 +23,7 @@ geometry, the streets and what stands on them in about four minutes.
 |---|---|---|
 | Mouse or arrow keys | direction of flight, up raises the beak | look around |
 | Esc | menu | menu |
-| Space / W | flap | Space takes off, W walks |
+| Space / W / left mouse button | flap | Space takes off, W and the button walk |
 | A / D | turn | walk sideways |
 | S | brake and land | walk back |
 | Shift | dive | run |
@@ -32,7 +32,7 @@ geometry, the streets and what stands on them in about four minutes.
 | R | back to the start | |
 | F3, F4 | frame statistics, free camera | |
 
-If the browser refuses to capture the mouse, hold a mouse button and drag to look around.
+If the browser refuses to capture the mouse, hold the right button and drag to look around.
 
 ## How it works
 
