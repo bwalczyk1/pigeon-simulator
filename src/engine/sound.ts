@@ -85,18 +85,18 @@ export class Sound {
 
     const now = this.context.currentTime;
     const rush = Math.min(1, Math.max(0, speed - 3) / 25);
-    this.wind.gain.gain.setTargetAtTime(rush ** 1.5 * 0.5, now, 0.12);
+    this.wind.gain.gain.setTargetAtTime(rush ** 1.5 * 0.34, now, 0.12);
     this.wind.filter.frequency.setTargetAtTime(260 + rush * 1100, now, 0.12);
-    this.crowd.gain.setTargetAtTime(0.055 / (1 + Math.max(0, height) / 14), now, 0.4);
+    this.crowd.gain.setTargetAtTime(0.08 / (1 + Math.max(0, height) / 14), now, 0.4);
   }
 
   flap(strength = 1): void {
-    this.hiss({ from: 900, to: 260, time: 0.11, gain: 0.2 * strength, q: 0.9 });
+    this.hiss({ from: 900, to: 260, time: 0.12, gain: 0.55 * strength, q: 0.9 });
   }
 
   takeOff(): void {
     for (let i = 0; i < 5; i++) {
-      this.hiss({ from: 1300, to: 420, time: 0.075, gain: 0.26 - i * 0.03, delay: i * 0.085 });
+      this.hiss({ from: 1300, to: 420, time: 0.075, gain: 0.6 - i * 0.07, delay: i * 0.085 });
     }
   }
 
@@ -145,13 +145,13 @@ export class Sound {
   }
 
   whoosh(): void {
-    this.hiss({ from: 500, to: 2200, time: 0.22, gain: 0.3, q: 1.4 });
+    this.hiss({ from: 500, to: 2200, time: 0.24, gain: 0.7, q: 1.4 });
   }
 
   /** Wings of another pigeon. */
   flutter(at: Vector3): void {
     for (let i = 0; i < 4; i++) {
-      this.hiss({ from: 1500, to: 600, time: 0.06, gain: 0.3, delay: i * 0.075 + Math.random() * 0.02 }, at);
+      this.hiss({ from: 1500, to: 600, time: 0.06, gain: 0.7, delay: i * 0.075 + Math.random() * 0.02 }, at);
     }
   }
 
