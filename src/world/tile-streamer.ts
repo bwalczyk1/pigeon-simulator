@@ -3,7 +3,7 @@ import {
   BufferGeometry,
   Group,
   Mesh,
-  MeshBasicMaterial,
+  type MeshBasicMaterial,
   type Texture,
   type Vector3,
   type WebGLRenderer,
@@ -12,6 +12,7 @@ import { KTX2Loader } from "three/addons/loaders/KTX2Loader.js";
 import type { DecodedGeometry } from "./geometry-decoder.ts";
 import type { GeometryPool } from "./geometry-pool.ts";
 import { chooseLevel, distanceToTile, farLevel, type LodSettings } from "./lod.ts";
+import { createMapMaterial } from "./map-material.ts";
 import { type MapManifest, POSITION_STEP, type TileInfo } from "./tile-format.ts";
 
 const MAX_PARALLEL_LOADS = 3;
@@ -28,6 +29,8 @@ interface TileState {
   wanted: number;
   shown: number;
   loading: boolean;
+  /** Levels that could not be loaded; the next coarser one is used instead. */
+  failed: Set<number>;
   mesh?: Mesh;
 }
 
@@ -60,7 +63,14 @@ export class TileStreamer {
     this.ktx2 = new KTX2Loader().setTranscoderPath("/basis/").setWorkerLimit(3).detectSupport(renderer);
 
     const far = farLevel(settings);
-    this.tiles = manifest.tiles.map((info) => ({ info, distance: 0, wanted: far, shown: -1, loading: false }));
+    this.tiles = manifest.tiles.map((info) => ({
+      info,
+      distance: 0,
+      wanted: far,
+      shown: -1,
+      loading: false,
+      failed: new Set<number>(),
+    }));
   }
 
   /** Share of tiles that already show the level they should, 0..1. */
@@ -85,10 +95,14 @@ export class TileStreamer {
       tile.distance = distanceToTile(tile.info, this.manifest.tileSize, viewpoint);
       const current = tile.shown < 0 ? farLevel(this.settings) : tile.shown;
       tile.wanted = chooseLevel(tile.distance, current, this.settings);
+
+      while (tile.failed.has(tile.wanted) && tile.wanted < farLevel(this.settings)) {
+        tile.wanted++;
+      }
     }
 
     const queue = this.tiles
-      .filter((tile) => !tile.loading && tile.shown !== tile.wanted)
+      .filter((tile) => !tile.loading && tile.shown !== tile.wanted && !tile.failed.has(tile.wanted))
       .sort((a, b) => Number(a.shown >= 0) - Number(b.shown >= 0) || a.distance - b.distance);
 
     for (const tile of queue.slice(0, MAX_PARALLEL_LOADS - this.loads)) {
@@ -109,8 +123,7 @@ export class TileStreamer {
       tile.shown = level;
     } catch (error) {
       console.error(`tile ${tile.info.key} level ${level} failed to load`, error);
-      // Keep what is on screen; the tile is retried once its wanted level changes.
-      tile.shown = level;
+      tile.failed.add(level);
     } finally {
       tile.loading = false;
       this.loads--;
@@ -131,7 +144,7 @@ export class TileStreamer {
     const materials = source.groups.map((group, index) => {
       buffer.addGroup(group.start, group.count, index);
 
-      return new MeshBasicMaterial({ map: textures[index], toneMapped: false });
+      return createMapMaterial({ map: textures[index] });
     });
 
     return this.createMesh(info, buffer, materials);
@@ -151,7 +164,7 @@ export class TileStreamer {
     const buffer = this.createGeometry(geometry);
     buffer.setAttribute("color", new BufferAttribute(colors, 3, true));
 
-    return this.createMesh(info, buffer, new MeshBasicMaterial({ vertexColors: true, toneMapped: false }));
+    return this.createMesh(info, buffer, createMapMaterial({ vertexColors: true }));
   }
 
   private async loadTexture(file: string): Promise<Texture> {
