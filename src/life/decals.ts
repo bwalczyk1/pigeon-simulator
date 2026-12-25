@@ -27,7 +27,7 @@ const STYLES = {
     blending: NormalBlending,
     code: /* glsl */ `
       float angle = atan(fromCenter.y, fromCenter.x);
-      float edge = 0.66 + 0.16 * sin(angle * 5.0 + seed) + 0.12 * sin(angle * 9.0 + seed * 2.3);
+      float edge = 0.62 + 0.13 * sin(angle * 3.0 + seed) + 0.08 * sin(angle * 4.0 - seed * 2.3) + 0.07 * sin(angle * 7.0 + seed * 5.1);
 
       if (shape > edge) {
         discard;
