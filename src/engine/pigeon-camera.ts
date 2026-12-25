@@ -44,10 +44,11 @@ export class PigeonCamera {
     this.collider = collider;
   }
 
-  look(input: Input, sensitivity = 1): void {
+  look(input: Input, sensitivity = 1, invertY = false): void {
     const { x, y } = input.takeLook();
-    this.yaw -= x * LOOK_SPEED * sensitivity;
-    this.pitch = MathUtils.clamp(this.pitch - y * LOOK_SPEED * sensitivity, PITCH.min, PITCH.max);
+    const speed = LOOK_SPEED * sensitivity;
+    this.yaw -= x * speed;
+    this.pitch = MathUtils.clamp(this.pitch - y * speed * (invertY ? -1 : 1), PITCH.min, PITCH.max);
   }
 
   /**

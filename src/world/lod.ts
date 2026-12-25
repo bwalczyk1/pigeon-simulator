@@ -1,7 +1,7 @@
 import type { TileInfo } from "./tile-format.ts";
 
 export interface LodSettings {
-  /** Tiles closer than distances[n] metres use textured level n; anything farther is coloured. */
+  /** Tiles closer than distances[n] metres use textured level n; anything farther is coloured. May change any time. */
   distances: number[];
   /** Extra distance before a tile falls back to a coarser level, so that it does not flicker. */
   hysteresis: number;

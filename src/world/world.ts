@@ -1,4 +1,5 @@
 import { DirectionalLight, HemisphereLight, type Scene, type Vector3, type WebGLRenderer } from "three";
+import type { Settings } from "../settings.ts";
 import { Collider } from "./collider.ts";
 import { GeometryPool } from "./geometry-pool.ts";
 import type { LodSettings } from "./lod.ts";
@@ -9,8 +10,6 @@ import { Streets } from "./streets.ts";
 import { SUN_DIRECTION } from "./sun.ts";
 import type { MapManifest } from "./tile-format.ts";
 import { TileStreamer } from "./tile-streamer.ts";
-
-const LOD: LodSettings = { distances: [45, 320], hysteresis: 20 };
 
 /** Everything static: the scanned city, the sky and collisions. */
 export class World {
@@ -25,12 +24,22 @@ export class World {
   private readonly sky: Sky;
   private readonly pool: GeometryPool;
   private readonly textures: MapTextures;
+  private readonly settings: Settings;
+  private readonly lod: LodSettings;
 
-  private constructor(renderer: WebGLRenderer, scene: Scene, baseUrl: string, manifest: MapManifest) {
+  private constructor(
+    renderer: WebGLRenderer,
+    scene: Scene,
+    baseUrl: string,
+    manifest: MapManifest,
+    settings: Settings,
+  ) {
     this.manifest = manifest;
+    this.settings = settings;
+    this.lod = { distances: settings.level.tileDistances, hysteresis: 20 };
     this.pool = new GeometryPool(baseUrl);
     this.textures = new MapTextures(renderer, baseUrl);
-    this.tiles = new TileStreamer(this.textures, manifest, this.pool, LOD);
+    this.tiles = new TileStreamer(this.textures, manifest, this.pool, this.lod);
     this.square = manifest.square ? new Square(manifest.square, baseUrl, this.pool, this.textures) : null;
     this.streets = new Streets(manifest, this.pool, this.textures);
     this.sky = new Sky(scene);
@@ -60,7 +69,7 @@ export class World {
     };
   }
 
-  static async load(renderer: WebGLRenderer, scene: Scene, mapId: string): Promise<World> {
+  static async load(renderer: WebGLRenderer, scene: Scene, mapId: string, settings: Settings): Promise<World> {
     const baseUrl = `${import.meta.env.BASE_URL}maps/${mapId}`;
     const response = await fetch(`${baseUrl}/manifest.json`);
 
@@ -68,20 +77,12 @@ export class World {
       throw new Error(`map ${mapId} is not built, run "npm run map:build"`);
     }
 
-    return new World(renderer, scene, baseUrl, await response.json());
-  }
-
-  async loadStreets(start: Vector3): Promise<void> {
-    try {
-      await this.streets.load(start);
-    } catch (error) {
-      console.error("the streets failed to load", error);
-    }
+    return new World(renderer, scene, baseUrl, await response.json(), settings);
   }
 
   async loadCollisions(start: Vector3): Promise<void> {
     await this.square?.loadCollision(this.collider);
-    await this.streets.loadCollisions(this.collider, start);
+    await this.streets.loadCollisions(this.collider);
 
     await this.collider.loadMap(this.manifest, this.pool, start, (done) => {
       this.collisionTiles = done;
@@ -91,9 +92,13 @@ export class World {
   }
 
   update(viewpoint: Vector3): void {
+    const { level } = this.settings;
+    this.lod.distances = level.tileDistances;
+    this.streets.reach = level.streetDistance;
     this.textures.update();
     this.tiles.update(viewpoint);
-    this.square?.update(viewpoint);
+    this.streets.update(viewpoint);
+    this.square?.update(viewpoint, level);
     this.sky.update(viewpoint);
   }
 }

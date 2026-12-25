@@ -6,8 +6,9 @@ export const CLICK = "Click";
 /** Held as long as a finger rests on the screen. */
 export const TOUCH = "Touch";
 
+/** How far a click may wobble, in pixels of mouse movement. */
 const MOUSE_WOBBLE = 40;
-const FINGER_WOBBLE = 16;
+const FINGER_WOBBLE = 45;
 
 /** Collects keyboard, mouse and touch state between simulation steps. */
 export class Input {

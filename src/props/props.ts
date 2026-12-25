@@ -14,6 +14,7 @@ import {
 } from "three";
 import { mergeVertices } from "three/addons/utils/BufferGeometryUtils.js";
 import { paint } from "../engine/paint.ts";
+import type { QualityLevel } from "../settings.ts";
 import type { Collider } from "../world/collider.ts";
 import type { Place, PropLayout } from "../world/prop-layout.ts";
 import { SUN_DIRECTION } from "../world/sun.ts";
@@ -50,10 +51,11 @@ interface Instance {
 
 /** Instances are drawn in groups of this size in metres, so that those out of sight cost nothing. */
 const SECTOR = 80;
-/** Models are visible up to this many times their own size, contours up to a fixed distance. */
+/** Models are visible up to this many times their own size. */
 const VISIBLE_SIZES = 65;
 const VISIBLE_RANGE = { min: 130, max: 600 };
-const CONTOUR_RANGE = 90;
+
+export type PropReach = Pick<QualityLevel, "propDistance" | "contourDistance">;
 
 interface Placed {
   /** Some parts belong to a model that is solid already. */
@@ -188,11 +190,11 @@ export class Props {
   }
 
   /** Hides what is too far away to be recognised. */
-  update(viewpoint: Vector3): void {
+  update(viewpoint: Vector3, { propDistance, contourDistance }: PropReach): void {
     for (const { mesh, contour, bounds, range } of this.placed) {
       const distance = bounds.distanceToPoint(viewpoint);
-      mesh.visible = distance < range;
-      contour.visible = distance < CONTOUR_RANGE;
+      mesh.visible = distance < range * propDistance;
+      contour.visible = distance < contourDistance;
     }
   }
 
@@ -212,7 +214,7 @@ export class Props {
       });
     });
 
-    collider.addGeometry(mergeVertices(join(parts)), new Vector3(), true);
+    collider.addGeometry(mergeVertices(join(parts)), new Vector3(), "prop");
   }
 
   /** Darkens whatever stands in the shade of a building. Needs the collisions of the map. */

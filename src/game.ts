@@ -6,6 +6,7 @@ import { type CameraTarget, PigeonCamera } from "./engine/pigeon-camera.ts";
 import { IDLE_CONTROLS } from "./pigeon/pigeon-body.ts";
 import { Pigeon } from "./pigeon/pigeon.ts";
 import { TUNING } from "./pigeon/tuning.ts";
+import { browserStore, Settings } from "./settings.ts";
 import { DebugPanel } from "./ui/debug-panel.ts";
 import { StartScreen } from "./ui/start-screen.ts";
 import { World } from "./world/world.ts";
@@ -23,6 +24,7 @@ export class Game {
   readonly view: PigeonCamera;
   readonly renderer: WebGLRenderer;
   readonly world: World;
+  readonly settings: Settings;
   playing = false;
   private readonly scene: Scene;
   private readonly freeCamera: FreeCamera;
@@ -32,7 +34,15 @@ export class Game {
   /** View direction to return to when the menu closes. */
   private playYaw = START.yaw;
 
-  private constructor(canvas: HTMLCanvasElement, ui: HTMLElement, renderer: WebGLRenderer, scene: Scene, world: World) {
+  private constructor(
+    canvas: HTMLCanvasElement,
+    ui: HTMLElement,
+    renderer: WebGLRenderer,
+    scene: Scene,
+    world: World,
+    settings: Settings,
+  ) {
+    this.settings = settings;
     this.renderer = renderer;
     this.scene = scene;
     this.world = world;
@@ -45,6 +55,7 @@ export class Game {
     this.restart();
 
     addEventListener("resize", () => this.resize());
+    settings.onChange(() => this.resize());
     this.resize();
 
     document.addEventListener("pointerlockchange", () => {
@@ -57,10 +68,10 @@ export class Game {
   static async create(canvas: HTMLCanvasElement, ui: HTMLElement): Promise<Game> {
     const renderer = new WebGLRenderer({ canvas, antialias: true, powerPreference: "high-performance" });
     const scene = new Scene();
-    const world = await World.load(renderer, scene, "krakow-rynek");
-    const game = new Game(canvas, ui, renderer, scene, world);
+    const settings = new Settings(browserStore(), matchMedia("(pointer: coarse)").matches);
+    const world = await World.load(renderer, scene, "krakow-rynek", settings);
+    const game = new Game(canvas, ui, renderer, scene, world, settings);
     void world.loadCollisions(START.position);
-    void world.loadStreets(START.position);
     startLoop(game);
 
     return game;
@@ -149,7 +160,7 @@ export class Game {
 
     if (!this.freeFlight) {
       if (this.playing) {
-        view.look(this.input);
+        view.look(this.input, this.settings.get("sensitivity"), this.settings.get("invertY"));
       }
 
       view.update(this.cameraTarget(), frameDt);
@@ -192,7 +203,7 @@ export class Game {
   }
 
   private resize(): void {
-    this.renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+    this.renderer.setPixelRatio(Math.min(devicePixelRatio, this.settings.level.pixelRatio));
     this.renderer.setSize(innerWidth, innerHeight, false);
     this.camera.aspect = innerWidth / innerHeight;
     this.camera.updateProjectionMatrix();

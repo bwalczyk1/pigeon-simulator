@@ -1,5 +1,5 @@
 import { Group, Mesh, type Texture, Vector3, type WebGLRenderer } from "three";
-import { Props, sunlightTest } from "../props/props.ts";
+import { type PropReach, Props, sunlightTest } from "../props/props.ts";
 import { drawShadowMask } from "../props/shadow-mask.ts";
 import type { Collider } from "./collider.ts";
 import type { GeometryPool } from "./geometry-pool.ts";
@@ -49,14 +49,14 @@ export class Square {
     this.shown = props;
   }
 
-  update(viewpoint: Vector3): void {
-    this.shown?.update(viewpoint);
+  update(viewpoint: Vector3, reach: PropReach): void {
+    this.shown?.update(viewpoint, reach);
   }
 
   async loadCollision(collider: Collider): Promise<void> {
     const { surface, center } = this.info;
     const [data, props] = await Promise.all([this.pool.loadCollision(surface, "surface"), this.props]);
-    collider.addSerialized(data, new Vector3(center.x, 0, center.z));
+    collider.addSerialized(data, new Vector3(center.x, 0, center.z), "ground");
     props.addTo(collider);
   }
 

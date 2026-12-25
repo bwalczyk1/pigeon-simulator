@@ -4,7 +4,11 @@ import type { GeometryPool } from "./geometry-pool.ts";
 import type { CollisionData } from "./geometry.worker.ts";
 import type { MapManifest } from "./tile-format.ts";
 
+/** The scanned city, the smooth paving of streets and squares, or one of our own small models. */
+export type SurfaceKind = "city" | "ground" | "prop";
+
 export interface SurfaceHit {
+  kind: SurfaceKind;
   point: Vector3;
   normal: Vector3;
   distance: number;
@@ -20,8 +24,7 @@ interface Part {
   offset: Vector3;
   geometry: BufferGeometry;
   bvh: MeshBVH;
-  /** One of our own small models rather than a part of the city. */
-  isProp: boolean;
+  kind: SurfaceKind;
 }
 
 const localRay = new Ray();
@@ -33,20 +36,20 @@ const push = new Vector3();
 export class Collider {
   private readonly parts: Part[] = [];
 
-  addGeometry(geometry: BufferGeometry, offset = new Vector3(), isProp = false): void {
-    this.parts.push({ geometry, offset, bvh: new MeshBVH(geometry), isProp });
+  addGeometry(geometry: BufferGeometry, offset = new Vector3(), kind: SurfaceKind = "city"): void {
+    this.parts.push({ geometry, offset, bvh: new MeshBVH(geometry), kind });
   }
 
-  addSerialized(data: CollisionData, offset: Vector3): void {
+  addSerialized(data: CollisionData, offset: Vector3, kind: SurfaceKind = "city"): void {
     const geometry = new BufferGeometry();
     geometry.setAttribute("position", new BufferAttribute(data.positions, 3));
-    this.parts.push({ geometry, offset, bvh: MeshBVH.deserialize(data.bvh, geometry), isProp: false });
+    this.parts.push({ geometry, offset, bvh: MeshBVH.deserialize(data.bvh, geometry), kind });
   }
 
   raycast(origin: Vector3, direction: Vector3, maxDistance: number): SurfaceHit | null {
     let best: SurfaceHit | null = null;
 
-    for (const { offset, bvh, geometry } of this.parts) {
+    for (const { offset, bvh, geometry, kind } of this.parts) {
       localRay.origin.copy(origin).sub(offset);
       localRay.direction.copy(direction);
       // Both sides count: scanned surfaces are not reliably closed.
@@ -59,7 +62,7 @@ export class Collider {
           normal.negate();
         }
 
-        best = { point: hit.point.clone().add(offset), normal, distance: hit.distance };
+        best = { kind, point: hit.point.clone().add(offset), normal, distance: hit.distance };
       }
     }
 
@@ -68,11 +71,11 @@ export class Collider {
 
   /** Tells whether nothing but our own models lies in a direction. */
   isClear(origin: Vector3, direction: Vector3, distance: number): boolean {
-    return this.parts.every(({ offset, bvh, isProp }) => {
+    return this.parts.every(({ offset, bvh, kind }) => {
       localRay.origin.copy(origin).sub(offset);
       localRay.direction.copy(direction);
 
-      return isProp || bvh.raycastFirst(localRay, DoubleSide, 0, distance) === null;
+      return kind === "prop" || bvh.raycastFirst(localRay, DoubleSide, 0, distance) === null;
     });
   }
 

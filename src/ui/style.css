@@ -8,9 +8,18 @@
 }
 
 body {
+  position: fixed;
+  inset: 0;
   margin: 0;
   overflow: hidden;
   background: #b9cbdc;
+  /* Fingers fly the pigeon instead of scrolling, zooming or selecting text. */
+  overscroll-behavior: none;
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
+  -webkit-tap-highlight-color: transparent;
 }
 
 #view {
