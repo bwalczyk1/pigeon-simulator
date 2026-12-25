@@ -1,0 +1,73 @@
+import { DataTexture, Group, Mesh, RedFormat, type Texture, Vector3, type WebGLRenderer } from "three";
+import { Props, sunlightTest } from "../props/props.ts";
+import { drawShadowMask } from "../props/shadow-mask.ts";
+import type { Collider } from "./collider.ts";
+import type { GeometryPool } from "./geometry-pool.ts";
+import { type MapTextures, textureSize } from "./map-textures.ts";
+import type { PropLayout } from "./prop-layout.ts";
+import { createSquareMaterial } from "./square-material.ts";
+import type { SquareInfo } from "./tile-format.ts";
+import { createTexturedGeometry } from "./tile-geometry.ts";
+
+const NO_SHADOWS = new DataTexture(new Uint8Array(1), 1, 1, RedFormat);
+NO_SHADOWS.needsUpdate = true;
+
+/** The open space of the map: a smooth paved surface in place of the scanned one, with our own models on it. */
+export class Square {
+  readonly group = new Group();
+  readonly info: SquareInfo;
+  textureBytes = 0;
+  private readonly baseUrl: string;
+  private readonly pool: GeometryPool;
+  private readonly textures: MapTextures;
+  private readonly shadows: { value: Texture } = { value: NO_SHADOWS };
+  private readonly props: Promise<Props>;
+
+  constructor(info: SquareInfo, baseUrl: string, pool: GeometryPool, textures: MapTextures) {
+    this.info = info;
+    this.baseUrl = baseUrl;
+    this.pool = pool;
+    this.textures = textures;
+    this.props = this.loadProps();
+  }
+
+  async loadSurface(): Promise<void> {
+    const { surface, texture, center } = this.info;
+    const [decoded, map] = await Promise.all([this.pool.loadVisual(surface), this.textures.load(texture)]);
+    const mesh = new Mesh(createTexturedGeometry(decoded), createSquareMaterial(this.info, map, this.shadows));
+    mesh.position.set(center.x, 0, center.z);
+    mesh.scale.set(...surface.steps!);
+    mesh.updateMatrix();
+    mesh.matrixAutoUpdate = false;
+    this.group.add(mesh);
+    this.textureBytes = textureSize(map);
+  }
+
+  async showProps(renderer: WebGLRenderer): Promise<void> {
+    const props = await this.props;
+    this.shadows.value = drawShadowMask(renderer, props.meshes, this.info);
+    this.group.add(props.group);
+  }
+
+  async loadCollision(collider: Collider): Promise<void> {
+    const { surface, center } = this.info;
+    const [data, props] = await Promise.all([this.pool.loadCollision(surface, "surface"), this.props]);
+    collider.addSerialized(data, new Vector3(center.x, 0, center.z));
+    props.addTo(collider);
+  }
+
+  /** Call when the buildings can be hit by rays. */
+  async shadeProps(collider: Collider): Promise<void> {
+    (await this.props).shade(sunlightTest(collider));
+  }
+
+  private async loadProps(): Promise<Props> {
+    const response = await fetch(`${this.baseUrl}/${this.info.props}`);
+
+    if (!response.ok) {
+      throw new Error(`${this.info.props}: ${response.status}`);
+    }
+
+    return new Props((await response.json()) as PropLayout);
+  }
+}

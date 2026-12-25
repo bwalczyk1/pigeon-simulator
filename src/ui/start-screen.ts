@@ -38,7 +38,9 @@ export class StartScreen {
     this.button.disabled = true;
     this.button.addEventListener("click", onStart);
     const credits = document.createElement("small");
-    credits.textContent = "Model 3D miasta: Główny Urząd Geodezji i Kartografii (geoportal.gov.pl), przetworzony";
+    credits.textContent =
+      "Model 3D miasta: Główny Urząd Geodezji i Kartografii (geoportal.gov.pl), przetworzony. " +
+      "Położenie latarni, ławek i drzew: © autorzy OpenStreetMap (openstreetmap.org/copyright).";
     this.element.append(title, place, list, this.button, this.bar, credits);
     parent.append(this.element);
     this.setProgress(0);

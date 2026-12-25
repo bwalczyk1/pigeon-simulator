@@ -20,6 +20,8 @@ interface Part {
   offset: Vector3;
   geometry: BufferGeometry;
   bvh: MeshBVH;
+  /** One of our own small models rather than a part of the city. */
+  isProp: boolean;
 }
 
 const localRay = new Ray();
@@ -31,14 +33,14 @@ const push = new Vector3();
 export class Collider {
   private readonly parts: Part[] = [];
 
-  addGeometry(geometry: BufferGeometry, offset = new Vector3()): void {
-    this.parts.push({ geometry, offset, bvh: new MeshBVH(geometry) });
+  addGeometry(geometry: BufferGeometry, offset = new Vector3(), isProp = false): void {
+    this.parts.push({ geometry, offset, bvh: new MeshBVH(geometry), isProp });
   }
 
   addSerialized(data: CollisionData, offset: Vector3): void {
     const geometry = new BufferGeometry();
     geometry.setAttribute("position", new BufferAttribute(data.positions, 3));
-    this.parts.push({ geometry, offset, bvh: MeshBVH.deserialize(data.bvh, geometry) });
+    this.parts.push({ geometry, offset, bvh: MeshBVH.deserialize(data.bvh, geometry), isProp: false });
   }
 
   raycast(origin: Vector3, direction: Vector3, maxDistance: number): SurfaceHit | null {
@@ -62,6 +64,16 @@ export class Collider {
     }
 
     return best;
+  }
+
+  /** Tells whether nothing but our own models lies in a direction. */
+  isClear(origin: Vector3, direction: Vector3, distance: number): boolean {
+    return this.parts.every(({ offset, bvh, isProp }) => {
+      localRay.origin.copy(origin).sub(offset);
+      localRay.direction.copy(direction);
+
+      return isProp || bvh.raycastFirst(localRay, DoubleSide, 0, distance) === null;
+    });
   }
 
   /** Deepest contact of a sphere with the world, or null when it is free. */

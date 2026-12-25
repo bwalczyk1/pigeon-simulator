@@ -6,17 +6,14 @@ import {
   Mesh,
   type MeshBasicMaterial,
   SRGBColorSpace,
-  type Texture,
   type Vector3,
-  type WebGLRenderer,
 } from "three";
-import { KTX2Loader } from "three/addons/loaders/KTX2Loader.js";
-import type { DecodedGeometry } from "./geometry-decoder.ts";
 import type { GeometryPool } from "./geometry-pool.ts";
 import { chooseLevel, distanceToTile, farLevel, type LodSettings } from "./lod.ts";
 import { createMapMaterial } from "./map-material.ts";
-import { TextureUploader } from "./texture-uploader.ts";
+import { type MapTextures, textureSize } from "./map-textures.ts";
 import { type MapManifest, POSITION_STEP, type TileInfo } from "./tile-format.ts";
+import { createTexturedGeometry, createTileGeometry } from "./tile-geometry.ts";
 
 const MAX_PARALLEL_LOADS = 3;
 
@@ -42,27 +39,17 @@ export class TileStreamer {
   readonly group = new Group();
   textureBytes = 0;
   private readonly tiles: TileState[];
-  private readonly ktx2: KTX2Loader;
-  private readonly uploader: TextureUploader;
-  private readonly baseUrl: string;
+  private readonly textures: MapTextures;
   private readonly manifest: MapManifest;
   private readonly pool: GeometryPool;
   private readonly settings: LodSettings;
   private loads = 0;
 
-  constructor(
-    renderer: WebGLRenderer,
-    baseUrl: string,
-    manifest: MapManifest,
-    pool: GeometryPool,
-    settings: LodSettings,
-  ) {
-    this.uploader = new TextureUploader(renderer);
-    this.baseUrl = baseUrl;
+  constructor(textures: MapTextures, manifest: MapManifest, pool: GeometryPool, settings: LodSettings) {
+    this.textures = textures;
     this.manifest = manifest;
     this.pool = pool;
     this.settings = settings;
-    this.ktx2 = new KTX2Loader().setTranscoderPath("/basis/").setWorkerLimit(3).detectSupport(renderer);
 
     const far = farLevel(settings);
     this.tiles = manifest.tiles.map((info) => ({
@@ -87,8 +74,6 @@ export class TileStreamer {
   }
 
   update(viewpoint: Vector3): void {
-    this.uploader.update();
-
     for (const tile of this.tiles) {
       tile.distance = distanceToTile(tile.info, this.manifest.tileSize, viewpoint);
       const current = tile.shown < 0 ? farLevel(this.settings) : tile.shown;
@@ -133,11 +118,10 @@ export class TileStreamer {
 
     const [geometry, textures] = await Promise.all([
       this.pool.loadVisual(source),
-      Promise.all(source.groups.map((group) => this.loadTexture(group.texture))),
+      Promise.all(source.groups.map((group) => this.textures.load(group.texture))),
     ]);
 
-    const buffer = this.createGeometry(geometry);
-    buffer.setAttribute("uv", this.attribute(new Uint16Array(geometry.vertices), 2, 4));
+    const buffer = createTexturedGeometry(geometry);
 
     const materials = source.groups.map((group, index) => {
       buffer.addGroup(group.start, group.count, index);
@@ -159,49 +143,10 @@ export class TileStreamer {
       }
     }
 
-    const buffer = this.createGeometry(geometry);
+    const buffer = createTileGeometry(geometry);
     buffer.setAttribute("color", new BufferAttribute(colors, 3, true));
 
     return this.createMesh(info, buffer, createMapMaterial({ vertexColors: true }));
-  }
-
-  private async loadTexture(file: string): Promise<Texture> {
-    const texture = await this.ktx2.loadAsync(`${this.baseUrl}/${file}`);
-    texture.anisotropy = 8;
-    await this.uploader.add(texture);
-
-    return texture;
-  }
-
-  /** Copies one attribute out of the packed 12-byte vertices (six 16-bit values each). */
-  private attribute(packed: Uint16Array, size: number, offset: number): BufferAttribute {
-    const values = new Uint16Array((packed.length / 6) * size);
-
-    for (let vertex = 0; vertex < packed.length / 6; vertex++) {
-      for (let item = 0; item < size; item++) {
-        values[vertex * size + item] = packed[vertex * 6 + offset + item];
-      }
-    }
-
-    return new BufferAttribute(values, size, true);
-  }
-
-  private createGeometry({ vertices, indices }: DecodedGeometry): BufferGeometry {
-    const packed = new Int16Array(vertices);
-    const positions = new Int16Array((packed.length / 6) * 4);
-
-    for (let vertex = 0; vertex < packed.length / 6; vertex++) {
-      positions[vertex * 4] = packed[vertex * 6];
-      positions[vertex * 4 + 1] = packed[vertex * 6 + 1];
-      positions[vertex * 4 + 2] = packed[vertex * 6 + 2];
-    }
-
-    const geometry = new BufferGeometry();
-    geometry.setAttribute("position", new BufferAttribute(positions, 4));
-    geometry.setIndex(new BufferAttribute(indices, 1));
-    geometry.computeBoundingSphere();
-
-    return geometry;
   }
 
   /**
@@ -213,8 +158,7 @@ export class TileStreamer {
     map.colorSpace = SRGBColorSpace;
     map.needsUpdate = true;
 
-    const geometry = this.createGeometry({ vertices: new ArrayBuffer(3 * 12), indices: new Uint32Array(3) });
-    geometry.setAttribute("uv", new BufferAttribute(new Uint16Array(3 * 2), 2, true));
+    const geometry = createTexturedGeometry({ vertices: new ArrayBuffer(3 * 12), indices: new Uint32Array(3) });
 
     const mesh = new Mesh(geometry, createMapMaterial({ map }));
     mesh.frustumCulled = false;
@@ -252,10 +196,4 @@ export class TileStreamer {
     tile.mesh = mesh;
     this.group.add(mesh);
   }
-}
-
-function textureSize(texture: Texture | null): number {
-  const mipmaps = (texture?.mipmaps ?? []) as { data: { byteLength: number } }[];
-
-  return mipmaps.reduce((sum, { data }) => sum + data.byteLength, 0);
 }

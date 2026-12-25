@@ -3,7 +3,13 @@ import { MeshBVH, type SerializedBVH } from "three-mesh-bvh";
 import { type DecodedGeometry, loadGeometry } from "./geometry-decoder.ts";
 import { COLLISION_STRIDE, type GeometryInfo, POSITION_STEP, VERTEX_STRIDE } from "./tile-format.ts";
 
-export type GeometryRequest = { id: number; kind: "visual" | "collision"; baseUrl: string; info: GeometryInfo };
+export type GeometryRequest = {
+  id: number;
+  /** "surface" is a collision mesh made of drawable geometry. */
+  kind: "visual" | "collision" | "surface";
+  baseUrl: string;
+  info: GeometryInfo;
+};
 
 export interface CollisionData {
   positions: Float32Array<ArrayBuffer>;
@@ -19,13 +25,15 @@ const post = (response: GeometryResponse, transfer: Transferable[] = []) =>
   (self as unknown as Worker).postMessage(response, transfer);
 
 async function loadCollision(request: GeometryRequest): Promise<CollisionData> {
-  const { vertices, indices } = await loadGeometry(request.baseUrl, request.info, COLLISION_STRIDE);
+  const stride = request.kind === "surface" ? VERTEX_STRIDE : COLLISION_STRIDE;
+  const { vertices, indices } = await loadGeometry(request.baseUrl, request.info, stride);
+  const { steps = [POSITION_STEP, POSITION_STEP, POSITION_STEP] } = request.info;
   const packed = new Int16Array(vertices);
   const positions = new Float32Array(request.info.vertices * 3);
 
   for (let vertex = 0; vertex < request.info.vertices; vertex++) {
     for (let axis = 0; axis < 3; axis++) {
-      positions[vertex * 3 + axis] = packed[vertex * 4 + axis] * POSITION_STEP;
+      positions[vertex * 3 + axis] = packed[(vertex * stride) / 2 + axis] * steps[axis];
     }
   }
 

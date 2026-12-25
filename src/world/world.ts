@@ -2,7 +2,10 @@ import { DirectionalLight, HemisphereLight, type Scene, type Vector3, type WebGL
 import { Collider } from "./collider.ts";
 import { GeometryPool } from "./geometry-pool.ts";
 import type { LodSettings } from "./lod.ts";
-import { Sky, SUN_DIRECTION } from "./sky.ts";
+import { MapTextures } from "./map-textures.ts";
+import { Sky } from "./sky.ts";
+import { Square } from "./square.ts";
+import { SUN_DIRECTION } from "./sun.ts";
 import type { MapManifest } from "./tile-format.ts";
 import { TileStreamer } from "./tile-streamer.ts";
 
@@ -12,20 +15,32 @@ const LOD: LodSettings = { distances: [45, 320], hysteresis: 20 };
 export class World {
   readonly collider = new Collider();
   readonly tiles: TileStreamer;
+  readonly square: Square | null;
   readonly manifest: MapManifest;
   collisionTiles = 0;
   /** Lights only our own models; the scanned map is unlit. */
   private readonly sun = new DirectionalLight("#fff4e0", 2.2);
   private readonly sky: Sky;
   private readonly pool: GeometryPool;
+  private readonly textures: MapTextures;
 
   private constructor(renderer: WebGLRenderer, scene: Scene, baseUrl: string, manifest: MapManifest) {
     this.manifest = manifest;
     this.pool = new GeometryPool(baseUrl);
-    this.tiles = new TileStreamer(renderer, baseUrl, manifest, this.pool, LOD);
+    this.textures = new MapTextures(renderer, baseUrl);
+    this.tiles = new TileStreamer(this.textures, manifest, this.pool, LOD);
+    this.square = manifest.square ? new Square(manifest.square, baseUrl, this.pool, this.textures) : null;
     this.sky = new Sky(scene);
     this.sun.position.copy(SUN_DIRECTION);
     scene.add(this.tiles.group, this.sun, new HemisphereLight("#dfeaff", "#b9b0a4", 1.6));
+
+    if (this.square) {
+      scene.add(this.square.group);
+
+      Promise.all([this.square.loadSurface(), this.square.showProps(renderer)]).catch((error) => {
+        console.error("the square failed to load", error);
+      });
+    }
   }
 
   /** Horizontal extent of the map in metres. */
@@ -53,13 +68,18 @@ export class World {
     return new World(renderer, scene, baseUrl, await response.json());
   }
 
-  loadCollisions(start: Vector3): Promise<void> {
-    return this.collider.loadMap(this.manifest, this.pool, start, (done) => {
+  async loadCollisions(start: Vector3): Promise<void> {
+    await this.square?.loadCollision(this.collider);
+
+    await this.collider.loadMap(this.manifest, this.pool, start, (done) => {
       this.collisionTiles = done;
     });
+
+    await this.square?.shadeProps(this.collider);
   }
 
   update(viewpoint: Vector3): void {
+    this.textures.update();
     this.tiles.update(viewpoint);
     this.sky.update(viewpoint);
   }

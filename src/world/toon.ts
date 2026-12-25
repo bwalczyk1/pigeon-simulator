@@ -25,9 +25,17 @@ export function createOutlineMaterial(color = "#2b2f42", width = 0.0016): Shader
       #include <fog_pars_vertex>
 
       void main() {
-        vec4 mvPosition = modelViewMatrix * vec4(position, 1.0);
+        vec4 placed = vec4(position, 1.0);
+        vec3 outward = normal;
+
+        #ifdef USE_INSTANCING
+          placed = instanceMatrix * placed;
+          outward = mat3(instanceMatrix) * outward;
+        #endif
+
+        vec4 mvPosition = modelViewMatrix * placed;
         // Growing with distance keeps the line about equally thick on screen.
-        mvPosition.xyz += normalize(normalMatrix * normal) * width * clamp(-mvPosition.z, 0.4, 25.0);
+        mvPosition.xyz += normalize(normalMatrix * outward) * width * clamp(-mvPosition.z, 0.4, 25.0);
         gl_Position = projectionMatrix * mvPosition;
         #include <fog_vertex>
       }

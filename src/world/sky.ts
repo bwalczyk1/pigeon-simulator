@@ -1,7 +1,5 @@
-import { BackSide, Color, Fog, Group, Mesh, MeshBasicMaterial, type Scene, ShaderMaterial, SphereGeometry, CircleGeometry, Vector3 } from "three";
-
-/** Measured from the shadow of the Town Hall Tower in the photographs: noon in early October. */
-export const SUN_DIRECTION = new Vector3(0.145, 0.72, 0.99).normalize();
+import { BackSide, Color, Fog, Group, Mesh, MeshBasicMaterial, type Scene, ShaderMaterial, SphereGeometry, CircleGeometry, type Vector3 } from "three";
+import { SUN_DIRECTION } from "./sun.ts";
 
 const HORIZON = new Color("#d3e6f2");
 const ZENITH = new Color("#3f8fdc");

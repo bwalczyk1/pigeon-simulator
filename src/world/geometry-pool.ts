@@ -36,8 +36,8 @@ export class GeometryPool {
     return ((await this.request("visual", info)) as { visual: DecodedGeometry }).visual;
   }
 
-  async loadCollision(info: GeometryInfo): Promise<CollisionData> {
-    return ((await this.request("collision", info)) as { collision: CollisionData }).collision;
+  async loadCollision(info: GeometryInfo, kind: "collision" | "surface" = "collision"): Promise<CollisionData> {
+    return ((await this.request(kind, info)) as { collision: CollisionData }).collision;
   }
 
   private request(kind: GeometryRequest["kind"], info: GeometryInfo): Promise<GeometryResponse> {
