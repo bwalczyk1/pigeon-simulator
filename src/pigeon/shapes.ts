@@ -32,6 +32,27 @@ export function paint<T extends BufferGeometry>(geometry: T, painter: Color | Pa
   return geometry;
 }
 
+/** Radii of the torso's cross-section at a given distance from the front (-1) to the back (1). */
+function torsoSection(along: number): { width: number; top: number; bottom: number; lift: number } {
+  const back = Math.max(0, along);
+  const taper = 1 - back ** 1.6 * 0.62;
+
+  return { width: 0.082 * taper, top: 0.07 * taper, bottom: 0.078 * taper, lift: back ** 2 * 0.026 };
+}
+
+const TORSO_FRONT = 0.1;
+const TORSO_BACK = 0.15;
+
+/** Distance of the torso surface from the middle plane; 0 outside of the body. */
+export function torsoHalfWidth(y: number, z: number): number {
+  const along = z / (z < 0 ? TORSO_FRONT : TORSO_BACK);
+  const { width, top, bottom, lift } = torsoSection(Math.min(1, along));
+  const height = y - lift;
+  const share = 1 - along ** 2 - (height / (height < 0 ? bottom : top)) ** 2;
+
+  return share > 0 ? width * Math.sqrt(share) : 0;
+}
+
 /** Chubby torso tapering towards the tail; the feet end up `radius` below its centre. */
 export function createTorso(): BufferGeometry {
   const geometry = new SphereGeometry(1, 56, 40).rotateX(Math.PI / 2);
@@ -40,11 +61,9 @@ export function createTorso(): BufferGeometry {
 
   for (let i = 0; i < position.count; i++) {
     point.fromBufferAttribute(position, i);
-    const back = Math.max(0, point.z);
-    const taper = 1 - back ** 1.6 * 0.62;
-    const x = point.x * 0.082 * taper;
-    const y = point.y * (point.y < 0 ? 0.078 : 0.07) * taper + back ** 2 * 0.026;
-    position.setXYZ(i, x, y, point.z < 0 ? point.z * 0.1 : point.z * 0.15);
+    const { width, top, bottom, lift } = torsoSection(point.z);
+    const y = point.y * (point.y < 0 ? bottom : top) + lift;
+    position.setXYZ(i, point.x * width, y, point.z * (point.z < 0 ? TORSO_FRONT : TORSO_BACK));
   }
 
   geometry.computeVertexNormals();

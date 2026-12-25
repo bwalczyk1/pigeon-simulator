@@ -41,6 +41,11 @@ export class PigeonCamera {
     this.pitch = MathUtils.clamp(this.pitch - y * LOOK_SPEED * sensitivity, -1.35, 1.05);
   }
 
+  /** False when the camera is so close that the pigeon would fill the view. */
+  get showsPigeon(): boolean {
+    return this.mode === "first-person" || this.distance > 0.42;
+  }
+
   /** Jumps to the target without easing. */
   snap(target: CameraTarget): void {
     this.focus.copy(target.position);

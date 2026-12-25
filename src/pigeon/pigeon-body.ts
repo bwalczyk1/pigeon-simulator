@@ -166,7 +166,7 @@ export class PigeonBody {
     let deceleration = flight.drag * speed ** 2 * (diving ? dive.drag : 1) + flight.inducedDrag / Math.max(speed, 5) ** 2;
 
     if (controls.brake) {
-      deceleration += brake.drag * speed ** 2 + 2;
+      deceleration += brake.drag * speed ** 2 + brake.base;
     }
 
     if (speed > flight.maxSpeed) {

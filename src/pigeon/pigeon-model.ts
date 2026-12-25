@@ -1,7 +1,7 @@
 import { type BufferGeometry, Group, type Material, MathUtils, Mesh, type Object3D } from "three";
 import { createOutlineMaterial, createToonMaterial } from "../world/toon.ts";
 import { createEye, createHead, createLeg, createNeck, createTailFeather, createTorso } from "./shapes.ts";
-import { Wing, type WingPose } from "./wing.ts";
+import { MOUNT_HEIGHT, Wing, type WingPose } from "./wing.ts";
 
 export interface PigeonPose {
   grounded: boolean;
@@ -32,6 +32,7 @@ export class PigeonModel {
   private readonly tail = new Group();
   private readonly tailFeathers: Group[] = [];
   private readonly wings = [new Wing(1), new Wing(-1)];
+  private readonly wingMounts: Group[] = [];
   private readonly wingPose: WingPose = { shoulder: 0, bend: 0, twist: 0, fold: 1, sweep: 0 };
   private readonly toon = createToonMaterial();
   private readonly outline = createOutlineMaterial();
@@ -90,16 +91,22 @@ export class PigeonModel {
 
     for (const wing of this.wings) {
       const mount = new Group();
-      mount.position.y = 0.022;
+      mount.position.y = MOUNT_HEIGHT;
       this.addPart(mount, wing.geometry);
+      this.wingMounts.push(mount);
       this.torso.add(mount);
     }
   }
 
-  /** Leaves only the wings, which are what the pigeon sees of itself. */
+  /** Leaves only the wings and moves them forward to where the pigeon would notice them. */
   set firstPerson(enabled: boolean) {
     for (const part of [this.neck, this.tail, ...this.legs, ...this.torsoParts]) {
       part.visible = !enabled;
+    }
+
+    for (const [index, mount] of this.wingMounts.entries()) {
+      const side = index === 0 ? 1 : -1;
+      mount.position.set(enabled ? side * 0.13 : 0, enabled ? -0.02 : MOUNT_HEIGHT, enabled ? -0.27 : 0);
     }
   }
 

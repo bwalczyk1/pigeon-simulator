@@ -1,11 +1,15 @@
 import { BufferAttribute, BufferGeometry, type Color, DynamicDrawUsage, MathUtils } from "three";
 import { PALETTE } from "./palette.ts";
+import { torsoHalfWidth } from "./shapes.ts";
 
 const SPAN_STEPS = 40;
 const CHORD_STEPS = 16;
 const LENGTH = 0.31;
 const THICKNESS = 0.011;
 const FEATHERS = 7;
+
+/** Height of the shoulders above the centre of the torso. */
+export const MOUNT_HEIGHT = 0.022;
 
 export interface WingPose {
   /** Elevation at the shoulder and additional bend towards the tip, radians. */
@@ -47,6 +51,8 @@ export class Wing {
   readonly geometry = new BufferGeometry();
   private readonly side: number;
   private readonly positions: BufferAttribute;
+  /** Resting place of every vertex when the wing is folded, for the right side. */
+  private readonly folded: Float32Array;
   private readonly columns = SPAN_STEPS + 1;
   private readonly rows = CHORD_STEPS + 1;
 
@@ -67,6 +73,7 @@ export class Wing {
       }
     }
 
+    this.folded = this.createFoldedPose();
     this.geometry.setAttribute("position", this.positions);
     this.geometry.setAttribute("color", new BufferAttribute(colors, 3));
     this.geometry.setIndex(this.createIndices());
@@ -95,21 +102,19 @@ export class Wing {
         const spreadY = y + Math.cos(angle) * (camber - (c - 0.3) * depth * twist * -1);
         const spreadZ = front + c * depth;
 
-        // Folded: the span runs along the flank, the chord hangs down from the back.
-        const along = 0.72 * s + 0.28 * c;
-        const foldedZ = -0.075 + along * 0.27;
-        const foldedY = 0.03 - c * 0.1 * (1 - s * 0.55) - s * 0.012;
-        const flank = Math.sqrt(Math.max(0, 1 - ((foldedZ - 0.01) / 0.19) ** 2 - ((foldedY + 0.005) / 0.13) ** 2));
-        const foldedX = 0.022 + 0.075 * flank;
+        const at = (i * this.rows + j) * 3;
+        const foldedX = this.folded[at];
+        const foldedY = this.folded[at + 1];
+        const foldedZ = this.folded[at + 2];
 
         for (let layer = 0; layer < 2; layer++) {
           // Folding turns the upper side of the wing towards the body.
           const offset = layer === 0 ? half : -half;
-          const at = this.vertex(layer, i, j) * 3;
+          const target = this.vertex(layer, i, j) * 3;
           const px = lerp(spreadX - Math.sin(angle) * offset, foldedX - offset, pose.fold);
-          array[at] = px * this.side;
-          array[at + 1] = lerp(spreadY + Math.cos(angle) * offset, foldedY, pose.fold);
-          array[at + 2] = lerp(spreadZ, foldedZ, pose.fold);
+          array[target] = px * this.side;
+          array[target + 1] = lerp(spreadY + Math.cos(angle) * offset, foldedY, pose.fold);
+          array[target + 2] = lerp(spreadZ, foldedZ, pose.fold);
         }
       }
 
@@ -119,6 +124,27 @@ export class Wing {
 
     this.positions.needsUpdate = true;
     this.geometry.computeVertexNormals();
+  }
+
+  /** The span runs along the flank and the chord hangs down from the back, resting on the torso. */
+  private createFoldedPose(): Float32Array {
+    const folded = new Float32Array(this.columns * this.rows * 3);
+
+    for (let i = 0; i < this.columns; i++) {
+      const s = i / SPAN_STEPS;
+      const drop = 0.088 * (1 - s ** 1.7 * 0.8) * Math.min(1, 0.5 + s * 3);
+
+      for (let j = 0; j < this.rows; j++) {
+        const c = j / CHORD_STEPS;
+        const y = 0.046 - s * 0.02 - c * drop;
+        const z = -0.075 + (0.86 * s + 0.14 * c) * 0.265;
+        // Tips reach past the body, where they meet above the tail.
+        const x = Math.max(torsoHalfWidth(y, z), 0.014 + 0.016 * (1 - s)) + 0.006;
+        folded.set([x, y - MOUNT_HEIGHT, z], (i * this.rows + j) * 3);
+      }
+    }
+
+    return folded;
   }
 
   private vertex(layer: number, i: number, j: number): number {

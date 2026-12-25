@@ -27,7 +27,7 @@ export const TUNING = {
   },
 
   dive: { lift: 0.4, drag: 0.35 },
-  brake: { drag: 0.055, sinkSpeed: 1.6, sinkResponse: 5 },
+  brake: { drag: 0.09, base: 4, sinkSpeed: 2, sinkResponse: 5 },
 
   landing: {
     /** Steepest surface that can be stood on, as the y component of its normal. */

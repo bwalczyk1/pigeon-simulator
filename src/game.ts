@@ -121,6 +121,8 @@ export class Game {
       view.update(this.cameraTarget(), frameDt);
     }
 
+    pigeon.visible = this.freeFlight || view.showsPigeon;
+
     world.update(camera.position);
     renderer.render(this.scene, camera);
     this.debugPanel.update(frameDt, () => this.debugLines());

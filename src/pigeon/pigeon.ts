@@ -29,8 +29,17 @@ export class Pigeon {
     this.model.object.rotation.order = "YXZ";
 
     this.shadow = new Mesh(
-      new CircleGeometry(0.17, 24).rotateX(-Math.PI / 2),
-      new MeshBasicMaterial({ color: "#141a2b", transparent: true, depthWrite: false, toneMapped: false }),
+      new CircleGeometry(0.12, 32).rotateX(-Math.PI / 2),
+      new MeshBasicMaterial({
+        color: "#141a2b",
+        transparent: true,
+        depthWrite: false,
+        toneMapped: false,
+        // The drawn surface may lie a few centimetres above the one used for collisions.
+        polygonOffset: true,
+        polygonOffsetFactor: -1,
+        polygonOffsetUnits: -30,
+      }),
     );
 
     this.shadow.renderOrder = 1;
@@ -39,6 +48,10 @@ export class Pigeon {
 
   set firstPerson(enabled: boolean) {
     this.model.firstPerson = enabled;
+  }
+
+  set visible(visible: boolean) {
+    this.model.object.visible = visible;
   }
 
   /** Bank angle as drawn. */
@@ -130,7 +143,7 @@ export class Pigeon {
     const height = Math.max(0, ground.distance - TUNING.radius);
     this.shadow.position.copy(ground.point).addScaledVector(ground.normal, 0.025);
     this.shadow.quaternion.setFromUnitVectors(UP, ground.normal);
-    this.shadow.scale.setScalar(1 + height * 0.05);
+    this.shadow.scale.setScalar(1 + Math.min(height, 1) * 0.5 + height * 0.05);
     this.shadow.material.opacity = 0.45 * (1 - height / SHADOW_RANGE) ** 2;
   }
 

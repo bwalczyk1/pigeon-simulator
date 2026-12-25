@@ -125,6 +125,19 @@ describe("landing and walking", () => {
     expect(body.position.y).toBeCloseTo(TUNING.radius, 1);
   });
 
+  it("can stop from cruising speed within the width of a large roof", () => {
+    const body = airborne(60, 20);
+    let stoppingDistance = Infinity;
+
+    run(body, 4, { brake: true }, () => {
+      if (body.speed < 4) {
+        stoppingDistance = Math.min(stoppingDistance, 100 - body.position.z);
+      }
+    });
+
+    expect(stoppingDistance).toBeLessThan(15);
+  });
+
   it("lands on a roof", () => {
     const body = airborne(23, 5);
     body.position.z = -55;
