@@ -1,7 +1,16 @@
 # Verification checklist
 
 Repeat all rows of the finished stages after every new stage, in the running game (`npm run dev`), with an empty
-browser console. `game.simulate(seconds, controls)` advances the game from the console without real time passing.
+browser console. Most of it runs by itself from the console of a visible tab:
+
+```js
+const checks = await import("/tools/browser-checks.ts");
+await checks.check(); // about 10 seconds; what can be decided without looking
+await checks.measure(); // frame times of a flight around the square, 40 seconds
+```
+
+The look of things still needs eyes. `game.simulate(seconds, ...keys)` advances the game without real time passing,
+e.g. `game.simulate(2, "KeyW")`.
 
 | Stage | What to check in the browser |
 |---|---|
@@ -11,6 +20,7 @@ browser console. `game.simulate(seconds, controls)` advances the game from the c
 | 4. Flight | Lap around St. Mary's tower; landing on the Cloth Hall roof with S; walking, running and pecking on the square; take-off with Space; first person view with V; the arrow keys steer like the mouse; the shadow below the pigeon is visible on the square, on roofs and in flight. |
 | 5. Square | No melted people, umbrellas or stalls on the Main Square and St. Mary's Square, and no gaps between the paving and the walls; the paving shows its real pattern and sharp joints; our models stand where the photographs show them and their shadows continue the photographed ones; models in the shade of buildings are darker; the pigeon can land on Mickiewicz's head, a lamp, an umbrella, a tree, a stall and a bench, and gets stuck nowhere. |
 | 5b. Streets and houses | Walls and roofs are flat and their edges straight; no melted cars or people on the streets (e.g. Stolarska, Mały Rynek, Plac Szczepański); parked cars stand along the streets in the colours of the photographs, never in walls or in each other; the pigeon can land on them. |
+| 6. Life of a pigeon | About 150 people walk on the paving around the player, never through walls, cars or stalls, and are darker in the shade; pigeons peck in groups, take off together when the player rushes in and land elsewhere; food with yellow rings lies at pretzel carts, café tables and the monument, and snackers drop crumbs; E next to it gives energy and droppings; Q or the right mouse button drops one where the white ring shows; hits give points and combos, the person gets a white head, raises the arms and runs away; droppings leave stains on the ground, roofs and cars. |
 
 Performance target: 60 fps at 1080p on an Apple M4 and less than 700 MB of textures on a flight around the square.
 Measure on an idle machine: with all cores busy (e.g. during `npm run map:build`) macOS sometimes holds a frame back

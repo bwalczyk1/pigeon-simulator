@@ -4,7 +4,6 @@ import { Input } from "./engine/input.ts";
 import { FIXED_STEP, startLoop } from "./engine/loop.ts";
 import { type CameraTarget, PigeonCamera } from "./engine/pigeon-camera.ts";
 import { type Actions, Life, type LifeEvent } from "./life/life.ts";
-import { IDLE_CONTROLS } from "./pigeon/pigeon-body.ts";
 import { Pigeon } from "./pigeon/pigeon.ts";
 import { TUNING } from "./pigeon/tuning.ts";
 import { browserStore, Settings } from "./settings.ts";
@@ -115,6 +114,7 @@ export class Game {
     this.playYaw = START.yaw;
     this.view.pitch = -0.12;
     this.view.snap(this.cameraTarget());
+    this.life.reset();
   }
 
   step(dt: number): void {
@@ -184,16 +184,20 @@ export class Game {
     this.debugPanel.update(frameDt, () => this.debugLines());
   }
 
-  /** Runs the game without real time passing, for automated checks. */
-  simulate(seconds: number, controls: Partial<typeof IDLE_CONTROLS> = {}, pecking = false): void {
+  /** Runs the game with some keys held and without real time passing, for automated checks. */
+  simulate(seconds: number, ...keys: string[]): void {
+    for (const key of keys) {
+      this.input.press(key);
+    }
+
     for (let i = 0; i < Math.round(seconds / FIXED_STEP); i++) {
-      this.pigeon.step({ ...IDLE_CONTROLS, aimYaw: this.view.yaw, aimPitch: this.view.pitch, ...controls }, pecking, FIXED_STEP);
-      this.pigeon.render(1, FIXED_STEP);
+      this.step(FIXED_STEP);
       this.view.update(this.cameraTarget(), FIXED_STEP);
     }
 
-    this.world.update(this.camera.position);
-    this.renderer.render(this.scene, this.camera);
+    for (const key of keys) {
+      this.input.release(key);
+    }
   }
 
   toggleView(): void {

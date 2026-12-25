@@ -1,0 +1,342 @@
+/**
+ * Checks of the running game, listed in docs/verification.md. In the console of `npm run dev`:
+ *
+ *   (await import("/tools/browser-checks.ts")).check()       everything except speed, about 20 seconds
+ *   (await import("/tools/browser-checks.ts")).measure()     frame times of a flight around the square
+ *
+ * The tab has to be visible, because hidden ones draw no frames.
+ */
+import { Vector3 } from "three";
+import type { Game } from "../src/game.ts";
+import type { PropLayout } from "../src/world/prop-layout.ts";
+
+const game = (globalThis as unknown as { game: Game }).game;
+const { pigeon, view, life, world, input } = game;
+const { body } = pigeon;
+
+interface Result {
+  name: string;
+  ok: boolean;
+  detail: string;
+}
+
+const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
+
+/** Puts the pigeon into the air and looks in a direction. */
+function start(x: number, y: number, z: number, yaw = 0, speed = 0): void {
+  game.restart();
+  body.place(new Vector3(x, y, z), yaw);
+  body.velocity.set(-Math.sin(yaw) * speed, 0, -Math.cos(yaw) * speed);
+  view.yaw = yaw;
+  view.pitch = -0.1;
+}
+
+/** Sinks with the brakes on until something stops the pigeon. */
+function land(x: number, y: number, z: number): boolean {
+  start(x, y, z);
+
+  for (let i = 0; i < 80 && body.mode === "flying"; i++) {
+    game.simulate(0.1, "KeyS");
+  }
+
+  return body.mode === "grounded";
+}
+
+function touch(type: "touchstart" | "touchmove" | "touchend", x: number, y: number): void {
+  const target = game.renderer.domElement;
+  const finger = new Touch({ identifier: 7, target, clientX: x, clientY: y });
+  const down = type === "touchend" ? [] : [finger];
+  const init = { bubbles: true, cancelable: true, touches: down, targetTouches: down, changedTouches: [finger] };
+  target.dispatchEvent(new TouchEvent(type, init));
+}
+
+/** Highest point of the map below a place, not counting trees and the like. */
+const heightAt = (x: number, z: number) => world.collider.groundBelow(new Vector3(x, 150, z), 300)?.point.y ?? NaN;
+
+/** Names start with the stage, whose rows in docs/verification.md they cover. */
+const CHECKS: Record<string, (layout: PropLayout) => string | Promise<string>> = {
+  "1 menu starts, pauses and keeps the course"() {
+    game.restart();
+    const { yaw } = view;
+    game.pause();
+    game.play();
+    expect(game.playing && Math.abs(view.yaw - yaw) < 0.01, "course changed");
+
+    return "playing";
+  },
+
+  "2 all tiles are shown"() {
+    const { levels } = world.tiles;
+    expect(levels.length === 16 && levels.every((level) => level >= 0), `levels ${levels.join("")}`);
+
+    return `levels ${levels.join("")}`;
+  },
+
+  "2 landmarks stand where they should"() {
+    const heights = { tower: heightAt(-71, 14), basilica: heightAt(115, -14), monument: heightAt(42.3, 12.6) };
+    expect(heights.tower > 45 && heights.basilica > 60 && heights.monument > 5, JSON.stringify(heights));
+
+    return Object.entries(heights).map(([name, height]) => `${name} ${height.toFixed(0)} m`).join(", ");
+  },
+
+  "3 nothing can be flown through"() {
+    // West side of the Cloth Hall, at full speed from ten places.
+    let passed = 0;
+
+    for (let i = 0; i < 10; i++) {
+      start(40, 6, -30 + i * 5, Math.PI / 2, 25);
+      game.simulate(3, "KeyW");
+      passed += Number(body.position.x < -35 && body.position.y < 10);
+    }
+
+    expect(passed === 0, `${passed} of 10 flights went through`);
+
+    return "0 of 10 flights went through the Cloth Hall";
+  },
+
+  "3 the edge of the map pushes back"() {
+    start(440, 80, 0, -Math.PI / 2, 20);
+    game.simulate(12, "KeyW");
+    expect(body.position.x <= world.area.maxX, `x ${body.position.x}`);
+
+    return `stopped at x ${body.position.x.toFixed(0)}`;
+  },
+
+  "4 landing on the Cloth Hall, walking and take-off"() {
+    // Tries a few places, because the roof has turrets.
+    const landed = [-10, -20, 0, 10, 20].some((z) => land(0, heightAt(0, z) + 3, z) && body.position.y > 8);
+    expect(landed, "did not land");
+    const { y } = body.position;
+
+    expect(land(75, 6, 25), "did not land on the square");
+    const from = body.position.clone();
+    game.simulate(2, "KeyW");
+    const walked = body.position.distanceTo(from);
+    expect(walked > 1 && body.mode === "grounded", `walked ${walked} m, ${body.mode}`);
+    game.simulate(0.1, "Space");
+    expect((body.mode as string) === "flying", "did not take off");
+
+    return `roof at ${y.toFixed(0)} m, walked ${walked.toFixed(1)} m, took off`;
+  },
+
+  "4 arrows steer and V changes the view"() {
+    start(75, 30, 25, 0, 10);
+    const { yaw } = view;
+    game.simulate(1, "ArrowRight");
+    const turned = view.yaw - yaw;
+    expect(turned < -1, `turned by ${turned}`);
+    game.simulate(0.05, "KeyV");
+    expect(view.mode === "first-person", view.mode);
+    game.simulate(0.05, "KeyV");
+    expect((view.mode as string) === "third-person", view.mode);
+
+    return `turned by ${turned.toFixed(1)} rad in 1 s`;
+  },
+
+  "5 the pigeon lands on every kind of model"(layout) {
+    const { monument, lamps, cafeUmbrellas, trees, flowerTents, benches, cars, pretzelCarts } = layout;
+    const targets = { monument, lamp: lamps[3], umbrella: cafeUmbrellas[5], tree: trees[2], tent: flowerTents[1], bench: benches[1] };
+    const failed: string[] = [];
+
+    for (const [name, at] of Object.entries({ ...targets, cart: pretzelCarts[0], car: cars[20] })) {
+      const top = heightAt(at.x, at.z);
+      const landed = land(at.x, top + 1.5, at.z);
+
+      if (!landed || body.position.y < at.y + 0.3) {
+        failed.push(`${name} (${body.mode}, ${(body.position.y - at.y).toFixed(2)} m)`);
+      }
+    }
+
+    expect(failed.length === 0, failed.join(", "));
+
+    return "8 of 8";
+  },
+
+  "6 people walk on the paving only"() {
+    start(75, 40, 25);
+    game.simulate(0.1);
+    const people = [...life.crowd.people];
+    const before = people.map(({ x, z }) => ({ x, z }));
+    game.simulate(5);
+    const moved = people.filter(({ x, z }, i) => Math.hypot(x - before[i].x, z - before[i].z) > 0.5).length;
+
+    const lost = people.filter(({ x, y, z }) => {
+      const hit = world.collider.raycast(new Vector3(x, y + 1.9, z), new Vector3(0, -1, 0), 4);
+
+      return !hit || Math.abs(hit.point.y - y) > 0.4;
+    });
+
+    expect(people.length === game.settings.level.people, `${people.length} people`);
+    expect(moved > people.length * 0.3 && lost.length <= people.length * 0.03, `${moved} moved, ${lost.length} lost`);
+
+    return `${people.length} people, ${moved} moved, ${lost.length} not on the ground`;
+  },
+
+  "6 eating gives strength and droppings"() {
+    const meal = life.meals!.items.find(({ kind }) => kind === "pretzel")!;
+    start(meal.x, meal.y + 1, meal.z);
+    body.place(new Vector3(meal.x + 0.1, meal.y + 0.125, meal.z), 0, "grounded");
+    const { energy, droppings } = life.stamina;
+    game.simulate(2, "KeyE");
+    const gained = life.stamina.droppings - droppings;
+    expect(gained >= 2 && life.stamina.energy > energy, `${gained} droppings, energy ${life.stamina.energy}`);
+
+    return `+${gained} droppings, energy ${energy.toFixed(2)} → ${life.stamina.energy.toFixed(2)}, ${life.score.points} points`;
+  },
+
+  "6 a hit gives points and scares the person"() {
+    for (const person of life.crowd.people.filter(({ mood, size }) => mood === "standing" && size > 0.8).slice(0, 8)) {
+      if (heightAt(person.x, person.z) > person.y + 0.5) {
+        continue;
+      }
+
+      start(person.x, person.y + 7, person.z);
+      game.simulate(0.05, "KeyQ");
+      game.simulate(1.3);
+
+      if (person.isDirty) {
+        expect(life.score.points >= 100, `${life.score.points} points`);
+
+        return `${life.score.points} points, the person is ${person.mood}`;
+      }
+    }
+
+    throw new Error("nobody was hit");
+  },
+
+  "6 the flock takes off when the pigeon rushes in"() {
+    start(75, 40, 25);
+    game.simulate(1);
+    const company = life.flock.companies.find(({ birds }) => birds.every(({ isFlying }) => !isFlying));
+    expect(company !== undefined, "no group on the ground");
+    const { x, y, z } = company!.birds[0].position;
+    start(x + 5, y + 1.6, z, Math.PI / 2, 12);
+    game.simulate(1, "KeyW");
+    const flying = company!.birds.filter(({ isFlying }) => isFlying).length;
+    expect(flying === company!.birds.length, `${flying} fly`);
+
+    return `${flying} of ${company!.birds.length}`;
+  },
+
+  async "7 a finger flies, turns, walks and takes off"() {
+    start(75, 30, 25, 0, 10);
+    const { yaw } = view;
+    touch("touchstart", 150, 200);
+    await wait(400);
+    expect(pigeon.isFlapping, "holding does not flap");
+
+    for (let i = 1; i <= 8; i++) {
+      touch("touchmove", 150 + i * 8, 200);
+      await wait(16);
+    }
+
+    const swiped = view.yaw - yaw;
+    await wait(500);
+    const rested = view.yaw - yaw - swiped;
+    touch("touchend", 214, 200);
+    expect(swiped < -0.2 && rested < -0.2, `swipe ${swiped}, rest ${rested}`);
+
+    expect(land(75, 6, 25), "did not land");
+    const from = body.position.clone();
+    touch("touchstart", 150, 200);
+    await wait(700);
+    touch("touchend", 150, 200);
+    const walked = body.position.distanceTo(from);
+    expect(walked > 0.2 && body.mode === "grounded", `walked ${walked}, ${body.mode}`);
+    await wait(100);
+    touch("touchstart", 150, 200);
+    await wait(60);
+    touch("touchend", 150, 200);
+    await wait(100);
+    expect((body.mode as string) === "flying", "a tap does not take off");
+
+    return `swipe ${swiped.toFixed(2)} rad, resting ${rested.toFixed(2)} rad, walked ${walked.toFixed(1)} m, took off`;
+  },
+};
+
+function expect(condition: boolean, message: string): void {
+  if (!condition) {
+    throw new Error(message);
+  }
+}
+
+export async function check(only = ""): Promise<Result[]> {
+  const layout = await world.square!.layout;
+  const results: Result[] = [];
+  // Otherwise the game would capture the mouse, and pause as soon as the browser takes it back.
+  input.usesTouch = true;
+  game.play();
+
+  for (const [name, run] of Object.entries(CHECKS)) {
+    if (!name.includes(only)) {
+      continue;
+    }
+
+    try {
+      game.play();
+      results.push({ name, ok: true, detail: await run(layout) });
+    } catch (error) {
+      results.push({ name, ok: false, detail: (error as Error).message });
+    }
+
+    input.releaseAll();
+  }
+
+  input.usesTouch = matchMedia("(pointer: coarse)").matches;
+  game.restart();
+  game.pause();
+
+  return results;
+}
+
+/** Flies laps around the square and over Stolarska at roof height, with frame times of what the player would see. */
+export async function measure(seconds = 40): Promise<Record<string, string>> {
+  const times: number[] = [];
+  const triangles: number[] = [];
+  let textures = 0;
+  const begin = performance.now();
+  let previous = begin;
+  game.play();
+  start(0, 25, 100);
+
+  await new Promise<void>((done) => {
+    const frame = (now: number) => {
+      const time = (now - begin) / 1000;
+      const angle = (time / 20) * Math.PI * 2;
+      times.push(now - previous);
+      previous = now;
+      const x = 20 + Math.sin(angle) * 115;
+      const z = 20 + Math.cos(angle) * 115;
+      body.position.set(x, 14 + Math.sin(angle * 2) * 9, z);
+      body.velocity.set(Math.cos(angle) * 14, 0, -Math.sin(angle) * 14);
+      body.yaw = angle - Math.PI / 2;
+      view.yaw = body.yaw;
+      triangles.push(game.renderer.info.render.triangles);
+      textures = Math.max(textures, world.tiles.textureBytes + world.streets.textureBytes + (world.square?.textureBytes ?? 0));
+
+      if (time < seconds) {
+        requestAnimationFrame(frame);
+      } else {
+        done();
+      }
+    };
+
+    requestAnimationFrame(frame);
+  });
+
+  game.restart();
+  game.pause();
+  const sorted = times.slice(1).sort((a, b) => a - b);
+  const at = (share: number) => `${sorted[Math.floor(sorted.length * share)].toFixed(1)} ms`;
+
+  return {
+    frames: String(sorted.length),
+    median: at(0.5),
+    "99%": at(0.99),
+    slowest: `${sorted.at(-1)!.toFixed(1)} ms`,
+    "over 25 ms": String(sorted.filter((time) => time > 25).length),
+    triangles: `${(Math.max(...triangles) / 1e6).toFixed(2)} M`,
+    textures: `${(textures / 1e6).toFixed(0)} MB`,
+    size: `${game.renderer.domElement.width} x ${game.renderer.domElement.height}`,
+  };
+}
