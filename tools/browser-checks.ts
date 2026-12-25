@@ -8,6 +8,7 @@
  */
 import { Vector3 } from "three";
 import type { Game } from "../src/game.ts";
+import type { Meal } from "../src/life/meals.ts";
 import { ROUND_TIME } from "../src/round.ts";
 import type { PropLayout } from "../src/world/prop-layout.ts";
 
@@ -55,6 +56,21 @@ function touch(type: "touchstart" | "touchmove" | "touchend", x: number, y: numb
 function run(seconds: number): void {
   game.simulate(seconds);
   game.render(1, 1 / 60);
+}
+
+/** One that nobody has eaten from; new ones appear after a while. */
+function wholePretzel(): Meal {
+  for (let i = 0; i < 40; i++) {
+    const meal = life.meals!.items.find(({ kind, bites }) => kind === "pretzel" && bites === 4);
+
+    if (meal) {
+      return meal;
+    }
+
+    game.simulate(1);
+  }
+
+  throw new Error("no pretzel");
 }
 
 /** Highest point of the map below a place, not counting trees and the like. */
@@ -181,7 +197,7 @@ const CHECKS: Record<string, (layout: PropLayout) => string | Promise<string>> =
   },
 
   "6 eating gives strength and droppings"() {
-    const meal = life.meals!.items.find(({ kind }) => kind === "pretzel")!;
+    const meal = wholePretzel();
     start(meal.x, meal.y + 1, meal.z);
     body.place(new Vector3(meal.x + 0.1, meal.y + 0.125, meal.z), 0, "grounded");
     const { energy, droppings } = life.stamina;
@@ -193,20 +209,30 @@ const CHECKS: Record<string, (layout: PropLayout) => string | Promise<string>> =
   },
 
   "6 a hit gives points and scares the person"() {
-    for (const person of life.crowd.people.filter(({ mood, size }) => mood === "standing" && size > 0.8)) {
-      if (heightAt(person.x, person.z) > person.y + 0.5) {
+    start(75, 30, 25);
+    game.simulate(0.1);
+
+    // Some walk away just in time, so a few attempts are needed.
+    for (let attempt = 0; attempt < 12; attempt++) {
+      const person = life.crowd.people.find(
+        ({ x, y, z, mood, size, isDirty }) => mood === "standing" && size > 0.8 && !isDirty && heightAt(x, z) < y + 0.5,
+      );
+
+      if (!person) {
+        game.simulate(1);
+
         continue;
       }
 
-      // Low enough that nobody walks away in the meantime.
-      start(person.x, person.y + 3.5, person.z);
+      life.stamina.eat();
+      body.place(new Vector3(person.x, person.y + 3.5, person.z), 0);
       game.simulate(0.05, "KeyQ");
       game.simulate(0.7);
 
       if (person.isDirty) {
         expect(life.score.points >= 100, `${life.score.points} points`);
 
-        return `${life.score.points} points, the person is ${person.mood}`;
+        return `${life.score.points} points at attempt ${attempt + 1}, the person is ${person.mood}`;
       }
     }
 
@@ -284,7 +310,7 @@ const CHECKS: Record<string, (layout: PropLayout) => string | Promise<string>> =
       run(1 / 60);
     };
 
-    const meal = life.meals!.items.find(({ kind, bites }) => kind === "pretzel" && bites > 2)!;
+    const meal = wholePretzel();
     start(meal.x, meal.y + 2, meal.z);
     run(1 / 60);
     const { droppings } = life.stamina;
