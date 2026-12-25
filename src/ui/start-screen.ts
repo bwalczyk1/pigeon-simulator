@@ -6,7 +6,7 @@ const CONTROLS: [string, string][] = [
   ["S", "hamowanie i lądowanie"],
   ["Shift", "nurkowanie, na ziemi bieg"],
   ["W A S D", "chodzenie"],
-  ["Lewy przycisk", "to samo co W"],
+  ["Lewy klik", "to samo co W"],
   ["E", "dziobanie"],
   ["V", "widok z oczu gołębia"],
   ["R", "powrót na start"],
