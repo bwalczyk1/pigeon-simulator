@@ -15,7 +15,7 @@ The first map build takes about half an hour, almost all of it spent on compress
 finished downloads and textures are skipped the next time. `npm run map:build -- --geometry-only` rebuilds just the
 geometry, the streets and what stands on them in about four minutes.
 
-`npm test` runs the unit tests, `npm run build` type-checks and creates a production build.
+`npm test` runs the unit tests, [docs/verification.md](docs/verification.md) describes the checks in the browser, `npm run build` type-checks and creates a production build.
 
 ## Publishing
 
@@ -39,20 +39,29 @@ which uploads `public/maps` to the `map` release (needs the [GitHub CLI](https:/
 the archive to `maps/archive.txt`. Commit that file together with the code that needs the new map. A player downloads
 about 180 MB on the first visit.
 
-## Controls
+## Playing
+
+Eat what lies in the yellow rings: food gives strength to the wings and something to drop. Hits give points for the
+target and the height, and several of them in a row are worth up to five times as much. A round takes three minutes and
+the best result is kept in the browser; the other mode has no time limit.
 
 | Key | In the air | On the ground |
 |---|---|---|
 | Mouse or arrow keys | direction of flight, up raises the beak | look around |
-| Esc | menu | menu |
-| Space / W / left mouse button | flap | Space takes off, W and the button walk |
-| A / D | turn | walk sideways |
+| W / left mouse button | flap | walk |
+| Space / click | flap | take off |
+| Q / right mouse button | drop | drop |
+| E | | eat |
 | S | brake and land | walk back |
 | Shift | dive | run |
-| E | | peck |
-| V | switch between third and first person | |
-| R | back to the start | |
-| F3, F4 | frame statistics, free camera | |
+| A / D | turn | walk sideways |
+| V, M | first person view, sound | first person view, sound |
+| R, Esc | start again, pause | start again, pause |
+| F3, F4 | frame statistics, free camera | frame statistics, free camera |
+
+On a phone, a finger held on the screen flaps or walks and steers by moving; left beside its starting point it keeps
+turning. A tap takes off. Landing, eating, diving and dropping have buttons. Phones start with a lighter picture, and
+the resolution drops by itself where the device cannot keep up; the settings in the menu override both.
 
 If the browser refuses to capture the mouse, hold the right button and drag to look around.
 
@@ -67,6 +76,9 @@ If the browser refuses to capture the mouse, hold the right button and drag to l
 - `tools/map/flatten.ts` finds the planes of walls and roofs and moves the noisy points of the scan onto them.
 - `src/world/` streams the tiles by distance and answers collision queries.
 - `src/props/` contains our own models, which are put in those places: the Mickiewicz monument, stalls, cars, lamps, benches.
+- `src/life/` contains what moves by itself and the rules of the game: people (`crowd.ts`), pigeons (`flock.ts`), food
+  (`meals.ts`), droppings, points and strength. Their limbs move in the vertex shader (`deform.ts`).
+- `src/ui/` contains the menu, the display and the buttons for phones; `src/engine/sound.ts` computes all sounds.
 - `src/pigeon/` contains the flight model, the procedural pigeon and its animation. All parameters that decide how
   flying feels are in `src/pigeon/tuning.ts`.
 
