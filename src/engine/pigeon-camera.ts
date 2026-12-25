@@ -4,6 +4,11 @@ import type { Collider } from "../world/collider.ts";
 import type { Input } from "./input.ts";
 
 const LOOK_SPEED = 0.0022;
+const PITCH = { min: -1.35, max: 1.05 };
+
+/** Turning with the arrow keys: radians per second, reached gradually so that a tap is a small correction. */
+const ARROWS = { yaw: 1.9, pitch: 1.25, response: 9 };
+
 const CLEARANCE = 0.12;
 const FIELD_OF_VIEW = 62;
 const FIRST_PERSON_FIELD_OF_VIEW = 82;
@@ -26,6 +31,7 @@ export class PigeonCamera {
   yaw = 0;
   pitch = -0.1;
   private distance = 1.6;
+  private readonly arrowSpeed = { yaw: 0, pitch: 0 };
   private readonly focus = new Vector3();
   private readonly camera: PerspectiveCamera;
   private readonly collider: Collider;
@@ -38,7 +44,16 @@ export class PigeonCamera {
   look(input: Input, sensitivity = 1): void {
     const { x, y } = input.takeLook();
     this.yaw -= x * LOOK_SPEED * sensitivity;
-    this.pitch = MathUtils.clamp(this.pitch - y * LOOK_SPEED * sensitivity, -1.35, 1.05);
+    this.pitch = MathUtils.clamp(this.pitch - y * LOOK_SPEED * sensitivity, PITCH.min, PITCH.max);
+  }
+
+  /** Does the same as the mouse with the arrow keys; up raises the beak. Call once per simulation step. */
+  turn(input: Pick<Input, "axis">, dt: number): void {
+    const speed = this.arrowSpeed;
+    speed.yaw = MathUtils.damp(speed.yaw, input.axis("ArrowRight", "ArrowLeft") * ARROWS.yaw, ARROWS.response, dt);
+    speed.pitch = MathUtils.damp(speed.pitch, input.axis("ArrowDown", "ArrowUp") * ARROWS.pitch, ARROWS.response, dt);
+    this.yaw += speed.yaw * dt;
+    this.pitch = MathUtils.clamp(this.pitch + speed.pitch * dt, PITCH.min, PITCH.max);
   }
 
   /** False when the camera is so close that the pigeon would fill the view. */

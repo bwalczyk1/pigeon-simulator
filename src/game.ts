@@ -123,6 +123,8 @@ export class Game {
         this.toggleView();
       }
 
+      view.turn(input, dt);
+
       if (pigeon.body.mode === "flying") {
         view.yaw -= input.axis("KeyA", "KeyD") * TUNING.flight.steerRate * dt;
       }

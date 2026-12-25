@@ -21,7 +21,7 @@ geometry in about two minutes, `node tools/map/square.ts` only the surface of th
 
 | Key | In the air | On the ground |
 |---|---|---|
-| Mouse | direction of flight | look around |
+| Mouse or arrow keys | direction of flight, up raises the beak | look around |
 | Esc | menu | menu |
 | Space / W | flap | Space takes off, W walks |
 | A / D | turn | walk sideways |

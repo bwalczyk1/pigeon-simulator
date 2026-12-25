@@ -1,5 +1,6 @@
 const CONTROLS: [string, string][] = [
   ["Mysz", "kierunek lotu i patrzenia"],
+  ["← → ↑ ↓", "to samo bez myszy"],
   ["Spacja / W", "machanie skrzydłami, start z ziemi"],
   ["A / D", "skręt"],
   ["S", "hamowanie i lądowanie"],
