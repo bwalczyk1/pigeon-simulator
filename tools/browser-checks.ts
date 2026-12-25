@@ -4,7 +4,7 @@
  *   (await import("/tools/browser-checks.ts")).check()       everything except speed, about 20 seconds
  *   (await import("/tools/browser-checks.ts")).measure()     frame times of a flight around the square
  *
- * The tab has to be visible, because hidden ones draw no frames.
+ * The tab has to be visible to measure, because hidden ones draw no frames.
  */
 import { Vector3 } from "three";
 import type { Game } from "../src/game.ts";
@@ -49,6 +49,12 @@ function touch(type: "touchstart" | "touchmove" | "touchend", x: number, y: numb
   const down = type === "touchend" ? [] : [finger];
   const init = { bubbles: true, cancelable: true, touches: down, targetTouches: down, changedTouches: [finger] };
   target.dispatchEvent(new TouchEvent(type, init));
+}
+
+/** Lets the game run and draw, no matter whether the browser draws this tab right now. */
+function run(seconds: number): void {
+  game.simulate(seconds);
+  game.render(1, 1 / 60);
 }
 
 /** Highest point of the map below a place, not counting trees and the like. */
@@ -207,6 +213,17 @@ const CHECKS: Record<string, (layout: PropLayout) => string | Promise<string>> =
     throw new Error("nobody was hit");
   },
 
+  "6 a very short tap drops something, too"() {
+    start(75, 20, 25);
+    const { droppings } = life.stamina;
+    input.press("KeyQ");
+    input.release("KeyQ");
+    game.simulate(0.1);
+    expect(life.stamina.droppings === droppings - 1, `${droppings} → ${life.stamina.droppings}`);
+
+    return "dropped";
+  },
+
   "6 the flock takes off when the pigeon rushes in"() {
     start(75, 40, 25);
     game.simulate(1);
@@ -225,16 +242,16 @@ const CHECKS: Record<string, (layout: PropLayout) => string | Promise<string>> =
     start(75, 30, 25, 0, 10);
     const { yaw } = view;
     touch("touchstart", 150, 200);
-    await wait(400);
+    run(0.3);
     expect(pigeon.isFlapping, "holding does not flap");
 
     for (let i = 1; i <= 8; i++) {
       touch("touchmove", 150 + i * 8, 200);
-      await wait(16);
+      run(1 / 60);
     }
 
     const swiped = view.yaw - yaw;
-    await wait(500);
+    run(0.5);
     const rested = view.yaw - yaw - swiped;
     touch("touchend", 214, 200);
     expect(swiped < -0.2 && rested < -0.2, `swipe ${swiped}, rest ${rested}`);
@@ -242,50 +259,51 @@ const CHECKS: Record<string, (layout: PropLayout) => string | Promise<string>> =
     expect(land(75, 6, 25), "did not land");
     const from = body.position.clone();
     touch("touchstart", 150, 200);
-    await wait(700);
+    run(0.7);
+    // Only real time tells a held finger from a tap.
+    await wait(300);
     touch("touchend", 150, 200);
+    run(0.1);
     const walked = body.position.distanceTo(from);
-    expect(walked > 0.2 && body.mode === "grounded", `walked ${walked}, ${body.mode}`);
-    await wait(100);
+    expect(walked > 0.3 && body.mode === "grounded", `walked ${walked}, ${body.mode}`);
     touch("touchstart", 150, 200);
-    await wait(60);
     touch("touchend", 150, 200);
-    await wait(100);
+    run(0.1);
     expect((body.mode as string) === "flying", "a tap does not take off");
 
     return `swipe ${swiped.toFixed(2)} rad, resting ${rested.toFixed(2)} rad, walked ${walked.toFixed(1)} m, took off`;
   },
 
-  async "7 buttons for fingers land, eat, drop and pause"() {
-    const press = async (name: string, time: number) => {
+  "7 buttons for fingers land, eat, drop and pause"() {
+    const press = (name: string, seconds: number) => {
       const node = document.querySelector<HTMLElement>(`.touch-buttons .${name}`)!;
       expect(node.offsetParent !== null, `no button ${name}`);
       node.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true, cancelable: true }));
-      await wait(time);
+      run(seconds);
       node.dispatchEvent(new PointerEvent("pointerup", { bubbles: true, cancelable: true }));
-      await wait(50);
+      run(1 / 60);
     };
 
     const meal = life.meals!.items.find(({ kind, bites }) => kind === "pretzel" && bites > 2)!;
     start(meal.x, meal.y + 2, meal.z);
-    await wait(50);
+    run(1 / 60);
     const { droppings } = life.stamina;
-    await press("drop", 60);
+    press("drop", 0.05);
     expect(life.stamina.droppings === droppings - 1, "nothing dropped");
     start(meal.x, meal.y + 2, meal.z);
 
     for (let i = 0; i < 6 && body.mode === "flying"; i++) {
-      await press("brake", 400);
+      press("brake", 0.4);
     }
 
     expect(body.mode === "grounded", "did not land");
     body.place(new Vector3(meal.x + 0.1, meal.y + 0.125, meal.z), 0, "grounded");
     const before = life.stamina.droppings;
-    await wait(50);
-    await press("eat", 900);
+    run(1 / 60);
+    press("eat", 0.9);
     const gained = life.stamina.droppings - before;
     expect(gained > 0, "did not eat");
-    await press("pause", 60);
+    press("pause", 0.05);
     expect(!game.playing, "not paused");
     game.resume();
 
@@ -309,6 +327,21 @@ const CHECKS: Record<string, (layout: PropLayout) => string | Promise<string>> =
     expect(best >= 120, `record ${best}`);
 
     return `${best} points after ${ROUND_TIME} s`;
+  },
+
+  "7 the keys belong to the game after a click in the menu"() {
+    game.quit();
+    const node = document.querySelector<HTMLButtonElement>(".menu button.primary")!;
+    node.focus();
+    node.click();
+    expect(game.playing && !(document.activeElement instanceof HTMLButtonElement), "the button kept the focus");
+    const { droppings } = life.stamina;
+    (document.activeElement ?? document.body).dispatchEvent(new KeyboardEvent("keydown", { code: "KeyQ", bubbles: true }));
+    (document.activeElement ?? document.body).dispatchEvent(new KeyboardEvent("keyup", { code: "KeyQ", bubbles: true }));
+    game.simulate(0.1);
+    expect(life.stamina.droppings === droppings - 1, "the key did nothing");
+
+    return "Q works right after the click";
   },
 
   "7 the paused world stands still"() {
