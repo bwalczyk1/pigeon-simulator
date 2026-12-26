@@ -52,7 +52,12 @@ on every device. All parameters that decide how flying feels are in one file, `s
 
 People and other pigeons live around the player and find their ways by asking the collision geometry where the ground
 is and what stands in the way. All of one kind are drawn at once, and their limbs move in the vertex shader, which keeps
-150 people and a flock cheap. They react: people duck, complain, run away and drop their pretzels, and flocks take off.
+150 people and a flock cheap. They react: people duck, complain, run away and drop their pretzels, children try to catch
+the pigeon, and flocks take off.
+
+Horse-drawn carriages circle the square on a path that was searched for between everything that stands there. They are
+solid while they move: people step aside, and the pigeon can land on one and ride along. Above the Planty park, rings
+make obstacle courses; their heights are measured from the scanned trees when the game starts.
 
 ### The sound
 
@@ -72,7 +77,7 @@ Hall or uses the touch controls. GitHub Actions run the tests and the build afte
 | `src/engine` | game loop, input, cameras, sound |
 | `src/world` | loading and drawing the map, collisions |
 | `src/pigeon` | flight, walking, model and animation of the player |
-| `src/life` | people, flocks, food, droppings and points |
+| `src/life` | people, flocks, carriages, food, droppings, obstacle courses and points |
 | `src/props` | models made by code: monument, stalls, cars, lamps, the Cloth Hall |
 | `src/ui` | menu, display and buttons for phones |
 | `tools/map` | scripts that build the map from the source data |
