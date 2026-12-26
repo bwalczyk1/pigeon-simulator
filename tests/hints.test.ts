@@ -1,0 +1,33 @@
+import { describe, expect, it } from "vitest";
+import { Hints } from "../src/ui/hints.ts";
+
+const situation = (mode: "flying" | "grounded", speed: number) => ({
+  body: { mode, speed },
+  stamina: { isHungry: false, droppings: 5 },
+  eating: false,
+  flapping: mode === "flying",
+  usesTouch: false,
+});
+
+describe("Hints", () => {
+  /** Lets the seconds pass and returns the last hint. */
+  const wait = (hints: Hints, seconds: number, mode: "flying" | "grounded", speed: number) => {
+    let hint = "";
+
+    for (let i = 0; i < seconds * 10; i++) {
+      hint = hints.choose(situation(mode, speed), 0.1);
+    }
+
+    return hint;
+  };
+
+  it("explain the take-off also to somebody who walks, until it was done once", () => {
+    const hints = new Hints();
+    wait(hints, 5, "flying", 10);
+    expect(wait(hints, 3, "grounded", 0.9)).toBe("");
+    expect(wait(hints, 2, "grounded", 0.9)).toContain("start");
+    expect(wait(hints, 1, "flying", 10)).toBe("");
+    expect(wait(hints, 10, "grounded", 0.9)).toBe("");
+    expect(wait(hints, 5, "grounded", 0)).toContain("start");
+  });
+});

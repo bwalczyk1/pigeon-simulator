@@ -10,7 +10,7 @@ export interface Situation {
   usesTouch: boolean;
 }
 
-/** Seconds of standing around before the way back into the air is explained. */
+/** Seconds on the ground before the way back into the air is explained. */
 const IDLE_TIME = 4;
 /** Seconds of flapping after which the player knows how to fly. */
 const LEARNING_TIME = 3;
@@ -19,19 +19,26 @@ const LEARNING_TIME = 3;
 export class Hints {
   /** What the player has done so far, so that nothing is explained twice. */
   private flapped = 0;
-  private standing = 0;
+  private hasTakenOff = false;
+  private wasGrounded = false;
+  /** Seconds on the ground without doing anything useful there. */
+  private waiting = 0;
 
   /** Call once per frame. Returns an empty text when everything is clear. */
   choose({ body, stamina, eating, flapping, usesTouch }: Situation, dt: number): string {
     const grounded = body.mode === "grounded";
     this.flapped += flapping ? dt : 0;
-    this.standing = grounded && body.speed < 0.2 && !eating ? this.standing + dt : 0;
+    this.hasTakenOff ||= this.wasGrounded && !grounded;
+    this.wasGrounded = grounded;
+    // Whoever touched the ground by accident keeps the key for flapping pressed and walks.
+    const isWaiting = grounded && !eating && (body.speed < 0.2 || !this.hasTakenOff);
+    this.waiting = isWaiting ? this.waiting + dt : 0;
 
     if (eating) {
       return usesTouch ? "Przytrzymaj 🥨, aby jeść" : "Przytrzymaj E, aby jeść";
     }
 
-    if (this.standing > IDLE_TIME) {
+    if (this.waiting > IDLE_TIME) {
       return usesTouch ? "Dotknij ekranu, aby wystartować" : "Spacja lub klik: start";
     }
 
