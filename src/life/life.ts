@@ -15,6 +15,7 @@ import { Flock, type Threat } from "./flock.ts";
 import { Ground } from "./ground.ts";
 import { Meals, mealSources, REACH } from "./meals.ts";
 import { PERSON_RADIUS } from "./person.ts";
+import { PRETZEL } from "./person-model.ts";
 import { type Award, MEAL, NEAR_MISS, Score, type Target } from "./score.ts";
 import { Stamina } from "./stamina.ts";
 
@@ -23,6 +24,7 @@ const MOST_BIRDS = 48;
 const SHADOW = new Color("#9a9fb8");
 const BIRD_SHADOW_RANGE = 60;
 
+const UP = new Vector3(0, 1, 0);
 /** Coming at somebody faster than this is not just standing in the way. */
 const POKE = 0.3;
 
@@ -44,6 +46,7 @@ export type LifeEvent =
   | { type: "hit"; by: "dropping" | "pigeon"; target: Target; position: Vector3; award: Award; person: Pedestrian | Bugler | null }
   | { type: "nearMiss"; position: Vector3; award: Award }
   | { type: "bumpedPerson"; position: Vector3 }
+  | { type: "lostPretzel"; position: Vector3; person: Pedestrian }
   | { type: "birdLeft"; position: Vector3 }
   | { type: "callStarted"; position: Vector3 };
 
@@ -212,6 +215,11 @@ export class Life {
     const { person, position, height } = impact;
     const target = this.targetOf(impact);
     person?.hit();
+
+    if (person && !(person instanceof Bugler)) {
+      this.takePretzel(person, events);
+    }
+
     events.push({ type: "hit", by: "dropping", target, position, award: this.score.hit(target, height), person });
   }
 
@@ -262,6 +270,10 @@ export class Life {
       if (distance < reach && above < person.height + TUNING.radius) {
         const into = pushAway(body, person, reach);
 
+        if (into > POKE) {
+          this.takePretzel(person, events);
+        }
+
         if (into > 2) {
           person.duck();
           person.calm = NEAR.calm;
@@ -278,6 +290,18 @@ export class Life {
         }
       }
     }
+  }
+
+  /** Whoever is startled drops the pretzel, which is as good as any other food. */
+  private takePretzel(person: Pedestrian, events: LifeEvent[]): void {
+    if (!person.letGo()) {
+      return;
+    }
+
+    const [side, height, ahead] = PRETZEL;
+    const place = new Vector3(side, height, ahead - 0.15 - Math.random() * 0.2).multiplyScalar(person.size).applyAxisAngle(UP, person.yaw);
+    this.meals?.drop(person.x + place.x, person.y, person.z + place.z, "pretzel", place.y);
+    events.push({ type: "lostPretzel", position: new Vector3(person.x, person.y + person.height, person.z), person });
   }
 
   /** The trumpeter blocks the way like anybody else, but nobody else is worth as much. */

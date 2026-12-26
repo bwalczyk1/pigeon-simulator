@@ -117,4 +117,12 @@ describe("Meals", () => {
 
     expect(meals.items).toHaveLength(0);
   });
+
+  it("are as good as any other when somebody lets go of a pretzel", () => {
+    const meals = new Meals(ground, [], randomFrom(2));
+    const meal = meals.drop(30, 0, 30, "pretzel", 1.1)!;
+    expect(meal).toMatchObject({ kind: "pretzel", bites: 4, fall: 1.1 });
+    expect(meal.y).toBeCloseTo(0);
+    expect(meals.within(30.2, 0, 30, 0.42)).toBe(meal);
+  });
 });

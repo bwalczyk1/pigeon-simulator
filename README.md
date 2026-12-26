@@ -41,9 +41,10 @@ about 180 MB on the first visit.
 
 ## Playing
 
-Eat what lies in the yellow rings: food gives strength to the wings and something to drop. Hits give points for the
-target and the height, and several of them in a row are worth up to five times as much. A round takes three minutes and
-the best result is kept in the browser; the other mode has no time limit.
+Eat what lies in the yellow rings, or make somebody drop a pretzel by bumping into them or hitting them: food gives
+strength to the wings and something to drop. Hits give points for the target and the height, and several of them in a
+row are worth up to five times as much. A round takes three minutes and the best result is kept in the browser; the
+other mode has no time limit.
 
 | Key | In the air | On the ground |
 |---|---|---|

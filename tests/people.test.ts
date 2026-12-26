@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 import { Crowd } from "../src/life/crowd.ts";
 import { Ground } from "../src/life/ground.ts";
 import { Person } from "../src/life/person.ts";
-import { createPerson, PERSON_KINDS } from "../src/life/person-model.ts";
+import { createPerson, PERSON_MODELS } from "../src/life/person-model.ts";
 import { randomFrom } from "../src/props/parts.ts";
 import { Collider } from "../src/world/collider.ts";
 
@@ -120,9 +120,24 @@ describe("Crowd", () => {
     expect(crowd.at({ x: person.x, y: person.y + 1, z: person.z })).not.toBeNull();
     expect(crowd.at({ x: person.x, y: person.y + 5, z: person.z })).toBeNull();
   });
+
+  it("loses a pretzel once and gets a new one when it starts again", () => {
+    const crowd = new Crowd(ground, 60, randomFrom(1));
+    crowd.fill({ x: 40, z: 40 }, 40);
+    const [snacker] = crowd.people.filter(({ kind }) => kind === "snacker");
+    const [lady] = crowd.people.filter(({ kind }) => kind === "lady");
+
+    expect(lady.letGo()).toBe(false);
+    expect(snacker.letGo()).toBe(true);
+    expect(snacker.kind).toBe("robbed");
+    expect(snacker.letGo()).toBe(false);
+
+    crowd.fill({ x: 40, z: 40 }, 40);
+    expect(snacker.kind).toBe("snacker");
+  });
 });
 
-describe.each(PERSON_KINDS)("model of a %s", (kind) => {
+describe.each(PERSON_MODELS)("model of a %s", (kind) => {
   it("stands on the ground, looks to -z and knows its limbs", () => {
     const geometry = createPerson(kind);
     geometry.computeBoundingBox();

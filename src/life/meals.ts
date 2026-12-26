@@ -26,6 +26,8 @@ export interface Meal extends Spot {
   kind: MealKind;
   bites: number;
   age: number;
+  /** Metres it falls before it lies on the ground. */
+  fall: number;
   turn: number;
   /** Place that brings something new once this is eaten; dropped food has none. */
   source: Source | null;
@@ -82,11 +84,11 @@ export class Meals {
     }
   }
 
-  /** Something falls from somebody's hand. */
-  drop(x: number, y: number, z: number, kind: MealKind = "crumbs"): Meal | null {
+  /** Something falls from somebody's hand, `fall` metres above the ground at y. */
+  drop(x: number, y: number, z: number, kind: MealKind = "crumbs", fall = 0): Meal | null {
     const spot = this.items.length < MOST_MEALS ? this.ground.below(x, y + 0.6, z, 1.5) : null;
 
-    return spot && this.add(spot, kind, null);
+    return spot && this.add(spot, kind, null, fall);
   }
 
   /** The nearest food the beak can reach from a point on the ground. */
@@ -160,9 +162,11 @@ export class Meals {
         continue;
       }
 
-      const appearing = Math.min(1, age * 4);
+      // What falls from a hand has been there before.
+      const appearing = meal.fall > 0 ? 1 : Math.min(1, age * 4);
       const size = (0.55 + (0.45 * bites) / BITES[kind]) * appearing;
-      position.set(x, y, z);
+      const height = Math.max(0, meal.fall - 4.9 * age ** 2);
+      position.set(x, y + height, z);
       matrix.compose(position, turn.setFromAxisAngle(up, meal.turn), new Vector3(size, size, size));
       this.meshes[kind].setMatrixAt(index, matrix);
       this.meshes[kind].setColorAt(index, meal.sunny ? WHITE : SHADE);
@@ -170,7 +174,7 @@ export class Meals {
 
       if (viewpoint.distanceTo(position) < GLOW_RANGE) {
         const radius = 0.34 + Math.sin(this.time * 3.2 + x) * 0.03;
-        this.glow.set(glowing++, { position, radius: radius * appearing, color: GLOW });
+        this.glow.set(glowing++, { position: position.setY(y), radius: radius * appearing, color: GLOW });
       }
     }
 
@@ -200,8 +204,8 @@ export class Meals {
     source.wait = spot ? REFILL[0] + this.random() * (REFILL[1] - REFILL[0]) : 0.5;
   }
 
-  private add(spot: Spot, kind: MealKind, source: Source | null): Meal {
-    const meal: Meal = { ...spot, kind, bites: BITES[kind], age: 0, turn: this.random() * Math.PI * 2, source };
+  private add(spot: Spot, kind: MealKind, source: Source | null, fall = 0): Meal {
+    const meal: Meal = { ...spot, kind, bites: BITES[kind], age: 0, fall, turn: this.random() * Math.PI * 2, source };
     this.items.push(meal);
 
     return meal;

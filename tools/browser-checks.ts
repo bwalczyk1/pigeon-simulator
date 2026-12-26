@@ -259,6 +259,58 @@ const CHECKS: Record<string, (layout: PropLayout) => string | Promise<string>> =
     throw new Error("nobody was hit");
   },
 
+  "6 startled people drop their pretzels"() {
+    const results: string[] = [];
+
+    for (const way of ["dropping", "flying", "walking"]) {
+      let isLost = false;
+
+      for (let attempt = 0; attempt < 20 && !isLost; attempt++) {
+        start(75, 40, 25);
+        game.simulate(0.1);
+
+        const person = life.crowd.people.find(
+          ({ kind, x, y, z, mood }) => kind === "snacker" && mood === "standing" && heightAt(x, z) < y + 0.5,
+        );
+
+        if (!person) {
+          game.simulate(1);
+
+          continue;
+        }
+
+        const count = life.meals!.items.length;
+        const { x, y, z } = person;
+
+        if (way === "dropping") {
+          body.place(new Vector3(x, y + 3.5, z), 0);
+          game.simulate(0.05, "KeyQ");
+          game.simulate(0.7);
+        } else {
+          // From the south, straight into the back or the belly.
+          const flying = way === "flying";
+          body.place(new Vector3(x, y + (flying ? 1.2 : 0.125), z + (flying ? 3 : 0.7)), 0, flying ? "flying" : "grounded");
+          body.velocity.set(0, 0, flying ? -9 : 0);
+          view.yaw = 0;
+          view.pitch = 0;
+          game.simulate(flying ? 0.6 : 1.2, "KeyW");
+        }
+
+        isLost = person.kind === "robbed" && life.meals!.items.length > count;
+      }
+
+      expect(isLost, `nobody lost a pretzel by ${way}`);
+      const pretzel = life.meals!.items.at(-1)!;
+      body.place(new Vector3(pretzel.x + 0.1, pretzel.y + 0.125, pretzel.z), 0, "grounded");
+      const { points } = life.score;
+      game.simulate(1.6, "KeyE");
+      expect(life.score.points > points, `could not eat it after ${way}`);
+      results.push(way);
+    }
+
+    return `${results.join(", ")}: lost and eaten`;
+  },
+
   "6 the trumpeter plays, is hit by a dropping and by the pigeon"() {
     const { bugler, score } = life;
     const results: string[] = [];

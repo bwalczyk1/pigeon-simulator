@@ -25,8 +25,10 @@ export const SHOULDER = 1.2;
 export const NECK = 1.3;
 export const HEAD_HEIGHT = 1.51;
 
-export type PersonKind = "stroller" | "lady" | "tourist" | "snacker";
+/** Somebody "robbed" is a snacker without the pretzel. */
+export type PersonKind = "stroller" | "lady" | "tourist" | "snacker" | "robbed";
 
+/** Who comes to the square. */
 export const PERSON_KINDS: PersonKind[] = ["stroller", "lady", "tourist", "snacker"];
 
 /** Where a snacker holds the pretzel, relative to the feet. */
@@ -159,7 +161,19 @@ const MODELS: Record<PersonKind, () => BufferGeometry[]> = {
     ...shortHair(),
     ...cap(),
   ],
+
+  robbed: () => [
+    torso(SHIRT_PROFILE, SHIRT),
+    ...legs(TROUSERS, 0.088),
+    ...arm(-1),
+    ...arm(1),
+    ...head(),
+    ...shortHair(),
+    ...cap(),
+  ],
 };
+
+export const PERSON_MODELS = Object.keys(MODELS) as PersonKind[];
 
 export function createPerson(kind: PersonKind): BufferGeometry {
   return join(MODELS[kind]());

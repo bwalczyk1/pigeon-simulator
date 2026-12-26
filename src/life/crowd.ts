@@ -3,7 +3,7 @@ import { SHADE } from "../world/shade.ts";
 import { ActorMesh, type ActorLook } from "./actor-mesh.ts";
 import type { Ground } from "./ground.ts";
 import { Person, PERSON_RADIUS } from "./person.ts";
-import { createPerson, PERSON_DEFORMATION, PERSON_KINDS, type PersonKind } from "./person-model.ts";
+import { createPerson, PERSON_DEFORMATION, PERSON_KINDS, PERSON_MODELS, type PersonKind } from "./person-model.ts";
 
 /** People live around the player; whoever is left behind turns up again on the other side. */
 const REACH = 115;
@@ -19,10 +19,12 @@ const SKIN = ["#f6cfae", "#eebb94", "#d99c72", "#a8714a", "#7a4c30", "#f8d9c0"];
 
 export interface Pedestrian extends Person {
   readonly kind: PersonKind;
+  /** Drops the pretzel; returns false when there is none. */
+  letGo(): boolean;
 }
 
 class Walker extends Person implements Pedestrian {
-  readonly kind: PersonKind;
+  kind: PersonKind;
   readonly shirt: Color;
   readonly trousers: Color;
   readonly hair: Color;
@@ -37,6 +39,23 @@ class Walker extends Person implements Pedestrian {
     this.trousers = pick(TROUSERS);
     this.hair = pick(HAIR);
     this.skin = pick(SKIN);
+  }
+
+  letGo(): boolean {
+    if (this.kind !== "snacker") {
+      return false;
+    }
+
+    this.kind = "robbed";
+
+    return true;
+  }
+
+  /** Buys a new pretzel. */
+  restock(): void {
+    if (this.kind === "robbed") {
+      this.kind = "snacker";
+    }
   }
 }
 
@@ -75,7 +94,7 @@ export class Crowd {
     this.ground = ground;
     this.random = random;
 
-    for (const kind of PERSON_KINDS) {
+    for (const kind of PERSON_MODELS) {
       const mesh = new ActorMesh(createPerson(kind), LOOK, capacity);
       this.meshes.set(kind, mesh);
       this.group.add(mesh.group);
@@ -101,6 +120,8 @@ export class Crowd {
 
     // Gives everybody a different place in what they are doing.
     for (const person of this.people) {
+      person.restock();
+
       for (let i = 0; i < 12; i++) {
         person.step(this.ground, 0.25);
       }
@@ -151,6 +172,7 @@ export class Crowd {
       if (spot && [0, 2, 4].some((turn) => this.ground.way(spot, spot.x + Math.cos(turn) * 3, spot.z + Math.sin(turn) * 3))) {
         const person = this.waiting.pop()!;
         person.place(spot);
+        person.restock();
         this.people.push(person);
       }
     }

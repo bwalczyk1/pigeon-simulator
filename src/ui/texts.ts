@@ -24,6 +24,9 @@ export const COMPLAINTS = [
   "Nowa koszula!",
 ];
 
+/** What people say whose pretzel lies on the ground. */
+export const PRETZEL_COMPLAINTS = ["Mój obwarzanek!", "Hej, to moje!", "Złodziej!", "To było śniadanie!"];
+
 /** What the trumpeter says who never gets to the end. */
 export const BUGLER_COMPLAINTS = ["Znowu nie skończę!", "Od wieków to samo!", "Moja trąbka!", "Tatarzy?!"];
 
