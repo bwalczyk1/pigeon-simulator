@@ -1,5 +1,6 @@
 import { BufferAttribute, type BufferGeometry } from "three";
 import { ball, box, column, hull, join, limb, ring, turnedShape, type Vector } from "../props/parts.ts";
+import { LANTERN_GLASS } from "../world/season.ts";
 import { type Deformation, TURNS } from "./deform.ts";
 
 /** What moves together, matching the numbers in the shaders. */
@@ -18,6 +19,8 @@ const PAINT = 1;
 const TRIM = 2;
 const COAT = 1;
 const MANE = 2;
+const WINTER_ONLY = 3;
+const SUMMER_ONLY = 4;
 
 const WHITE = "#ffffff";
 const GOLD = "#e9b63f";
@@ -92,7 +95,7 @@ export function createCarriage(): BufferGeometry {
   ];
 
   const lantern = (x: number) => [
-    column({ bottom: 0.05, top: 0.065, height: 0.17, sides: 6 }, "#fff1c4", [x, 1.24, -0.72]),
+    column({ bottom: 0.05, top: 0.065, height: 0.17, sides: 6 }, LANTERN_GLASS, [x, 1.24, -0.72]),
     column({ bottom: 0.08, top: 0.02, height: 0.08, sides: 6 }, GOLD, [x, 1.41, -0.72]),
     column({ bottom: 0.03, top: 0.06, height: 0.05, sides: 6 }, GOLD, [x, 1.19, -0.72]),
   ];
@@ -140,12 +143,29 @@ export function createCarriage(): BufferGeometry {
     limb([0, 0.62, -1.2], [0, 0.86, -3.7], 0.035, GOLD, 6),
     ...[-1, 1].map((end) => limb([end * 0.12, 1.62, -1.42], [end * 0.4, 1.42, -3.2], 0.01, LEATHER, 4)),
     ...sitter(DRIVER, "#31456f", bowler, [[-0.13, 1.6, -1.42], [0.13, 1.6, -1.42]]),
-    ...sitter([-0.26, 1.02, 0.62], "#ef8fae", straw(), [[-0.36, 1.12, 0.3], [-0.14, 1.12, 0.3]]),
+    ...sitter([-0.26, 1.02, 0.62], "#ef8fae", [ball(0.19, "#d9a94a", [0, -0.05, 0.03], [0.98, 0.85, 0.95])], [[-0.36, 1.12, 0.3], [-0.14, 1.12, 0.3]]),
     ...sitter([0.26, 1.02, 0.62], "#58a55c", [ball(0.19, "#5b3a22", [0, -0.05, 0.025], [0.98, 0.85, 0.95])], [[0.15, 1.12, 0.3], [0.37, 1.12, 0.3]]),
+  ];
+
+  const summerly = straw().map((part) => part.translate(-0.26, 1.02 + 0.84, 0.62));
+
+  const winterly = [
+    // A blanket over the knees, hats and scarves.
+    box([1.12, 0.1, 0.52], RED, [0, 1.1, 0.42]),
+    box([1.14, 0.34, 0.06], RED, [0, 0.82, 0.16]),
+    ...[-0.35, 0, 0.35].map((x) => box([0.05, 0.11, 0.53], WHITE, [x, 1.1, 0.42])),
+    ...[[-0.26, "#3f6fb5"], [0.26, "#f0bd45"]].flatMap(([x, color]) => [
+      ball(0.2, color as string, [x as number, 1.83, 0.635], [1, 0.85, 1]),
+      ball(0.06, WHITE, [x as number, 2.03, 0.635]),
+      ring(0.115, 0.05, color as string, 12).rotateX(Math.PI / 2).translate(x as number, 1.58, 0.62),
+    ]),
+    ring(0.12, 0.05, WHITE, 12).rotateX(Math.PI / 2).translate(0, DRIVER[1] + 0.56, DRIVER[2]),
   ];
 
   return join([
     ...painted.map((part) => tag(part, STILL, PAINT)),
+    ...summerly.map((part) => tag(part, STILL, SUMMER_ONLY)),
+    ...winterly.map((part) => tag(part, STILL, WINTER_ONLY)),
     ...trimmed.map((part) => tag(part, STILL, TRIM)),
     ...own.map((part) => tag(part)),
     ...([-1, 1] as const).flatMap((end) => [...wheel(WHEELS.front, end, FRONT), ...wheel(WHEELS.back, end, BACK)]),
@@ -218,7 +238,7 @@ const COLORS = /* glsl */ `
 `;
 
 const COLOR = /* glsl */ `
-  vColor.rgb *= part.y < 0.5 ? vec3(1.0) : part.y < 1.5 ? first : second;
+  vColor.rgb *= part.y < 0.5 || part.y > 2.5 ? vec3(1.0) : part.y < 1.5 ? first : second;
 `;
 
 /** `motion` holds the metres driven. */
@@ -231,6 +251,13 @@ export const CARRIAGE_DEFORMATION: Deformation = {
     ${TURNS}
 
     void deform(inout vec3 point, inout vec3 outward) {
+      if (part.y > (winter > 0.5 ? 3.5 : 2.5) && part.y < (winter > 0.5 ? 4.5 : 3.5)) {
+        // Worn in the other season: out of sight below the ground, in a single point.
+        point = vec3(0.0, -2.0, 0.0);
+
+        return;
+      }
+
       if (part.x > 1.5) {
         turnX(point, outward, vec2(${WHEELS.back.radius}, ${WHEELS.back.z}), mod(-motion.x / ${WHEELS.back.radius}, 6.283185));
       } else if (part.x > 0.5) {

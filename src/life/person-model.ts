@@ -16,6 +16,12 @@ export const SHIRT = 1;
 export const TROUSERS = 2;
 const HAIR = 3;
 export const SKIN = 4;
+/** Worn in one season only, in the colour of the model. */
+const WINTER_ONLY = 5;
+const SUMMER_ONLY = 6;
+/** Hats and scarves in the colour of the trousers, and the long part of a coat in that of the shirt. */
+const WINTER_KNIT = 7;
+const WINTER_COAT = 8;
 
 const WHITE = "#ffffff";
 const INK = "#2a2733";
@@ -113,9 +119,22 @@ function longHair(): BufferGeometry[] {
 
 function strawHat(): BufferGeometry[] {
   return [
-    tag(column({ bottom: 0.36, height: 0.025, sides: 18 }, "#f0d28c", [0, HEAD_HEIGHT + 0.12, 0.01]), HEAD),
-    tag(column({ bottom: 0.215, top: 0.18, height: 0.06, sides: 18 }, "#d8574a", [0, HEAD_HEIGHT + 0.14, 0.01]), HEAD),
-    tag(column({ bottom: 0.2, top: 0.16, height: 0.09, sides: 18 }, "#f0d28c", [0, HEAD_HEIGHT + 0.19, 0.01]), HEAD),
+    tag(column({ bottom: 0.36, height: 0.025, sides: 18 }, "#f0d28c", [0, HEAD_HEIGHT + 0.12, 0.01]), HEAD, SUMMER_ONLY),
+    tag(column({ bottom: 0.215, top: 0.18, height: 0.06, sides: 18 }, "#d8574a", [0, HEAD_HEIGHT + 0.14, 0.01]), HEAD, SUMMER_ONLY),
+    tag(column({ bottom: 0.2, top: 0.16, height: 0.09, sides: 18 }, "#f0d28c", [0, HEAD_HEIGHT + 0.19, 0.01]), HEAD, SUMMER_ONLY),
+  ];
+}
+
+/** Woolly hat with a bobble, a scarf and a coat over the hips; the shader makes everything thicker. */
+function winterClothes(): BufferGeometry[] {
+  return [
+    tag(turnedShape([[0.2, 0.56], [0.255, 0.57], [0.245, 0.72], [0.235, 0.9], [0.2, 0.92]], WHITE, 14).scale(1, 1, 0.8), BODY, WINTER_COAT),
+    tag(ring(0.24, 0.022, "#f4f1e8", 18).rotateX(Math.PI / 2).scale(1.04, 1, 0.84).translate(0, 0.575, 0), BODY, WINTER_ONLY),
+    tag(ball(0.234, WHITE, [0, HEAD_HEIGHT + 0.075, 0.02], [0.99, 0.86, 0.98]), HEAD, WINTER_KNIT),
+    tag(ring(0.205, 0.04, "#f4f1e8", 16).rotateX(Math.PI / 2 - 0.12).translate(0, HEAD_HEIGHT + 0.07, 0.005), HEAD, WINTER_ONLY),
+    tag(ball(0.07, "#f4f1e8", [0, HEAD_HEIGHT + 0.3, 0.02]), HEAD, WINTER_ONLY),
+    tag(ring(0.125, 0.055, WHITE, 14).rotateX(Math.PI / 2).translate(0, NECK + 0.01, 0), BODY, WINTER_KNIT),
+    tag(limb([0.07, NECK - 0.02, -0.13], [0.09, 1.02, -0.185], 0.045, WHITE, 6), BODY, WINTER_KNIT),
   ];
 }
 
@@ -176,7 +195,7 @@ const MODELS: Record<PersonKind, () => BufferGeometry[]> = {
 export const PERSON_MODELS = Object.keys(MODELS) as PersonKind[];
 
 export function createPerson(kind: PersonKind): BufferGeometry {
-  return join(MODELS[kind]());
+  return join([...MODELS[kind](), ...winterClothes()]);
 }
 
 /** `motion` holds the position in the stride, the amount of walking, raised arms and droppings on the head. */
@@ -190,6 +209,21 @@ export const PERSON_DEFORMATION: Deformation = {
 
     void deform(inout vec3 point, inout vec3 outward) {
       float limb = part.x;
+      bool isWinterly = part.y > 6.5 || (part.y > 4.5 && part.y < 5.5);
+      bool isSummery = part.y > 5.5 && part.y < 6.5;
+
+      if (winter > 0.5 ? isSummery : isWinterly) {
+        // Out of sight below the ground, in a single point.
+        point = vec3(0.0, -2.0, 0.0);
+
+        return;
+      }
+
+      // Padded jackets.
+      if (winter > 0.5 && part.y > 0.5 && part.y < 1.5) {
+        point += normalize(outward) * 0.03;
+      }
+
       float stride = sin(motion.x) * 0.62 * motion.y;
       float shake = sin(motion.x * 5.0) * 0.22 * motion.z;
 
@@ -221,7 +255,13 @@ export const PERSON_DEFORMATION: Deformation = {
 
   color: /* glsl */ `
     float slot = part.y;
-    vColor.rgb *= slot < 0.5 ? vec3(1.0) : slot < 1.5 ? shirt : slot < 2.5 ? trousers : slot < 3.5 ? hair : skin;
+    vColor.rgb *= slot < 0.5 ? vec3(1.0) : slot < 1.5 ? shirt : slot < 2.5 ? trousers : slot < 3.5 ? hair : slot < 4.5 ? skin : slot < 6.5 ? vec3(1.0) : slot < 7.5 ? trousers : shirt;
+
+    // Gloves, and tights instead of bare legs.
+    if (winter > 0.5 && slot > 3.5 && slot < 4.5 && part.x > 0.5 && part.x < 4.5) {
+      vColor.rgb = part.x > 2.5 ? trousers : vec3(0.035, 0.032, 0.05);
+    }
+
     dropping = vec4(position, part.x > 4.5 ? motion.w : 0.0);
   `,
 
