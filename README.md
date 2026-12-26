@@ -78,6 +78,8 @@ If the browser refuses to capture the mouse, hold the right button and drag to l
 - `tools/map/flatten.ts` finds the planes of walls and roofs and moves the noisy points of the scan onto them.
 - `src/world/` streams the tiles by distance and answers collision queries.
 - `src/props/` contains our own models, which are put in those places: the Mickiewicz monument, stalls, cars, lamps, benches.
+- The scan closes every gate. `src/world/opening.ts` cuts arched ways out of it, for the picture and for collisions, and
+  `src/props/cloth-hall.ts` builds what is behind them: the hall of the Cloth Hall, open along and across.
 - `src/life/` contains what moves by itself and the rules of the game: people (`crowd.ts`), pigeons (`flock.ts`), food
   (`meals.ts`), droppings, points and strength. Their limbs move in the vertex shader (`deform.ts`).
 - `src/life/bugler.ts` is the trumpeter of St. Mary's, who comes to the window now and then and plays the traditional

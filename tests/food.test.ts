@@ -75,7 +75,7 @@ describe("Meals", () => {
   const ground = new Ground(createWorld());
 
   it("appear next to their places and come back after being eaten", () => {
-    const meals = new Meals(ground, mealSources(LAYOUT, randomFrom(1)), randomFrom(2));
+    const meals = new Meals(ground, mealSources(LAYOUT, [], randomFrom(1)), randomFrom(2));
 
     for (let i = 0; i < 60 * 6; i++) {
       meals.step(STEP);

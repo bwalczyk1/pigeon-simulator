@@ -69,7 +69,7 @@ interface Placed {
 }
 
 /** Edges need normals shared by all faces meeting there, or the contour would break open. */
-function createOutlineGeometry(geometry: BufferGeometry): BufferGeometry {
+export function createOutlineGeometry(geometry: BufferGeometry): BufferGeometry {
   const bare = geometry.clone();
   bare.deleteAttribute("color");
   bare.deleteAttribute("normal");

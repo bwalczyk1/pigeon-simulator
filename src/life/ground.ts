@@ -14,6 +14,8 @@ export interface Spot {
 const DOWN = new Vector3(0, -1, 0);
 const SKY = 130;
 const SUNLIGHT_RANGE = 150;
+/** Height above a floor indoors that is free of everything but stalls. */
+const ROOM = 3;
 /** Distance between the places at which a way is checked. */
 const PACE = 1.5;
 const TALLEST_STEP = 0.32;
@@ -29,9 +31,11 @@ export class Ground {
     this.collider = collider;
   }
 
-  /** Paving under the open sky, or null when there is a building, a car or an umbrella. */
+  /** Paving under the open sky or in a hall, or null when there is a building, a car or an umbrella. */
   openAir(x: number, z: number): Spot | null {
-    return this.below(x, SKY, z, SKY * 2);
+    const room = this.collider.openings?.floorAt(x, z) ?? null;
+
+    return room === null ? this.below(x, SKY, z, SKY * 2) : this.below(x, room + ROOM, z, ROOM * 2);
   }
 
   /** Paving close below a point, also under a roof or an umbrella. */

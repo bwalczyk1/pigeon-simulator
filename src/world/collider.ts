@@ -2,6 +2,7 @@ import { BufferAttribute, BufferGeometry, DoubleSide, Ray, Triangle, Vector3 } f
 import { MeshBVH } from "three-mesh-bvh";
 import type { GeometryPool } from "./geometry-pool.ts";
 import type { CollisionData } from "./geometry.worker.ts";
+import type { Openings } from "./opening.ts";
 import type { MapManifest } from "./tile-format.ts";
 
 /** The scanned city, the smooth paving of streets and squares, a parked car or one of our other small models. */
@@ -27,6 +28,9 @@ interface Part {
   kind: SurfaceKind;
 }
 
+/** Metres behind a surface at which a ray goes on. */
+const PASSING = 1e-3;
+
 const localRay = new Ray();
 const localCenter = new Vector3();
 const closest = new Vector3();
@@ -34,7 +38,13 @@ const push = new Vector3();
 
 /** Static world geometry for ray and sphere queries. */
 export class Collider {
+  /** Where the scanned city has to be ignored. */
+  readonly openings: Openings | null;
   private readonly parts: Part[] = [];
+
+  constructor(openings: Openings | null = null) {
+    this.openings = openings;
+  }
 
   addGeometry(geometry: BufferGeometry, offset = new Vector3(), kind: SurfaceKind = "city"): void {
     this.parts.push({ geometry, offset, bvh: new MeshBVH(geometry), kind });
@@ -49,20 +59,18 @@ export class Collider {
   raycast(origin: Vector3, direction: Vector3, maxDistance: number): SurfaceHit | null {
     let best: SurfaceHit | null = null;
 
-    for (const { offset, bvh, geometry, kind } of this.parts) {
-      localRay.origin.copy(origin).sub(offset);
-      localRay.direction.copy(direction);
-      // Both sides count: scanned surfaces are not reliably closed.
-      const hit = bvh.raycastFirst(localRay, DoubleSide, 0, best?.distance ?? maxDistance);
+    for (const part of this.parts) {
+      const hit = this.cast(part, origin, direction, best?.distance ?? maxDistance);
 
-      if (hit && hit.distance <= (best?.distance ?? maxDistance)) {
-        const normal = triangleNormal(geometry, hit.faceIndex!);
+      if (hit) {
+        const normal = triangleNormal(part.geometry, hit.face);
 
         if (normal.dot(direction) > 0) {
           normal.negate();
         }
 
-        best = { kind, point: hit.point.clone().add(offset), normal, distance: hit.distance };
+        const point = origin.clone().addScaledVector(direction, hit.distance);
+        best = { kind: part.kind, point, normal, distance: hit.distance };
       }
     }
 
@@ -71,12 +79,7 @@ export class Collider {
 
   /** Tells whether nothing but our own models lies in a direction. */
   isClear(origin: Vector3, direction: Vector3, distance: number): boolean {
-    return this.parts.every(({ offset, bvh, kind }) => {
-      localRay.origin.copy(origin).sub(offset);
-      localRay.direction.copy(direction);
-
-      return kind === "prop" || kind === "car" || bvh.raycastFirst(localRay, DoubleSide, 0, distance) === null;
-    });
+    return this.parts.every((part) => part.kind === "prop" || part.kind === "car" || !this.cast(part, origin, direction, distance));
   }
 
   /** Deepest contact of a sphere with the world, or null when it is free. */
@@ -84,7 +87,8 @@ export class Collider {
     let depth = 0;
     let normal: Vector3 | null = null;
 
-    for (const { offset, bvh } of this.parts) {
+    for (const { offset, bvh, kind } of this.parts) {
+      const openings = kind === "city" ? this.openings : null;
       localCenter.copy(center).sub(offset);
 
       bvh.shapecast({
@@ -94,6 +98,10 @@ export class Collider {
           triangle.closestPointToPoint(localCenter, closest);
           push.copy(localCenter).sub(closest);
           const distance = push.length();
+
+          if (openings?.contains(closest.x + offset.x, closest.y + offset.y, closest.z + offset.z)) {
+            return false;
+          }
 
           if (radius - distance > depth && distance > 1e-6) {
             depth = radius - distance;
@@ -144,6 +152,39 @@ export class Collider {
   /** Height of the highest surface below a point. */
   groundBelow(point: Vector3, maxDistance = 200): SurfaceHit | null {
     return this.raycast(point, DOWN, maxDistance);
+  }
+
+  /** The first triangle of a part on the way, passing through the openings of the city. */
+  private cast(
+    { offset, bvh, kind }: Part,
+    origin: Vector3,
+    direction: Vector3,
+    maxDistance: number,
+  ): { distance: number; face: number } | null {
+    const openings = kind === "city" ? this.openings : null;
+    localRay.origin.copy(origin).sub(offset);
+    localRay.direction.copy(direction);
+    let travelled = 0;
+
+    while (travelled < maxDistance) {
+      // Both sides count: scanned surfaces are not reliably closed.
+      const hit = bvh.raycastFirst(localRay, DoubleSide, 0, maxDistance - travelled);
+
+      if (!hit) {
+        return null;
+      }
+
+      const { x, y, z } = hit.point;
+
+      if (!openings?.contains(x + offset.x, y + offset.y, z + offset.z)) {
+        return { distance: travelled + hit.distance, face: hit.faceIndex! };
+      }
+
+      travelled += hit.distance + PASSING;
+      localRay.origin.copy(hit.point).addScaledVector(direction, PASSING);
+    }
+
+    return null;
   }
 
   /** Loads collision geometry of all tiles, the ones closest to `start` first. */

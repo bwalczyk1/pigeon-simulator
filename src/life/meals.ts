@@ -1,7 +1,7 @@
 import { Color, DynamicDrawUsage, Group, InstancedMesh, Matrix4, Quaternion, Vector3 } from "three";
 import { mergeVertices } from "three/addons/utils/BufferGeometryUtils.js";
 import { join, lump, randomFrom, ring } from "../props/parts.ts";
-import type { PropLayout } from "../world/prop-layout.ts";
+import type { Place, PropLayout } from "../world/prop-layout.ts";
 import { SHADE } from "../world/shade.ts";
 import { createOutlineMaterial, createToonMaterial } from "../world/toon.ts";
 import { Decals } from "./decals.ts";
@@ -226,8 +226,8 @@ export class Meals {
 
 const WHITE = new Color("#ffffff");
 
-/** Places with food on the map: pretzel carts, some café tables and the steps of the monument. */
-export function mealSources(layout: PropLayout, random: () => number = Math.random): Source[] {
+/** Places with food on the map: pretzel carts, some café tables, the steps of the monument and the given ones. */
+export function mealSources(layout: PropLayout, others: readonly Place[] = [], random: () => number = Math.random): Source[] {
   const source = (at: { x: number; y: number; z: number }, nearest: number, farthest: number, kind: MealKind): Source => ({
     x: at.x,
     y: at.y,
@@ -247,6 +247,7 @@ export function mealSources(layout: PropLayout, random: () => number = Math.rand
     ]),
     ...layout.cafeUmbrellas.filter((_, index) => index % 9 === 0).map((table) => source(table, 0.9, 2.2, "crumbs")),
     ...[0, 1, 2, 3].map(() => source(layout.monument, 11, 17, "crumbs")),
+    ...others.map((at, index) => source(at, 0.2, 2.4, index % 2 === 0 ? "pretzel" : "crumbs")),
     source(layout.fountain, layout.fountain.size * 0.75, layout.fountain.size + 2, "pretzel"),
   ];
 }

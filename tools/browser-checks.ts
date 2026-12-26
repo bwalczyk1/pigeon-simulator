@@ -196,6 +196,32 @@ const CHECKS: Record<string, (layout: PropLayout) => string | Promise<string>> =
     return "8 of 8";
   },
 
+  "5c the Cloth Hall can be flown through along and across"() {
+    // Places in front of the gates.
+    const gates = { north: [28, -64.9], south: [-29.7, 40.3], west: [-23.8, -26], east: [18.3, -0.8] } as const;
+    const times: string[] = [];
+
+    for (const [from, to] of [["north", "south"], ["south", "north"], ["west", "east"], ["east", "west"]] as const) {
+      const [x, z] = gates[from];
+      const [endX, endZ] = gates[to];
+      const yaw = Math.atan2(x - endX, z - endZ);
+      start(x, 4.2, z, yaw, 12);
+      let time = 0;
+
+      for (; time < 20 && Math.hypot(body.position.x - endX, body.position.z - endZ) > 2 && body.mode === "flying"; time += 0.05) {
+        view.yaw = Math.atan2(body.position.x - endX, body.position.z - endZ);
+        view.pitch = (4.2 - body.position.y) * 0.2;
+        game.simulate(0.05, "KeyW");
+      }
+
+      const left = Math.hypot(body.position.x - endX, body.position.z - endZ);
+      expect(left <= 2, `${from} to ${to}: ${body.mode} ${left.toFixed(0)} m before the end`);
+      times.push(`${from} to ${to} ${time.toFixed(0)} s`);
+    }
+
+    return times.join(", ");
+  },
+
   "6 people walk on the paving only"() {
     start(75, 40, 25);
     game.simulate(0.1);

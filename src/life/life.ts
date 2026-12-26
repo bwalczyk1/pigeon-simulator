@@ -2,6 +2,7 @@ import { Color, Group, type Scene, Vector3 } from "three";
 import type { Pigeon } from "../pigeon/pigeon.ts";
 import { directionOf, type PigeonBody } from "../pigeon/pigeon-body.ts";
 import { TUNING } from "../pigeon/tuning.ts";
+import { CLOTH_HALL_FOOD } from "../props/cloth-hall.ts";
 import type { QualityLevel } from "../settings.ts";
 import type { SurfaceHit } from "../world/collider.ts";
 import type { PropLayout } from "../world/prop-layout.ts";
@@ -87,7 +88,7 @@ export class Life {
 
     void world.square?.layout.then((layout) => {
       this.layout = layout;
-      this.meals = new Meals(this.ground, mealSources(layout));
+      this.meals = new Meals(this.ground, mealSources(layout, CLOTH_HALL_FOOD));
       this.group.add(this.meals.group);
     });
   }

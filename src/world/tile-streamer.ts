@@ -12,6 +12,7 @@ import type { GeometryPool } from "./geometry-pool.ts";
 import { chooseLevel, distanceToTile, farLevel, type LodSettings } from "./lod.ts";
 import { createMapMaterial } from "./map-material.ts";
 import { type MapTextures, textureSize } from "./map-textures.ts";
+import type { Openings } from "./opening.ts";
 import { NEXT_CHANCE } from "./retry.ts";
 import { type MapManifest, POSITION_STEP, type TileInfo } from "./tile-format.ts";
 import { createTexturedGeometry, createTileGeometry } from "./tile-geometry.ts";
@@ -46,9 +47,11 @@ export class TileStreamer {
   private readonly manifest: MapManifest;
   private readonly pool: GeometryPool;
   private readonly settings: LodSettings;
+  private readonly openings: Openings;
   private loads = 0;
 
-  constructor(textures: MapTextures, manifest: MapManifest, pool: GeometryPool, settings: LodSettings) {
+  constructor(textures: MapTextures, manifest: MapManifest, pool: GeometryPool, settings: LodSettings, openings: Openings) {
+    this.openings = openings;
     this.textures = textures;
     this.manifest = manifest;
     this.pool = pool;
@@ -64,7 +67,7 @@ export class TileStreamer {
       failed: new Map<number, number>(),
     }));
 
-    this.group.add(this.createWarmUpMesh());
+    this.group.add(this.createWarmUpMesh(null), this.createWarmUpMesh(openings));
   }
 
   /** Share of tiles that already show the level they should, 0..1. */
@@ -127,10 +130,12 @@ export class TileStreamer {
 
     const buffer = createTexturedGeometry(geometry);
 
+    const openings = this.openingsIn(info);
+
     const materials = source.groups.map((group, index) => {
       buffer.addGroup(group.start, group.count, index);
 
-      return createMapMaterial({ map: textures[index] });
+      return createMapMaterial({ map: textures[index] }, openings);
     });
 
     return this.createMesh(info, buffer, materials);
@@ -150,21 +155,26 @@ export class TileStreamer {
     const buffer = createTileGeometry(geometry);
     buffer.setAttribute("color", new BufferAttribute(colors, 3, true));
 
-    return this.createMesh(info, buffer, createMapMaterial({ vertexColors: true }));
+    return this.createMesh(info, buffer, createMapMaterial({ vertexColors: true }, this.openingsIn(info)));
+  }
+
+  private openingsIn({ center }: TileInfo): Openings | null {
+    // Roofs and trees of a tile reach a little beyond its square.
+    return this.openings.touches(center.x, center.z, this.manifest.tileSize / 2 + 5) ? this.openings : null;
   }
 
   /**
-   * An invisible triangle that uses the shader of textured tiles from the first frame on. Preparing a shader
+   * An invisible triangle that uses a shader of textured tiles from the first frame on. Preparing a shader
    * stops drawing for about a second, which must not happen when the first tile gets its textures.
    */
-  private createWarmUpMesh(): Mesh {
+  private createWarmUpMesh(openings: Openings | null): Mesh {
     const map = new DataTexture(new Uint8Array(4), 1, 1);
     map.colorSpace = SRGBColorSpace;
     map.needsUpdate = true;
 
     const geometry = createTexturedGeometry({ vertices: new ArrayBuffer(3 * 12), indices: new Uint32Array(3) });
 
-    const mesh = new Mesh(geometry, createMapMaterial({ map }));
+    const mesh = new Mesh(geometry, createMapMaterial({ map }, openings));
     mesh.frustumCulled = false;
 
     return mesh;

@@ -1,4 +1,5 @@
 import { MeshBasicMaterial, type MeshBasicMaterialParameters } from "three";
+import { OPENING_FRAGMENT, type Openings } from "./opening.ts";
 
 /** Shared by all map materials, so the look can be tuned live. */
 export const MAP_LOOK = {
@@ -33,9 +34,9 @@ export const lookUniforms = () => ({
 
 /**
  * The photographs already contain sunlight and shadows, so the map is unlit.
- * Colours are pushed towards a bright, cartoon-like palette.
+ * Colours are pushed towards a bright, cartoon-like palette. Nothing is drawn within `openings`.
  */
-export function createMapMaterial(parameters: MeshBasicMaterialParameters): MeshBasicMaterial {
+export function createMapMaterial(parameters: MeshBasicMaterialParameters, openings: Openings | null = null): MeshBasicMaterial {
   const material = new MeshBasicMaterial({ toneMapped: false, ...parameters });
 
   material.onBeforeCompile = (shader) => {
@@ -44,9 +45,31 @@ export function createMapMaterial(parameters: MeshBasicMaterialParameters): Mesh
     shader.fragmentShader = shader.fragmentShader
       .replace("#include <common>", `#include <common>\n${LOOK_UNIFORMS}`)
       .replace("#include <color_fragment>", `#include <color_fragment>\n${LOOK_FRAGMENT}`);
+
+    if (openings) {
+      Object.assign(shader.uniforms, openings.uniforms());
+
+      shader.vertexShader = shader.vertexShader
+        .replace("#include <common>", "#include <common>\nvarying vec3 openingPlace;")
+        .replace("#include <project_vertex>", "#include <project_vertex>\nopeningPlace = (modelMatrix * vec4(transformed, 1.0)).xyz;");
+
+      shader.fragmentShader = shader.fragmentShader
+        .replace(
+          "#include <common>",
+          /* glsl */ `
+            #include <common>
+            #define OPENINGS ${openings.count}
+            uniform vec4 openingLines[OPENINGS];
+            uniform vec4 openingSizes[OPENINGS];
+            varying vec3 openingPlace;
+          `,
+        )
+        .replace("#include <map_fragment>", `${OPENING_FRAGMENT}\n#include <map_fragment>`);
+    }
   };
 
-  material.customProgramCacheKey = () => "map";
+  // Discarding costs graphics cards of phones a lot, so only the tiles that need it do it.
+  material.customProgramCacheKey = () => (openings ? "map-with-openings" : "map");
 
   return material;
 }

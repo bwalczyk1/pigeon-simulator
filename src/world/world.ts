@@ -1,4 +1,5 @@
 import { DirectionalLight, HemisphereLight, type Scene, type Vector3, type WebGLRenderer } from "three";
+import { CLOTH_HALL_OPENINGS, ClothHall } from "../props/cloth-hall.ts";
 import type { Settings } from "../settings.ts";
 import { Collider } from "./collider.ts";
 import { GeometryPool } from "./geometry-pool.ts";
@@ -14,10 +15,11 @@ import { TileStreamer } from "./tile-streamer.ts";
 
 /** Everything static: the scanned city, the sky and collisions. */
 export class World {
-  readonly collider = new Collider();
+  readonly collider = new Collider(CLOTH_HALL_OPENINGS);
   readonly tiles: TileStreamer;
   readonly square: Square | null;
   readonly streets: Streets;
+  private readonly hall = new ClothHall();
   readonly manifest: MapManifest;
   collisionTiles = 0;
   /** Lights only our own models; the scanned map is unlit. */
@@ -40,12 +42,12 @@ export class World {
     this.lod = { distances: settings.level.tileDistances, hysteresis: 20 };
     this.pool = new GeometryPool(baseUrl);
     this.textures = new MapTextures(renderer, baseUrl);
-    this.tiles = new TileStreamer(this.textures, manifest, this.pool, this.lod);
+    this.tiles = new TileStreamer(this.textures, manifest, this.pool, this.lod, CLOTH_HALL_OPENINGS);
     this.square = manifest.square ? new Square(manifest.square, baseUrl, this.pool, this.textures) : null;
     this.streets = new Streets(manifest, this.pool, this.textures);
     this.sky = new Sky(scene);
     this.sun.position.copy(SUN_DIRECTION);
-    scene.add(this.tiles.group, this.streets.group, this.sun, new HemisphereLight("#dfeaff", "#b9b0a4", 1.6));
+    scene.add(this.tiles.group, this.streets.group, this.hall.group, this.sun, new HemisphereLight("#dfeaff", "#b9b0a4", 1.6));
 
     if (this.square) {
       scene.add(this.square.group);
@@ -89,6 +91,7 @@ export class World {
   async loadCollisions(start: Vector3): Promise<void> {
     await this.square?.loadCollision(this.collider);
     await this.streets.loadCollisions(this.collider);
+    this.hall.addTo(this.collider);
 
     await this.collider.loadMap(this.manifest, this.pool, start, (done) => {
       this.collisionTiles = done;
@@ -105,6 +108,7 @@ export class World {
     this.tiles.update(viewpoint);
     this.streets.update(viewpoint);
     this.square?.update(viewpoint, level);
+    this.hall.update(viewpoint, level.propDistance);
     this.sky.update(viewpoint);
   }
 }
