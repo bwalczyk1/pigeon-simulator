@@ -1,5 +1,7 @@
 import { type BufferGeometry, Group, type Material, MathUtils, Mesh, type Object3D } from "three";
+import { isWinter } from "../world/season.ts";
 import { createOutlineMaterial, createToonMaterial } from "../world/toon.ts";
+import { SantaHat } from "./santa-hat.ts";
 import { createEye, createHead, createLeg, createNeck, createTailFeather, createTorso } from "./shapes.ts";
 import { MOUNT_HEIGHT, Wing, type WingPose } from "./wing.ts";
 
@@ -34,8 +36,9 @@ export class PigeonModel {
   private readonly wings = [new Wing(1), new Wing(-1)];
   private readonly wingMounts: Group[] = [];
   private readonly wingPose: WingPose = { shoulder: 0, bend: 0, twist: 0, fold: 1, sweep: 0 };
-  private readonly toon = createToonMaterial();
+  private readonly toon = createToonMaterial("none", 0.42);
   private readonly outline = createOutlineMaterial();
+  private readonly hat = new SantaHat([this.toon, this.outline]);
   private time = 0;
   /** Number of downstrokes so far. */
   beats = 0;
@@ -62,6 +65,7 @@ export class PigeonModel {
 
     this.head.position.set(0, 0.095, 0);
     this.addPart(this.head, createHead());
+    this.head.add(this.hat.object);
     this.neck.add(this.head);
 
     for (const side of [1, -1]) {
@@ -131,6 +135,13 @@ export class PigeonModel {
     const height = 1 - this.squash + breath;
     this.torso.scale.set(1 + this.squash * 0.5, height, 1 + this.squash * 0.5);
     this.torso.position.y = pose.grounded ? (height - 1) * 0.12 : 0;
+
+    this.hat.object.visible = isWinter();
+
+    if (this.hat.object.visible) {
+      this.head.updateWorldMatrix(true, false);
+      this.hat.update(this.head.matrixWorld, pose.speed, dt);
+    }
   }
 
   private addPart(parent: Group, geometry: BufferGeometry, outlined = true): Mesh[] {
