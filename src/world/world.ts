@@ -77,9 +77,13 @@ export class World {
     };
   }
 
+  static manifestUrl(mapId: string): string {
+    return `${import.meta.env.BASE_URL}maps/${mapId}/manifest.json`;
+  }
+
   static async load(renderer: WebGLRenderer, scene: Scene, mapId: string, settings: Settings): Promise<World> {
     const baseUrl = `${import.meta.env.BASE_URL}maps/${mapId}`;
-    const response = await retry(() => fetch(`${baseUrl}/manifest.json`));
+    const response = await retry(() => fetch(World.manifestUrl(mapId)));
 
     if (!response.ok || !response.headers.get("content-type")?.includes("json")) {
       throw new Error(`map ${mapId} is not built, run "npm run map:build"`);

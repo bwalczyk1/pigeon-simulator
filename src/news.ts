@@ -1,0 +1,77 @@
+import { load, save, type Store } from "./storage.ts";
+
+export interface News {
+  /** Version of the game that brought it. */
+  version: string;
+  changes: [icon: string, text: string][];
+}
+
+/**
+ * What players who come back should know, the newest version first. Add an entry before a release that is worth
+ * telling about; it does not have to be there for every version.
+ */
+export const NEWS: readonly News[] = [
+  {
+    version: "0.3.0",
+    changes: [
+      ["🎺", "Z wieży Mariackiej słychać hejnał. Ciekawe, czy da się go przerwać…"],
+      ["🏛️", "Przez Sukiennice można przelecieć: wzdłuż i w poprzek"],
+      ["🥨", "Trafiony albo potrącony turysta upuszcza obwarzanek. Smacznego!"],
+      ["😋", "W żółtym okręgu gołąb je sam, bez żadnego klawisza"],
+      ["🛬", "Dotknięcie ziemi, dachu albo ławki to od razu lądowanie"],
+    ],
+  },
+];
+
+const KEY = "pigeon-simulator.news";
+/** Written by versions that did not remember which news were seen. */
+const OLDER_KEYS = ["pigeon-simulator.settings", "pigeon-simulator.records"];
+
+/** Whether the first version is newer than the second one. */
+export function isNewer(version: string, other: string): boolean {
+  const [a, b] = [version, other].map((text) => text.split(".").map(Number));
+  const index = a.findIndex((part, i) => part !== (b[i] ?? 0));
+
+  return index >= 0 && a[index] > (b[index] ?? 0);
+}
+
+/** Whether the browser already has a file, without asking the network for it. */
+export async function isDownloaded(url: string): Promise<boolean> {
+  try {
+    return (await fetch(url, { cache: "only-if-cached", mode: "same-origin" })).ok;
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * News for somebody who has played an older version, once. Settings, records or a downloaded map give away players
+ * from the time before the seen version was saved. `hasMap` is only asked when nothing else helps.
+ */
+export async function takeNews(
+  store: Store | null,
+  hasMap: () => Promise<boolean>,
+  news: readonly News[] = NEWS,
+): Promise<readonly News[]> {
+  const [newest] = news;
+
+  if (!store || !newest) {
+    return [];
+  }
+
+  const { seen } = load(store, KEY, { seen: "" });
+  const isReturning = seen !== "" || OLDER_KEYS.some((key) => store.getItem(key) !== null) || (await hasMap());
+
+  if (seen === newest.version) {
+    return [];
+  }
+
+  save(store, KEY, { seen: newest.version });
+
+  // Where nothing can be saved, the same news would come up on every visit.
+  if (!isReturning || load(store, KEY, { seen: "" }).seen !== newest.version) {
+    return [];
+  }
+
+  return seen === "" ? [newest] : news.filter(({ version }) => isNewer(version, seen));
+}

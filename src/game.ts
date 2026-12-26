@@ -7,6 +7,7 @@ import { Resolution } from "./engine/resolution.ts";
 import { Sound } from "./engine/sound.ts";
 import { Feedback } from "./feedback.ts";
 import { type Actions, Life } from "./life/life.ts";
+import { isDownloaded, type News, takeNews } from "./news.ts";
 import { Pigeon } from "./pigeon/pigeon.ts";
 import { TUNING } from "./pigeon/tuning.ts";
 import { Records } from "./records.ts";
@@ -19,6 +20,8 @@ import { Hud, type HudState } from "./ui/hud.ts";
 import { Menu } from "./ui/menu.ts";
 import { TouchButtons } from "./ui/touch-buttons.ts";
 import { World } from "./world/world.ts";
+
+const MAP = "krakow-rynek";
 
 /** East side of the square, looking west at the Cloth Hall. */
 const START = { position: new Vector3(75, 14, 25), yaw: 1.25 };
@@ -68,6 +71,7 @@ export class Game {
     scene: Scene,
     world: World,
     settings: Settings,
+    news: readonly News[],
   ) {
     this.settings = settings;
     this.renderer = renderer;
@@ -90,6 +94,10 @@ export class Game {
       quit: () => this.quit(),
     });
 
+    if (news.length > 0) {
+      this.menu.showNews(news);
+    }
+
     this.debugPanel = new DebugPanel(ui);
     this.restart();
     this.applySettings();
@@ -100,8 +108,10 @@ export class Game {
     const renderer = new WebGLRenderer({ canvas, antialias: true, powerPreference: "high-performance" });
     const scene = new Scene();
     const settings = new Settings(browserStore(), matchMedia("(pointer: coarse)").matches);
-    const world = await World.load(renderer, scene, "krakow-rynek", settings);
-    const game = new Game(canvas, ui, renderer, scene, world, settings);
+    // Has to look for the map of an earlier visit before this one downloads it.
+    const news = await takeNews(browserStore(), () => isDownloaded(World.manifestUrl(MAP)));
+    const world = await World.load(renderer, scene, MAP, settings);
+    const game = new Game(canvas, ui, renderer, scene, world, settings, news);
     void world.loadCollisions(START.position);
     startLoop(game);
 

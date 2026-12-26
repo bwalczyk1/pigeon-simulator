@@ -1,3 +1,4 @@
+import { type News, NEWS } from "../news.ts";
 import type { Records } from "../records.ts";
 import { ROUND_TIME, type RoundKind } from "../round.ts";
 import type { Settings, SettingValues } from "../settings.ts";
@@ -49,13 +50,17 @@ export interface MenuActions {
   quit(): void;
 }
 
-/** Everything the player sees when not flying: start, pause, result and settings. */
+/** Everything the player sees when not flying: news, start, pause, result and settings. */
 export class Menu {
   private readonly root = element("section", "menu");
   private readonly head = element("div", "menu-head");
   private readonly actions = element("div", "menu-actions");
   private readonly bar = element("div", "progress");
+  private readonly news = element("div", "news");
   private readonly controls = element("ul", "controls");
+  private readonly sections: HTMLElement;
+  /** Buttons that need the city. */
+  private flights: HTMLButtonElement[] = [];
   private readonly records: Records;
   private readonly mapName: string;
   private readonly handlers: MenuActions;
@@ -67,14 +72,16 @@ export class Menu {
     this.records = records;
     this.handlers = handlers;
 
-    this.root.append(
-      this.head,
-      this.actions,
-      this.bar,
+    this.sections = element(
+      "div",
+      "",
       section("Sterowanie", this.controls, true),
       section("Ustawienia", createSettings(settings)),
+      section(`Co nowego w wersji ${NEWS[0].version}`, createNews(NEWS[0])),
       section("Źródła i licencje", createCredits()),
     );
+
+    this.root.append(this.head, this.news, this.actions, this.bar, this.sections);
 
     parent.append(this.root);
     this.usesTouch = false;
@@ -96,16 +103,27 @@ export class Menu {
     }
   }
 
+  /** Tells a player who comes back what has changed, before the start. */
+  showNews(news: readonly News[]): void {
+    this.show("Co nowego? 🎉", `Gołąb nauczył się paru rzeczy, odkąd Cię nie było. Wersja ${news[0].version}:`);
+    this.news.replaceChildren(...news.map(createNews));
+    this.news.hidden = false;
+    this.sections.hidden = true;
+    this.flights = [];
+    this.actions.replaceChildren(button("Super, lecimy dalej!", () => this.showStart(), "primary"));
+  }
+
   showStart(): void {
     const { points } = this.records;
     this.show("Pigeon Simulator", this.mapName, points > 0 ? `Rekord rundy: ${format(points)} pkt` : "");
     this.starting = true;
 
-    this.actions.replaceChildren(
+    this.flights = [
       button(`Runda na punkty (${ROUND_TIME / 60}\u00a0min)`, () => this.handlers.play("timed"), "primary"),
       button("Lot bez limitu czasu", () => this.handlers.play("free")),
-    );
+    ];
 
+    this.actions.replaceChildren(...this.flights);
     this.setProgress(this.progress);
   }
 
@@ -144,7 +162,7 @@ export class Menu {
     this.bar.style.setProperty("--progress", String(progress));
     this.bar.textContent = `Wczytuję miasto… ${Math.round(progress * 100)}%`;
 
-    for (const item of this.actions.querySelectorAll("button")) {
+    for (const item of this.flights) {
       item.disabled = !ready;
     }
   }
@@ -152,6 +170,8 @@ export class Menu {
   private show(title: string, ...lines: string[]): void {
     this.root.hidden = false;
     this.root.scrollTop = 0;
+    this.news.hidden = true;
+    this.sections.hidden = false;
     this.head.replaceChildren(element("h1", "", title), ...lines.filter(Boolean).map((line) => element("p", "", line)));
   }
 }
@@ -163,6 +183,10 @@ function section(title: string, content: HTMLElement, open = false): HTMLElement
   details.open = open;
 
   return details;
+}
+
+function createNews({ changes }: News): HTMLElement {
+  return element("ul", "changes", ...changes.map(([icon, text]) => element("li", "", element("span", "icon", icon), element("span", "", text))));
 }
 
 function createSettings(settings: Settings): HTMLElement {
