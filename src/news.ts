@@ -12,6 +12,15 @@ export interface News {
  */
 export const NEWS: readonly News[] = [
   {
+    version: "0.5.0",
+    changes: [
+      ["🎄", "Na Rynku jest świąteczny wieczór: pada śnieg, świecą latarnie i stoi 15-metrowa choinka"],
+      ["🛖", "Między Sukiennicami a Wieżą Ratuszową stanął jarmark: ponad 100 straganów, szopka i karuzela"],
+      ["🎅", "Gołąb dostał czapkę Mikołaja, a turyści ciepłe kurtki"],
+      ["☀️", "Wolisz słońce? Przełącz na zwykły dzień w menu"],
+    ],
+  },
+  {
     version: "0.4.0",
     changes: [
       ["🐴", "Wokół Rynku jeżdżą dorożki. Usiądź na którejś i się przejedź"],
