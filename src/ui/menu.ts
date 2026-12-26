@@ -1,4 +1,4 @@
-import { type News, NEWS } from "../news.ts";
+import { introOf, type News, NEWS } from "../news.ts";
 import type { Records } from "../records.ts";
 import { ROUND_TIME, type RoundKind } from "../round.ts";
 import type { Settings, SettingValues } from "../settings.ts";
@@ -108,7 +108,7 @@ export class Menu {
 
   /** Tells a player who comes back what has changed, before the start. */
   showNews(news: readonly News[]): void {
-    this.show("Co nowego? 🎉", `Gołąb nauczył się paru rzeczy, odkąd Cię nie było. Wersja ${news[0].version}:`);
+    this.show("Co nowego? 🎉", `${introOf(news[0])} Wersja ${news[0].version}:`);
     this.news.replaceChildren(...news.map(createNews));
     this.news.hidden = false;
     this.sections.hidden = true;

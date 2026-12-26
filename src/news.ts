@@ -3,8 +3,15 @@ import { load, save, type Store } from "./storage.ts";
 export interface News {
   /** Version of the game that brought it. */
   version: string;
+  /** Sentence above the list, if this version deserves its own. */
+  intro?: string;
   changes: [icon: string, text: string][];
 }
+
+/** Fits every version. */
+const INTRO = "Od Twojej ostatniej wizyty sporo się wydarzyło.";
+
+export const introOf = ({ intro = INTRO }: News): string => intro;
 
 /**
  * What players who come back should know, the newest version first. Add an entry before a release that is worth
@@ -13,6 +20,7 @@ export interface News {
 export const NEWS: readonly News[] = [
   {
     version: "0.5.0",
+    intro: "Na Rynku zrobiło się świątecznie.",
     changes: [
       ["🎄", "Na Rynku jest świąteczny wieczór: pada śnieg, świecą latarnie i stoi 15-metrowa choinka"],
       ["🛖", "Między Sukiennicami a Wieżą Ratuszową stanął jarmark: ponad 100 straganów, szopka i karuzela"],

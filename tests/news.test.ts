@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { isNewer, NEWS, type News, takeNews } from "../src/news.ts";
+import { introOf, isNewer, NEWS, type News, takeNews } from "../src/news.ts";
 import { Settings } from "../src/settings.ts";
 import type { Store } from "../src/storage.ts";
 
@@ -65,5 +65,10 @@ describe("news", () => {
       expect(changes.length).toBeGreaterThan(0);
       expect(i === 0 || isNewer(NEWS[i - 1].version, version)).toBe(true);
     }
+  });
+
+  it("have a sentence above them that fits, also when the version has none of its own", () => {
+    expect(introOf({ ...entry("0.6.0"), intro: "Something special." })).toBe("Something special.");
+    expect(introOf(entry("0.6.0")).length).toBeGreaterThan(10);
   });
 });
