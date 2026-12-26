@@ -1,99 +1,104 @@
 # Pigeon Simulator
 
-A browser game in which you are a pigeon in a real city. The first map is the Main Market Square in Kraków.
+A 3D browser game in which you are a pigeon in the real Main Market Square of Kraków: you fly between the towers, land
+on Mickiewicz's head, steal pretzels and drop what pigeons drop on tourists.
 
-## Running
+**[Play it here](https://bwalczyk1.github.io/pigeon-simulator/)**, on a computer or a phone. The game itself is in Polish.
+
+![The pigeon above the Main Market Square, in front of St. Mary's Basilica](docs/images/square.jpg)
+
+It is written in TypeScript with [Three.js](https://threejs.org), without a game or physics engine. The city comes from
+an official 3D scan; the pigeons, people, cars, stalls, buildings' insides and all sounds are made by the code, so there
+are no model, image or audio files besides the map.
+
+## How it is made
+
+### The city
+
+The Polish mapping agency publishes a textured 3D mesh of whole cities, computed from aerial photographs. It looks good
+from an aeroplane, but not to a pigeon: walls are lumpy, and people, cars, umbrellas and stalls are melted together with
+the ground. A set of scripts in `tools/map` turns 16 sheets of it (800 x 800 m, about 715 MB) into the map of the game:
+
+- The noisy points of the scan are moved onto the planes of the walls and roofs they belong to.
+- The square and all streets are cut out. The scripts find the bare ground below, paint over everything that stood on it
+  in the photographs and lay a smooth surface with that picture.
+- Parked cars, umbrellas, trees and stalls are recognised in the scan and in the photographs, with their size and
+  colour. Lamps, benches and outlines of buildings come from OpenStreetMap. The game puts its own models in these places.
+- Every tile is stored in three levels of detail: full textures, half-size textures, and colours of vertices only.
+  Textures are compressed for the graphics card (KTX2), and there is a simpler mesh for collisions.
+
+The game loads the levels by distance, decodes geometry in web workers and uploads textures in small pieces, so that
+flying does not stutter.
+
+### The look
+
+The photographs already contain sunlight and shadows, so the city is drawn without any lighting, in brighter colours.
+Everything else has cartoon shading and contours, with the sun where it stood when the photographs were taken. Shadows
+of things that never move are drawn once and merged with the photographed ones instead of darkening them twice.
+
+The scan knows only closed walls. Where one can really go through a building, an arched way is cut out of the picture
+and of the collisions while the game runs, and the inside is built behind it, like the hall of the Cloth Hall:
+
+![The pigeon flying through the Cloth Hall](docs/images/cloth-hall.jpg)
+
+### The pigeon
+
+Flight is a small model of its own: lift grows with speed, diving trades height for speed, flapping adds energy and
+turning carves a curve. The tests check, for example, that gliding never gains energy. The pigeon is a sphere for the
+city, which is searched with a bounding volume hierarchy, and it moves in fixed steps of 1/60 s, so it behaves the same
+on every device. All parameters that decide how flying feels are in one file, `src/pigeon/tuning.ts`.
+
+### The life around it
+
+People and other pigeons live around the player and find their ways by asking the collision geometry where the ground
+is and what stands in the way. All of one kind are drawn at once, and their limbs move in the vertex shader, which keeps
+150 people and a flock cheap. They react: people duck, complain, run away and drop their pretzels, and flocks take off.
+
+### The sound
+
+Everything that can be heard is synthesised with the Web Audio API: wings, wind, the murmur of the crowd, and a trumpet
+that sounds different from far away.
+
+### Testing
+
+Unit tests cover the rules, the flight, the collisions and the map scripts. A second set of checks plays the running
+game from the browser console, without waiting for real time: it lands on every kind of model, flies through the Cloth
+Hall or uses the touch controls. GitHub Actions run the tests and the build after every push.
+
+## Where to find what
+
+| Folder | Content |
+|---|---|
+| `src/engine` | game loop, input, cameras, sound |
+| `src/world` | loading and drawing the map, collisions |
+| `src/pigeon` | flight, walking, model and animation of the player |
+| `src/life` | people, flocks, food, droppings and points |
+| `src/props` | models made by code: monument, stalls, cars, lamps, the Cloth Hall |
+| `src/ui` | menu, display and buttons for phones |
+| `tools/map` | scripts that build the map from the source data |
+| `maps` | which part of the world to build |
+| `tests`, `docs` | unit tests, the checklist for the browser and plans |
+
+## Running it locally
+
+The map is not in the repository, so it has to be built once. This needs Node.js 24, macOS for the texture tools, and
+about half an hour, most of it for compressing textures.
 
 ```sh
 npm install
-npm run setup       # unpacks the Khronos KTX tools into tools/bin (macOS)
-npm run map:build   # downloads about 715 MB of source data and builds the map
+npm run setup       # unpacks the Khronos texture tools into tools/bin
+npm run map:build   # downloads the source data and builds the map; can be interrupted
 npm run dev
 ```
 
-The first map build takes about half an hour, almost all of it spent on compressing textures. It can be interrupted:
-finished downloads and textures are skipped the next time. `npm run map:build -- --geometry-only` rebuilds just the
-geometry, the streets and what stands on them in about four minutes.
-
-`npm test` runs the unit tests, [docs/verification.md](docs/verification.md) describes the checks in the browser, `npm run build` type-checks and creates a production build.
-
-## Publishing
-
-Every push to `main` is tested and built. A new version is published at <https://bwalczyk1.github.io/pigeon-simulator/>
-only by a version tag, or by starting the `release` workflow by hand in the Actions tab:
-
-```sh
-npm version minor -m "released version %s"
-git push --follow-tags
-```
-
-If something fails, the previous version stays online.
-
-Building the map takes too long for GitHub. After changing it, run
-
-```sh
-npm run map:publish
-```
-
-which uploads `public/maps` to the `map` release (needs the [GitHub CLI](https://cli.github.com)) and writes the name of
-the archive to `maps/archive.txt`. Commit that file together with the code that needs the new map. A player downloads
-about 180 MB on the first visit.
-
-## Playing
-
-Food lies in the yellow rings, and people drop their pretzels when they are hit or bumped into. A pigeon standing in a
-ring eats by itself, which gives strength to the wings and something to drop. Hits give points for the target and the
-height, and several of them in a row are worth up to five times as much. A round takes three minutes and the best
-result is kept in the browser; the other mode has no time limit.
-
-| Key | In the air | On the ground |
-|---|---|---|
-| Mouse or arrow keys | direction of flight, up raises the beak | look around |
-| W / left mouse button | flap | walk |
-| Space / click | flap | take off |
-| Q / right mouse button | drop | drop |
-| S | brake | walk back |
-| Shift | dive | run |
-| A / D | turn | walk sideways |
-| V, M | first person view, sound | first person view, sound |
-| R, Esc | start again, pause | start again, pause |
-| F3, F4 | frame statistics, free camera | frame statistics, free camera |
-
-Touching the ground, a roof or anything else that can be stood on is a landing, at any speed.
-
-On a phone, a finger held on the screen flaps or walks and steers by moving; left beside its starting point it keeps
-turning. A tap takes off. Landing, diving, running and dropping have buttons. Phones start with a lighter picture, and
-the resolution drops by itself where the device cannot keep up; the settings in the menu override both.
-
-If the browser refuses to capture the mouse, hold the right button and drag to look around.
-
-## How it works
-
-- `maps/` describes the available maps: which mesh sheets to use and where the origin is.
-- `tools/map/` turns the source sheets into tiles: three levels of detail, KTX2 textures and a collision mesh.
-- The scan melts people, cars, umbrellas and stalls together with the ground. `tools/map/square.ts` and
-  `tools/map/streets.ts` cut the square and all streets out, find the bare ground below, paint over everything that
-  stood on it in the photographs and lay a smooth surface with that picture. `tools/map/cars.ts` and
-  `tools/map/props.ts` find out where the cars, umbrellas, trees and stalls were.
-- `tools/map/flatten.ts` finds the planes of walls and roofs and moves the noisy points of the scan onto them.
-- `src/world/` streams the tiles by distance and answers collision queries.
-- `src/props/` contains our own models, which are put in those places: the Mickiewicz monument, stalls, cars, lamps, benches.
-- The scan closes every gate. `src/world/opening.ts` cuts arched ways out of it, for the picture and for collisions, and
-  `src/props/cloth-hall.ts` builds what is behind them: the hall of the Cloth Hall, open along and across.
-- `src/life/` contains what moves by itself and the rules of the game: people (`crowd.ts`), pigeons (`flock.ts`), food
-  (`meals.ts`), droppings, points and strength. Their limbs move in the vertex shader (`deform.ts`).
-- `src/life/bugler.ts` is the trumpeter of St. Mary's, who comes to the window now and then and plays the traditional
-  Hejnał (`hejnal.ts`) on a synthesised trumpet (`src/engine/trumpet.ts`). Interrupting the call pays off.
-- `src/ui/` contains the menu, the display and the buttons for phones; `src/engine/sound.ts` computes all sounds.
-- `src/pigeon/` contains the flight model, the procedural pigeon and its animation. All parameters that decide how
-  flying feels are in `src/pigeon/tuning.ts`.
+`npm test` runs the unit tests, and [docs/verification.md](docs/verification.md) describes the checks in the browser.
 
 ## Data
 
 The city model is the 3D mesh published by the Head Office of Geodesy and Cartography (GUGiK) at
 [geoportal.gov.pl](https://www.geoportal.gov.pl/pl/dane/3d-mesh/), captured on 3 October 2021 and processed by this
-project. It can be downloaded free of charge; confirm the terms with GUGiK before releasing the game commercially.
+project.
 
-The outlines of the square, streets and buildings and the positions of lamps, benches, trees and bins come from
+Outlines of the square, streets and buildings and the positions of lamps, benches, trees and bins come from
 [OpenStreetMap](https://www.openstreetmap.org/copyright), © OpenStreetMap contributors, available under the Open
-Database License. The build downloads them once into `data/raw`.
+Database License.
