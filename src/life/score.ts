@@ -4,9 +4,10 @@ const HIGHEST_MULTIPLIER = 5;
 /** Extra points per metre of height. */
 const HEIGHT_BONUS = 2;
 
-export type Target = "person" | "dirtyPerson" | "car" | "monument" | "table" | "ground";
+export type Target = "bugler" | "person" | "dirtyPerson" | "car" | "monument" | "table" | "ground";
 
 const VALUES: Record<Target, number> = {
+  bugler: 1000,
   person: 100,
   dirtyPerson: 50,
   car: 30,

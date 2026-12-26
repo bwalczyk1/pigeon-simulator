@@ -1,14 +1,17 @@
 import { Vector3 } from "three";
 import type { Sound } from "./engine/sound.ts";
+import { CALL } from "./life/bugler.ts";
 import type { LifeEvent } from "./life/life.ts";
 import type { Pigeon } from "./pigeon/pigeon.ts";
 import type { Hud } from "./ui/hud.ts";
-import { COMPLAINTS, HIT_LABELS, NEAR_MISS_LABEL, pick } from "./ui/texts.ts";
+import { BUGLER_COMPLAINTS, COMPLAINTS, HIT_LABELS, NEAR_MISS_LABEL, pick } from "./ui/texts.ts";
 
 const POINTS_COLOR = "#ffe27a";
 /** Birds of one group leave at once; hearing a few of them is enough. */
 const FLUTTER_PAUSE = 0.09;
 const COO_PAUSE = [7, 18] as const;
+
+type Hit = Extract<LifeEvent, { type: "hit" }>;
 
 /** Turns what happens in the game into texts and sounds. */
 export class Feedback {
@@ -56,11 +59,15 @@ export class Feedback {
     this.untilFlutter = Math.max(0, this.untilFlutter - dt);
 
     for (const event of events) {
-      this.showOne(event);
+      if (event.type === "hit") {
+        this.showHit(event);
+      } else {
+        this.showOne(event);
+      }
     }
   }
 
-  private showOne(event: LifeEvent): void {
+  private showOne(event: Exclude<LifeEvent, Hit>): void {
     const { hud, sound } = this;
 
     switch (event.type) {
@@ -94,18 +101,28 @@ export class Feedback {
 
         break;
 
-      case "hit":
-        this.showHit(event);
+      case "callStarted":
+        sound.startCall(CALL, event.position);
     }
   }
 
-  private showHit({ target, position, award, person }: Extract<LifeEvent, { type: "hit" }>): void {
+  private showHit({ by, target, position, award, person }: Hit): void {
     const { hud, sound } = this;
-    sound.splat(position);
+    const isBugler = target === "bugler";
+
+    if (by === "dropping") {
+      sound.splat(position);
+    } else {
+      sound.bump();
+    }
+
+    if (isBugler) {
+      sound.stopCall(true);
+    }
 
     if (person) {
       sound.yell(position, person.size);
-      hud.popup(pick(COMPLAINTS), above(position, 0.45), "speech");
+      hud.popup(pick(isBugler ? BUGLER_COMPLAINTS : COMPLAINTS), above(position, 0.45), "speech");
     }
 
     if (award.points > 0) {

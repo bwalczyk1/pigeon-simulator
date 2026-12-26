@@ -1,12 +1,13 @@
 import { Color, Group, type Scene, Vector3 } from "three";
 import type { Pigeon } from "../pigeon/pigeon.ts";
-import { directionOf } from "../pigeon/pigeon-body.ts";
+import { directionOf, type PigeonBody } from "../pigeon/pigeon-body.ts";
 import { TUNING } from "../pigeon/tuning.ts";
 import type { QualityLevel } from "../settings.ts";
 import type { SurfaceHit } from "../world/collider.ts";
 import type { PropLayout } from "../world/prop-layout.ts";
 import type { World } from "../world/world.ts";
 import { BIRD_HEIGHT } from "./bird.ts";
+import { Bugler, BuglerStage } from "./bugler.ts";
 import { Crowd, type Pedestrian } from "./crowd.ts";
 import { Decals } from "./decals.ts";
 import { Droppings, type Impact } from "./droppings.ts";
@@ -21,6 +22,9 @@ const MOST_PEOPLE = 160;
 const MOST_BIRDS = 48;
 const SHADOW = new Color("#9a9fb8");
 const BIRD_SHADOW_RANGE = 60;
+
+/** Coming at somebody faster than this is not just standing in the way. */
+const POKE = 0.3;
 
 /** Seconds between two bites and between two droppings. */
 const BITE_TIME = 0.32;
@@ -37,10 +41,11 @@ export type LifeEvent =
   | { type: "bite"; position: Vector3; award: Award }
   | { type: "dropped"; position: Vector3 }
   | { type: "empty" }
-  | { type: "hit"; target: Target; position: Vector3; award: Award; person: Pedestrian | null }
+  | { type: "hit"; by: "dropping" | "pigeon"; target: Target; position: Vector3; award: Award; person: Pedestrian | Bugler | null }
   | { type: "nearMiss"; position: Vector3; award: Award }
   | { type: "bumpedPerson"; position: Vector3 }
-  | { type: "birdLeft"; position: Vector3 };
+  | { type: "birdLeft"; position: Vector3 }
+  | { type: "callStarted"; position: Vector3 };
 
 export interface Actions {
   pecking: boolean;
@@ -51,11 +56,13 @@ export interface Actions {
 export class Life {
   readonly crowd: Crowd;
   readonly flock: Flock;
-  readonly droppings: Droppings<Pedestrian>;
+  readonly bugler = new Bugler();
+  readonly droppings: Droppings<Pedestrian | Bugler>;
   readonly score = new Score();
   readonly stamina = new Stamina();
   meals: Meals | null = null;
   private readonly group = new Group();
+  private readonly stage: BuglerStage;
   private readonly shadows = new Decals("shadow", MOST_PEOPLE + MOST_BIRDS);
   private readonly ground: Ground;
   private readonly world: World;
@@ -71,8 +78,9 @@ export class Life {
     this.ground = new Ground(world.collider);
     this.crowd = new Crowd(this.ground, MOST_PEOPLE);
     this.flock = new Flock(this.ground, MOST_BIRDS);
-    this.droppings = new Droppings(world.collider, (point) => this.crowd.at(point, 0.05));
-    this.group.add(this.crowd.group, this.flock.group, this.droppings.group, this.shadows.mesh);
+    this.stage = new BuglerStage(world.collider);
+    this.droppings = new Droppings(world.collider, (point) => this.somebodyAt(point));
+    this.group.add(this.crowd.group, this.flock.group, this.stage.group, this.droppings.group, this.shadows.mesh);
     scene.add(this.group);
 
     void world.square?.layout.then((layout) => {
@@ -88,6 +96,7 @@ export class Life {
     this.score.reset();
     this.stamina.reset();
     this.droppings.clear();
+    this.bugler.reset();
     this.untilDrop = 0;
   }
 
@@ -121,6 +130,11 @@ export class Life {
       this.score.step(dt);
       this.act(pigeon, actions, events, dt);
       this.meetPeople(pigeon, events);
+      this.meetBugler(pigeon, events);
+
+      if (this.bugler.step(dt)) {
+        events.push({ type: "callStarted", position: this.bugler.bell });
+      }
     }
 
     threats.push(...this.threatsBy(pigeon));
@@ -136,6 +150,7 @@ export class Life {
     this.crowd.update(viewpoint, level.contourDistance);
     this.flock.update(viewpoint, alpha, level.contourDistance);
     this.meals?.render(viewpoint);
+    this.stage.render(this.bugler, viewpoint, level.contourDistance);
     this.aimAt = aiming && body.mode === "flying" && this.stamina.droppings > 0 ? this.aim(pigeon) : null;
     this.droppings.render(alpha, this.aimAt);
     this.drawShadows(viewpoint);
@@ -187,14 +202,24 @@ export class Life {
     return this.meals?.within(beak.x, beak.y - TUNING.radius, beak.z, reach) ?? null;
   }
 
-  private count(impact: Impact<Pedestrian>, events: LifeEvent[]): void {
+  private somebodyAt(point: Vector3): Pedestrian | Bugler | null {
+    const { bugler } = this;
+
+    return bugler.isTarget && bugler.contains(point) ? bugler : this.crowd.at(point, 0.05);
+  }
+
+  private count(impact: Impact<Pedestrian | Bugler>, events: LifeEvent[]): void {
     const { person, position, height } = impact;
     const target = this.targetOf(impact);
     person?.hit();
-    events.push({ type: "hit", target, position, award: this.score.hit(target, height), person });
+    events.push({ type: "hit", by: "dropping", target, position, award: this.score.hit(target, height), person });
   }
 
-  private targetOf({ person, surface, position }: Impact<Pedestrian>): Target {
+  private targetOf({ person, surface, position }: Impact<Pedestrian | Bugler>): Target {
+    if (person instanceof Bugler) {
+      return "bugler";
+    }
+
     if (person) {
       return person.isDirty ? "dirtyPerson" : "person";
     }
@@ -220,7 +245,7 @@ export class Life {
 
   /** Keeps the pigeon out of people, who duck when it races past. */
   private meetPeople({ body }: Pigeon, events: LifeEvent[]): void {
-    const { position, velocity, speed } = body;
+    const { position, speed } = body;
 
     for (const person of this.crowd.people) {
       const dx = position.x - person.x;
@@ -235,15 +260,7 @@ export class Life {
       const reach = PERSON_RADIUS * person.size + TUNING.radius;
 
       if (distance < reach && above < person.height + TUNING.radius) {
-        const [nx, nz] = distance > 0.01 ? [dx / distance, dz / distance] : [1, 0];
-        const into = -(velocity.x * nx + velocity.z * nz);
-        position.x += nx * (reach - distance);
-        position.z += nz * (reach - distance);
-
-        if (into > 0) {
-          velocity.x += nx * into * 1.3;
-          velocity.z += nz * into * 1.3;
-        }
+        const into = pushAway(body, person, reach);
 
         if (into > 2) {
           person.duck();
@@ -260,6 +277,27 @@ export class Life {
           events.push({ type: "nearMiss", position: top, award: this.score.add(NEAR_MISS) });
         }
       }
+    }
+  }
+
+  /** The trumpeter blocks the way like anybody else, but nobody else is worth as much. */
+  private meetBugler({ body }: Pigeon, events: LifeEvent[]): void {
+    const { bugler } = this;
+    const { position } = body;
+    const reach = bugler.radius + TUNING.radius;
+    const above = position.y - bugler.y;
+
+    if (!bugler.isOutside || above < 0 || above > bugler.height || Math.hypot(position.x - bugler.x, position.z - bugler.z) > reach) {
+      return;
+    }
+
+    const { isTarget } = bugler;
+    const into = pushAway(body, bugler, reach);
+
+    if (isTarget && into > POKE) {
+      bugler.hit(false);
+      const award = this.score.hit("bugler", 0);
+      events.push({ type: "hit", by: "pigeon", target: "bugler", position: position.clone(), award, person: bugler });
     }
   }
 
@@ -320,4 +358,22 @@ export class Life {
 
     this.shadows.count = count;
   }
+}
+
+/** Keeps the pigeon at a distance from somebody and returns how fast it came. */
+function pushAway({ position, velocity }: PigeonBody, { x, z }: { x: number; z: number }, reach: number): number {
+  const dx = position.x - x;
+  const dz = position.z - z;
+  const distance = Math.hypot(dx, dz);
+  const [nx, nz] = distance > 0.01 ? [dx / distance, dz / distance] : [1, 0];
+  const into = -(velocity.x * nx + velocity.z * nz);
+  position.x += nx * (reach - distance);
+  position.z += nz * (reach - distance);
+
+  if (into > 0) {
+    velocity.x += nx * into * 1.3;
+    velocity.z += nz * into * 1.3;
+  }
+
+  return into;
 }

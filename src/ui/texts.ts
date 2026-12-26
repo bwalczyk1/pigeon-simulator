@@ -2,6 +2,7 @@ import type { Target } from "../life/score.ts";
 
 /** What appears above something that was hit. */
 export const HIT_LABELS: Record<Target, string[]> = {
+  bugler: ["Hejnał przerwany!", "Jak w legendzie!"],
   person: ["Trafiony!", "Prosto w głowę!", "Celnie!", "Pamiątka z Krakowa!"],
   dirtyPerson: ["I jeszcze raz!", "Poprawka!"],
   car: ["Prosto z myjni!", "Nowy lakier!"],
@@ -22,6 +23,9 @@ export const COMPLAINTS = [
   "To na szczęście?",
   "Nowa koszula!",
 ];
+
+/** What the trumpeter says who never gets to the end. */
+export const BUGLER_COMPLAINTS = ["Znowu nie skończę!", "Od wieków to samo!", "Moja trąbka!", "Tatarzy?!"];
 
 export const NEAR_MISS_LABEL = "O włos!";
 

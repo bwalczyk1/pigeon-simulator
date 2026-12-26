@@ -5,7 +5,7 @@ browser console. Most of it runs by itself from the console of a visible tab:
 
 ```js
 const checks = await import("/tools/browser-checks.ts");
-await checks.check(); // about 10 seconds; what can be decided without looking
+await checks.check(); // about 20 seconds; what can be decided without looking
 await checks.measure(); // frame times of a flight around the square, 40 seconds
 ```
 
@@ -21,6 +21,7 @@ e.g. `game.simulate(2, "KeyW")`.
 | 5. Square | No melted people, umbrellas or stalls on the Main Square and St. Mary's Square, and no gaps between the paving and the walls; the paving shows its real pattern and sharp joints; our models stand where the photographs show them and their shadows continue the photographed ones; models in the shade of buildings are darker; the pigeon can land on Mickiewicz's head, a lamp, an umbrella, a tree, a stall and a bench, and gets stuck nowhere. |
 | 5b. Streets and houses | Walls and roofs are flat and their edges straight; no melted cars or people on the streets (e.g. Stolarska, Mały Rynek, Plac Szczepański); parked cars stand along the streets in the colours of the photographs, never in walls or in each other; the pigeon can land on them. |
 | 6. Life of a pigeon | About 150 people walk on the paving around the player, never through walls, cars or stalls, and are darker in the shade; pigeons peck in groups, take off together when the player rushes in and land elsewhere; food with yellow rings lies at pretzel carts, café tables and the monument, and snackers drop crumbs; E next to it gives energy and droppings; Q or the right mouse button drops one where the white ring shows; hits give points and combos, the person gets a white head, raises the arms and runs away; droppings leave stains on the ground, roofs and cars. |
+| 6b. Hejnał | 20 to 40 seconds after the start, and again a minute or two after each call, a trumpeter in uniform comes to the window of the taller tower of St. Mary's (west side, on a balcony with a white and blue banner), plays the Hejnał twice with notes in the air, waves and goes back; the trumpet is louder and brighter closer to the tower and stops in the menu; a dropping or flying into him gives 1000 points and breaks the call off with a cracked note. |
 | 7. Finish | The menu offers a round of three minutes and an endless flight, settings that work at once and survive a reload, and the sources; the display shows points, combo, time, strength and droppings, and the way to food when they run out; Esc freezes the world; a round ends with a result and the record; wings, wind, people, hits and the flock can be heard, M mutes; on a phone (375 x 812 and 812 x 375, touch) a held finger flaps and walks, swipes steer, a tap takes off, the buttons fit on the screen and textures stay below 250 MB. |
 
 Performance target: 60 fps at 1080p on an Apple M4 and less than 700 MB of textures on a flight around the square.

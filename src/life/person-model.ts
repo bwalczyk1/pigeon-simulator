@@ -3,27 +3,27 @@ import { ball, box, column, join, limb, ring, turnedShape, type Vector } from ".
 import { type Deformation, TURNS } from "./deform.ts";
 
 /** What moves together, matching the numbers in the shader. */
-const BODY = 0;
+export const BODY = 0;
 const LEFT_LEG = 1;
 const RIGHT_LEG = 2;
-const LEFT_ARM = 3;
-const RIGHT_ARM = 4;
-const HEAD = 5;
+export const LEFT_ARM = 3;
+export const RIGHT_ARM = 4;
+export const HEAD = 5;
 
 /** Parts painted in the colours of the individual person; anything else keeps the colour of the model. */
 const OWN = 0;
-const SHIRT = 1;
-const TROUSERS = 2;
+export const SHIRT = 1;
+export const TROUSERS = 2;
 const HAIR = 3;
-const SKIN = 4;
+export const SKIN = 4;
 
 const WHITE = "#ffffff";
 const INK = "#2a2733";
 const SHOE = "#4a4350";
-const HIP = 0.74;
-const SHOULDER = 1.2;
-const NECK = 1.3;
-const HEAD_HEIGHT = 1.51;
+export const HIP = 0.74;
+export const SHOULDER = 1.2;
+export const NECK = 1.3;
+export const HEAD_HEIGHT = 1.51;
 
 export type PersonKind = "stroller" | "lady" | "tourist" | "snacker";
 
@@ -32,7 +32,7 @@ export const PERSON_KINDS: PersonKind[] = ["stroller", "lady", "tourist", "snack
 /** Where a snacker holds the pretzel, relative to the feet. */
 export const PRETZEL: Vector = [0.17, 1.08, -0.32];
 
-function tag(geometry: BufferGeometry, limbIndex: number, slot = OWN): BufferGeometry {
+export function tag(geometry: BufferGeometry, limbIndex: number, slot = OWN): BufferGeometry {
   const { count } = geometry.attributes.position;
   const parts = Float32Array.from({ length: count * 2 }, (_, index) => (index % 2 === 0 ? limbIndex : slot));
   geometry.setAttribute("part", new BufferAttribute(parts, 2));
@@ -40,7 +40,7 @@ function tag(geometry: BufferGeometry, limbIndex: number, slot = OWN): BufferGeo
   return geometry;
 }
 
-function legs(slot: number, radius: number): BufferGeometry[] {
+export function legs(slot: number, radius: number): BufferGeometry[] {
   return [-1, 1].flatMap((side) => {
     const index = side < 0 ? LEFT_LEG : RIGHT_LEG;
 
@@ -73,16 +73,16 @@ function snackingArm(): BufferGeometry[] {
   ];
 }
 
-function torso(profile: [number, number][], slot: number): BufferGeometry {
+export function torso(profile: [number, number][], slot: number): BufferGeometry {
   return tag(turnedShape(profile, WHITE, 14).scale(1, 1, 0.76), BODY, slot);
 }
 
-const SHIRT_PROFILE: [number, number][] = [
+export const SHIRT_PROFILE: [number, number][] = [
   [0.01, 0.68], [0.19, 0.69], [0.205, 0.82], [0.215, 1.02], [0.19, 1.2], [0.1, 1.31], [0.01, 1.33],
 ];
 
 /** Big round head with a friendly face, turned to -z. */
-function head(): BufferGeometry[] {
+export function head(): BufferGeometry[] {
   const face = [-1, 1].flatMap((side) => [
     tag(ball(0.03, INK, [side * 0.075, HEAD_HEIGHT + 0.015, -0.187], [0.75, 1.25, 0.45]), HEAD),
     tag(ball(0.045, WHITE, [side * 0.205, HEAD_HEIGHT - 0.01, 0.01], [0.6, 1, 0.8]), HEAD, SKIN),
@@ -97,7 +97,7 @@ function head(): BufferGeometry[] {
 }
 
 /** Hair covering the top and the back of the head. */
-function shortHair(): BufferGeometry[] {
+export function shortHair(): BufferGeometry[] {
   return [tag(ball(0.222, WHITE, [0, HEAD_HEIGHT + 0.05, 0.035], [0.98, 0.9, 0.95]), HEAD, HAIR)];
 }
 

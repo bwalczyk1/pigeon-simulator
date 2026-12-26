@@ -259,6 +259,41 @@ const CHECKS: Record<string, (layout: PropLayout) => string | Promise<string>> =
     throw new Error("nobody was hit");
   },
 
+  "6 the trumpeter plays, is hit by a dropping and by the pigeon"() {
+    const { bugler, score } = life;
+    const results: string[] = [];
+
+    for (const way of ["dropping", "pigeon"]) {
+      start(75, 40, 25);
+
+      for (let i = 0; i < 60 && bugler.act !== "playing"; i++) {
+        game.simulate(1);
+        body.place(new Vector3(75, 40, 25), 0);
+      }
+
+      expect(bugler.act === "playing", `${bugler.act} after a minute`);
+      const before = score.points;
+
+      if (way === "dropping") {
+        body.place(new Vector3(bugler.x, bugler.y + 4.5, bugler.z), 0);
+        game.simulate(0.05, "KeyQ");
+        game.simulate(0.8);
+      } else {
+        // From the square, straight ahead.
+        body.place(new Vector3(bugler.x - 12, bugler.y + 1.3, bugler.z), -Math.PI / 2);
+        body.velocity.set(12, 0, 0);
+        view.yaw = -Math.PI / 2;
+        view.pitch = 0;
+        game.simulate(1.4, "KeyW");
+      }
+
+      expect(bugler.playedFor === null && score.points >= before + 1000, `${way}: ${bugler.act}, ${score.points - before} points`);
+      results.push(`${way} ${score.points - before}`);
+    }
+
+    return `${results.join(", ")} points`;
+  },
+
   "6 a very short tap drops something, too"() {
     start(75, 20, 25);
     const { droppings } = life.stamina;

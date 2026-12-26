@@ -111,7 +111,7 @@ export class ActorMesh<T extends { x: number; z: number }> {
 }
 
 /** Limbs stay separate, but within them all faces share their normals, or the contour would break open. */
-function createSilhouette(model: BufferGeometry): BufferGeometry {
+export function createSilhouette(model: BufferGeometry): BufferGeometry {
   const bare = model.clone();
   bare.deleteAttribute("color");
   bare.deleteAttribute("normal");

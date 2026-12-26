@@ -80,6 +80,8 @@ If the browser refuses to capture the mouse, hold the right button and drag to l
 - `src/props/` contains our own models, which are put in those places: the Mickiewicz monument, stalls, cars, lamps, benches.
 - `src/life/` contains what moves by itself and the rules of the game: people (`crowd.ts`), pigeons (`flock.ts`), food
   (`meals.ts`), droppings, points and strength. Their limbs move in the vertex shader (`deform.ts`).
+- `src/life/bugler.ts` is the trumpeter of St. Mary's, who comes to the window now and then and plays the traditional
+  Hejnał (`hejnal.ts`) on a synthesised trumpet (`src/engine/trumpet.ts`). Interrupting the call pays off.
 - `src/ui/` contains the menu, the display and the buttons for phones; `src/engine/sound.ts` computes all sounds.
 - `src/pigeon/` contains the flight model, the procedural pigeon and its animation. All parameters that decide how
   flying feels are in `src/pigeon/tuning.ts`.

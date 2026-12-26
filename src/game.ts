@@ -153,6 +153,7 @@ export class Game {
     this.respawn();
     this.life.reset();
     this.hud.clear();
+    this.sound.stopCall();
   }
 
   step(dt: number): void {
@@ -318,6 +319,7 @@ export class Game {
     const { points, hits, longestCombo: combo } = this.life.score;
     const isRecord = this.records.submit({ points, combo });
     this.leave("finished");
+    this.sound.stopCall();
     this.sound.finish(isRecord);
     this.menu.showResult({ points, hits, combo, isRecord });
   }
