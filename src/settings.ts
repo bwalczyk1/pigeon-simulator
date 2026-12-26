@@ -15,6 +15,8 @@ export interface QualityLevel {
   contourDistance: number;
   people: number;
   pigeons: number;
+  /** Snowflakes in the air. */
+  flakes: number;
 }
 
 export const QUALITY: Record<Quality, QualityLevel> = {
@@ -26,6 +28,7 @@ export const QUALITY: Record<Quality, QualityLevel> = {
     contourDistance: 35,
     people: 45,
     pigeons: 16,
+    flakes: 1300,
   },
 
   medium: {
@@ -36,6 +39,7 @@ export const QUALITY: Record<Quality, QualityLevel> = {
     contourDistance: 60,
     people: 90,
     pigeons: 28,
+    flakes: 3000,
   },
 
   high: {
@@ -46,6 +50,7 @@ export const QUALITY: Record<Quality, QualityLevel> = {
     contourDistance: 90,
     people: 150,
     pigeons: 44,
+    flakes: 6000,
   },
 };
 
@@ -57,9 +62,11 @@ export interface SettingValues {
   /** Factor for mouse and touch steering. */
   sensitivity: number;
   invertY: boolean;
+  /** Winter evening with the Christmas market instead of the day of the photographs. */
+  christmas: boolean;
 }
 
-const DEFAULTS: SettingValues = { quality: "auto", volume: 0.7, muted: false, sensitivity: 1, invertY: false };
+const DEFAULTS: SettingValues = { quality: "auto", volume: 0.7, muted: false, sensitivity: 1, invertY: false, christmas: true };
 const KEY = "pigeon-simulator.settings";
 
 /** The player's choices, kept in the browser. */

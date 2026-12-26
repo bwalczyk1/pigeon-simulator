@@ -1,7 +1,7 @@
 import { Color, Group, MathUtils, type Vector3 } from "three";
-import { SHADE } from "../world/shade.ts";
+import { daylight } from "../world/shade.ts";
 import { ActorMesh, type ActorLook } from "./actor-mesh.ts";
-import type { Ground } from "./ground.ts";
+import type { Ground, Spot } from "./ground.ts";
 import { Person, PERSON_RADIUS } from "./person.ts";
 import { createPerson, PERSON_DEFORMATION, PERSON_KINDS, PERSON_MODELS, type PersonKind } from "./person-model.ts";
 
@@ -10,6 +10,8 @@ const REACH = 115;
 /** Nobody appears closer than this, except before the start. */
 const ARRIVAL = 65;
 const TRIES_PER_STEP = 4;
+/** Share of the people who would rather be at an attraction than anywhere. */
+const ATTRACTED = 0.55;
 /** Share among everybody but tourists. */
 const CHILDREN = 0.22;
 const ELBOW_ROOM = 0.75;
@@ -75,11 +77,9 @@ const LOOK: ActorLook<Walker> = {
     const { x, y, z, size } = person;
     matrix.makeRotationY(person.yaw).scale({ x: size, y: size, z: size } as Vector3).setPosition(x, y, z);
     motion.set(person.stride, person.walk, person.panic, person.splat);
-    light.copy(SHADE).lerp(WHITE, person.light);
+    daylight(person.light, light);
   },
 };
-
-const WHITE = new Color("#ffffff");
 
 /** Everybody walking around the player. */
 export class Crowd {
@@ -91,6 +91,8 @@ export class Crowd {
   /** People still looking for a place to appear. */
   private readonly waiting: Walker[] = [];
   private created = 0;
+  /** Places that attract people, like the stalls of a market. */
+  attractions: readonly { x: number; z: number }[] = [];
 
   constructor(ground: Ground, capacity: number, random: () => number = Math.random) {
     this.ground = ground;
@@ -166,9 +168,7 @@ export class Crowd {
     this.waiting.length = Math.min(this.waiting.length, Math.max(0, wanted - this.people.length));
 
     for (let i = 0; i < tries && this.waiting.length > 0; i++) {
-      const distance = Math.sqrt(MathUtils.lerp(nearest ** 2, REACH ** 2, this.random()));
-      const angle = this.random() * Math.PI * 2;
-      const spot = this.ground.openAir(center.x + Math.cos(angle) * distance, center.z + Math.sin(angle) * distance);
+      const spot = this.choosePlace(center, nearest);
 
       // Leaving a few steps in every direction keeps people out of corners between cars and walls.
       if (spot && [0, 2, 4].some((turn) => this.ground.way(spot, spot.x + Math.cos(turn) * 3, spot.z + Math.sin(turn) * 3))) {
@@ -178,6 +178,23 @@ export class Crowd {
         this.people.push(person);
       }
     }
+  }
+
+  /** Somewhere around the player, or in front of an attraction that is not too close to be seen appearing. */
+  private choosePlace(center: { x: number; z: number }, nearest: number): Spot | null {
+    if (this.attractions.length > 0 && this.random() < ATTRACTED) {
+      const { x, z } = this.attractions[Math.floor(this.random() * this.attractions.length)];
+      const distance = Math.hypot(x - center.x, z - center.z);
+
+      if (distance > nearest && distance < REACH) {
+        return this.ground.openAir(x + (this.random() - 0.5) * 5, z + (this.random() - 0.5) * 5);
+      }
+    }
+
+    const distance = Math.sqrt(MathUtils.lerp(nearest ** 2, REACH ** 2, this.random()));
+    const angle = this.random() * Math.PI * 2;
+
+    return this.ground.openAir(center.x + Math.cos(angle) * distance, center.z + Math.sin(angle) * distance);
   }
 
   private keepApart(dt: number): void {

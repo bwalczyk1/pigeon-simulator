@@ -497,6 +497,29 @@ button {
   cursor: pointer;
 }
 
+.seasons {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 4px;
+  padding: 4px;
+  margin-top: 16px;
+  border-radius: 14px;
+  background: rgb(255 255 255 / 0.1);
+}
+
+.menu .seasons button {
+  padding: 9px 6px;
+  border-radius: 11px;
+  background: none;
+  color: #b9c3dc;
+  font-size: 14px;
+}
+
+.menu .seasons button[aria-pressed="true"] {
+  background: #f3f5fb;
+  color: #2a2d45;
+}
+
 .menu button.primary {
   background: var(--accent);
   color: #2a1210;

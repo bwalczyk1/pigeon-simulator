@@ -57,6 +57,8 @@ export class Menu {
   private readonly actions = element("div", "menu-actions");
   private readonly bar = element("div", "progress");
   private readonly news = element("div", "news");
+  /** Choice between the seasons, before the start only. */
+  private readonly seasons: HTMLElement;
   private readonly controls = element("ul", "controls");
   private readonly sections: HTMLElement;
   /** Buttons that need the city. */
@@ -81,7 +83,8 @@ export class Menu {
       section("Źródła i licencje", createCredits()),
     );
 
-    this.root.append(this.head, this.news, this.actions, this.bar, this.sections);
+    this.seasons = createSeasons(settings);
+    this.root.append(this.head, this.news, this.seasons, this.actions, this.bar, this.sections);
 
     parent.append(this.root);
     this.usesTouch = false;
@@ -117,6 +120,7 @@ export class Menu {
     const { points } = this.records;
     this.show("Pigeon Simulator", this.mapName, points > 0 ? `Rekord rundy: ${format(points)} pkt` : "");
     this.starting = true;
+    this.seasons.hidden = false;
 
     this.flights = [
       button(`Runda na punkty (${ROUND_TIME / 60}\u00a0min)`, () => this.handlers.play("timed"), "primary"),
@@ -171,6 +175,7 @@ export class Menu {
     this.root.hidden = false;
     this.root.scrollTop = 0;
     this.news.hidden = true;
+    this.seasons.hidden = true;
     this.sections.hidden = false;
     this.head.replaceChildren(element("h1", "", title), ...lines.filter(Boolean).map((line) => element("p", "", line)));
   }
@@ -187,6 +192,24 @@ function section(title: string, content: HTMLElement, open = false): HTMLElement
 
 function createNews({ changes }: News): HTMLElement {
   return element("ul", "changes", ...changes.map(([icon, text]) => element("li", "", element("span", "icon", icon), element("span", "", text))));
+}
+
+/** Two buttons of which one is always pressed. */
+function createSeasons(settings: Settings): HTMLElement {
+  const buttons = ([[true, "🎄 Świąteczny wieczór"], [false, "☀️ Zwykły dzień"]] as const).map(([isChristmas, label]) => {
+    const node = button(label, () => settings.set("christmas", isChristmas));
+    const show = () => node.setAttribute("aria-pressed", String(settings.get("christmas") === isChristmas));
+    settings.onChange(show);
+    show();
+
+    return node;
+  });
+
+  const group = element("div", "seasons", ...buttons);
+  group.setAttribute("role", "group");
+  group.setAttribute("aria-label", "Pora roku");
+
+  return group;
 }
 
 function createSettings(settings: Settings): HTMLElement {
@@ -216,7 +239,7 @@ function createSettings(settings: Settings): HTMLElement {
     return input;
   };
 
-  const checkbox = (key: "muted" | "invertY") => {
+  const checkbox = (key: "muted" | "invertY" | "christmas") => {
     const input = element("input");
     input.type = "checkbox";
     input.checked = settings.get(key);
@@ -232,6 +255,7 @@ function createSettings(settings: Settings): HTMLElement {
   };
 
   const rows: [string, HTMLElement][] = [
+    ["Świąteczny wieczór", checkbox("christmas")],
     ["Jakość obrazu", quality],
     ["Głośność", slider("volume", 0, 1)],
     ["Wycisz dźwięk", checkbox("muted")],

@@ -1,7 +1,7 @@
 import { CatmullRomCurve3, Color, Group, MathUtils, Vector3 } from "three";
 import { mergeVertices } from "three/addons/utils/BufferGeometryUtils.js";
 import type { Collider, MovingPart } from "../world/collider.ts";
-import { SHADE } from "../world/shade.ts";
+import { daylight } from "../world/shade.ts";
 import { ActorMesh, type ActorLook } from "./actor-mesh.ts";
 import {
   CARRIAGE_DEFORMATION,
@@ -85,11 +85,9 @@ const lookOf = (half: HalfOf): ActorLook<Drawn> => ({
     const { x, y, z, yaw } = carriage[half];
     matrix.makeRotationY(yaw).setPosition(x, y, z);
     motion.set(carriage.way, carriage.speed / SPEED, 0, 0);
-    light.copy(SHADE).lerp(WHITE, carriage.light);
+    daylight(carriage.light, light);
   },
 });
-
-const WHITE = new Color("#ffffff");
 
 /** One half of a carriage, for the mesh that draws all of them. */
 class Drawn {

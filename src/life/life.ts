@@ -6,6 +6,7 @@ import { CLOTH_HALL_FOOD } from "../props/cloth-hall.ts";
 import type { QualityLevel } from "../settings.ts";
 import type { SurfaceHit } from "../world/collider.ts";
 import type { PropLayout } from "../world/prop-layout.ts";
+import { isWinter } from "../world/season.ts";
 import type { World } from "../world/world.ts";
 import { BIRD_HEIGHT } from "./bird.ts";
 import { Bugler, BuglerStage } from "./bugler.ts";
@@ -125,6 +126,11 @@ export class Life {
     this.untilDrop = 0;
   }
 
+  /** Lets everybody find a new place, because something else stands on the square now. */
+  resettle(): void {
+    this.started = false;
+  }
+
   /** `actions` is null while the player is not playing. */
   step(pigeon: Pigeon, actions: Actions | null, level: QualityLevel, dt: number): LifeEvent[] {
     // Before all buildings are known, their insides would count as open ground.
@@ -142,11 +148,19 @@ export class Life {
 
     if (!this.started) {
       this.started = true;
+      const market = isWinter() ? this.world.square?.market : null;
+      this.crowd.attractions = market?.stalls ?? [];
+
+      if (this.meals) {
+        this.meals.guests = market?.food ?? [];
+      }
+
       this.crowd.fill(position, level.people);
       this.flock.gather(position, level.pigeons, this.meals);
     }
 
     const events: LifeEvent[] = [];
+    this.world.square?.market?.step(dt);
     this.crowd.step(position, level.people, dt);
     this.crumble(dt);
     this.meals?.step(dt);
@@ -262,6 +276,12 @@ export class Life {
 
     if (surface?.kind !== "prop" || !this.layout) {
       return "ground";
+    }
+
+    const seasonal = this.world.square?.market?.at(position.x, position.z);
+
+    if (seasonal) {
+      return seasonal;
     }
 
     const { monument, cafeUmbrellas } = this.layout;

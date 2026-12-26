@@ -11,6 +11,7 @@ import {
   Quaternion,
   Vector3,
 } from "three";
+import { SEASON_FUNCTIONS, seasonUniforms } from "../world/season.ts";
 
 const UP = new Vector3(0, 1, 0);
 
@@ -34,6 +35,10 @@ const STYLES = {
       }
 
       diffuseColor.rgb = mix(vec3(0.42, 0.45, 0.33), diffuseColor.rgb, smoothstep(0.12, 0.24, length(fromCenter - vec2(0.1))));
+
+      if (winter > 0.5) {
+        diffuseColor.rgb *= EVENING * 1.3 + lampLight(decalPlace);
+      }
     `,
   },
 
@@ -75,16 +80,19 @@ export class Decals {
     });
 
     material.onBeforeCompile = (shader) => {
+      Object.assign(shader.uniforms, seasonUniforms());
+
       // The drawn surface may lie a few centimetres above the one used for collisions.
       // Only the depth moves towards the camera, so the disc stays in its place on the screen.
       shader.vertexShader = shader.vertexShader
-        .replace("#include <common>", "#include <common>\nvarying vec2 fromCenter;\nvarying float seed;")
+        .replace("#include <common>", "#include <common>\nvarying vec2 fromCenter;\nvarying float seed;\nvarying vec3 decalPlace;")
         .replace(
           "#include <project_vertex>",
           /* glsl */ `
             #include <project_vertex>
             fromCenter = uv * 2.0 - 1.0;
             seed = dot(instanceMatrix[3].xz, vec2(3.7, 5.3));
+            decalPlace = (modelMatrix * instanceMatrix * vec4(transformed, 1.0)).xyz;
             float decalDistance = length(mvPosition.xyz);
             vec4 nearer = projectionMatrix * vec4(mvPosition.xyz * max(0.5, 1.0 - 0.2 / decalDistance), 1.0);
             gl_Position.z = nearer.z / nearer.w * gl_Position.w;
@@ -92,7 +100,7 @@ export class Decals {
         );
 
       shader.fragmentShader = shader.fragmentShader
-        .replace("#include <common>", "#include <common>\nvarying vec2 fromCenter;\nvarying float seed;")
+        .replace("#include <common>", `#include <common>\n${SEASON_FUNCTIONS}\nvarying vec2 fromCenter;\nvarying float seed;\nvarying vec3 decalPlace;`)
         .replace("#include <color_fragment>", `#include <color_fragment>\nfloat shape = length(fromCenter);\n${code}`);
     };
 

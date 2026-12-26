@@ -1,10 +1,10 @@
 import type { BufferGeometry } from "three";
 import { ball, box, column, join, lump, randomFrom, turnedShape } from "./parts.ts";
+import { LANTERN_GLASS } from "../world/season.ts";
 import type { PropModel } from "./prop-model.ts";
 
 const IRON = "#2f4a45";
 const IRON_LIGHT = "#44665f";
-const GLASS = "#fff1c4";
 const STONE = "#c4beb4";
 const STONE_DARK = "#a39c92";
 
@@ -12,7 +12,7 @@ const STONE_DARK = "#a39c92";
 function lantern(): BufferGeometry[] {
   return [
     column({ bottom: 0.05, top: 0.1, height: 0.08, sides: 6 }, IRON),
-    column({ bottom: 0.1, top: 0.17, height: 0.34, sides: 6 }, GLASS, [0, 0.08, 0]),
+    column({ bottom: 0.1, top: 0.17, height: 0.34, sides: 6 }, LANTERN_GLASS, [0, 0.08, 0]),
     column({ bottom: 0.22, top: 0.09, height: 0.12, sides: 6 }, IRON, [0, 0.42, 0]),
     ball(0.045, IRON_LIGHT, [0, 0.57, 0]),
   ];

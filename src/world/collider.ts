@@ -23,7 +23,9 @@ export interface Contact {
   depth: number;
 }
 
-interface Part {
+export interface Part {
+  /** False while it is not there, like the Christmas market in summer. */
+  isSolid: boolean;
   offset: Vector3;
   geometry: BufferGeometry;
   bvh: MeshBVH;
@@ -97,8 +99,11 @@ export class Collider {
     this.openings = openings;
   }
 
-  addGeometry(geometry: BufferGeometry, offset = new Vector3(), kind: SurfaceKind = "city"): void {
-    this.parts.push({ geometry, offset, bvh: new MeshBVH(geometry), kind, mover: null });
+  addGeometry(geometry: BufferGeometry, offset = new Vector3(), kind: SurfaceKind = "city"): Part {
+    const part: Part = { geometry, offset, bvh: new MeshBVH(geometry), kind, mover: null, isSolid: true };
+    this.parts.push(part);
+
+    return part;
   }
 
   /** Adds something that can be moved around afterwards; its origin should be about in its middle. */
@@ -107,7 +112,7 @@ export class Collider {
     const { min, max } = geometry.boundingBox!;
     const reach = new Vector3(Math.max(-min.x, max.x), Math.max(-min.y, max.y), Math.max(-min.z, max.z)).length();
     const mover = new MovingPart(reach);
-    this.parts.push({ geometry, offset: new Vector3(), bvh: new MeshBVH(geometry), kind, mover });
+    this.parts.push({ geometry, offset: new Vector3(), bvh: new MeshBVH(geometry), kind, mover, isSolid: true });
 
     return mover;
   }
@@ -115,7 +120,7 @@ export class Collider {
   addSerialized(data: CollisionData, offset: Vector3, kind: SurfaceKind = "city"): void {
     const geometry = new BufferGeometry();
     geometry.setAttribute("position", new BufferAttribute(data.positions, 3));
-    this.parts.push({ geometry, offset, bvh: MeshBVH.deserialize(data.bvh, geometry), kind, mover: null });
+    this.parts.push({ geometry, offset, bvh: MeshBVH.deserialize(data.bvh, geometry), kind, mover: null, isSolid: true });
   }
 
   raycast(origin: Vector3, direction: Vector3, maxDistance: number): SurfaceHit | null {
@@ -152,7 +157,11 @@ export class Collider {
     let depth = 0;
     let normal: Vector3 | null = null;
 
-    for (const { offset, bvh, kind, mover } of this.parts) {
+    for (const { offset, bvh, kind, mover, isSolid } of this.parts) {
+      if (!isSolid) {
+        continue;
+      }
+
       const openings = kind === "city" ? this.openings : null;
 
       if (mover) {
@@ -234,11 +243,15 @@ export class Collider {
 
   /** The first triangle of a part on the way, passing through the openings of the city. */
   private cast(
-    { offset, bvh, kind, mover }: Part,
+    { offset, bvh, kind, mover, isSolid }: Part,
     origin: Vector3,
     direction: Vector3,
     maxDistance: number,
   ): { distance: number; face: number } | null {
+    if (!isSolid) {
+      return null;
+    }
+
     const openings = kind === "city" ? this.openings : null;
     localRay.direction.copy(direction);
 

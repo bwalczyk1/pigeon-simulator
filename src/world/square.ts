@@ -1,5 +1,7 @@
 import { Group, Mesh, type Texture, Vector3, type WebGLRenderer } from "three";
-import { type PropReach, Props, sunlightTest } from "../props/props.ts";
+import type { PropReach } from "../props/prop-set.ts";
+import { ChristmasMarket } from "../props/christmas-market.ts";
+import { Props, sunlightTest } from "../props/props.ts";
 import { drawShadowMask } from "../props/shadow-mask.ts";
 import type { Collider } from "./collider.ts";
 import type { GeometryPool } from "./geometry-pool.ts";
@@ -23,6 +25,9 @@ export class Square {
   private readonly shadows: { value: Texture } = { value: NO_SHADOWS };
   private readonly props: Promise<Props>;
   private shown: Props | null = null;
+  /** Known as soon as the height of the paving is. */
+  market: ChristmasMarket | null = null;
+  private isWinter = false;
 
   constructor(info: SquareInfo, baseUrl: string, pool: GeometryPool, textures: MapTextures) {
     this.info = info;
@@ -53,8 +58,18 @@ export class Square {
     this.shown = props;
   }
 
+  set winter(isWinter: boolean) {
+    this.isWinter = isWinter;
+    this.shown?.recolor();
+
+    if (this.market) {
+      this.market.open = isWinter;
+    }
+  }
+
   update(viewpoint: Vector3, reach: PropReach): void {
     this.shown?.update(viewpoint, reach);
+    this.market?.update(viewpoint, reach);
   }
 
   async loadCollision(collider: Collider): Promise<void> {
@@ -62,6 +77,10 @@ export class Square {
     const [data, props] = await Promise.all([this.pool.loadCollision(surface, "surface"), this.props]);
     collider.addSerialized(data, new Vector3(center.x, 0, center.z), "ground");
     props.addTo(collider);
+    this.market = new ChristmasMarket(await this.layout, (x, z) => collider.groundBelow(new Vector3(x, 60, z), 100)?.point.y ?? 1);
+    this.market.addTo(collider);
+    this.market.open = this.isWinter;
+    this.group.add(this.market.group);
   }
 
   /** Call when the buildings can be hit by rays. */

@@ -1,13 +1,14 @@
 import { type BufferGeometry, Color, DoubleSide, Group, Mesh, MeshBasicMaterial, Vector3 } from "three";
 import { mergeGeometries, mergeVertices } from "three/addons/utils/BufferGeometryUtils.js";
 import type { Collider } from "../world/collider.ts";
+import { createMapMaterial } from "../world/map-material.ts";
 import { type Opening, Openings } from "../world/opening.ts";
 import type { Place } from "../world/prop-layout.ts";
 import { SHADE } from "../world/shade.ts";
 import { createOutlineMaterial } from "../world/toon.ts";
 import { createGoods, createHallStall, GOODS_KINDS, STALL } from "./hall-stalls.ts";
 import { ball, box, column, join, limb, ring, type Vector } from "./parts.ts";
-import { createOutlineGeometry } from "./props.ts";
+import { createOutlineGeometry } from "./prop-set.ts";
 import { archHeight, illuminate, type LightAt, Shell } from "./shell.ts";
 
 /**
@@ -405,6 +406,10 @@ const FURNITURE_RANGE = 80;
 /** The hall can be flown through from one end to the other and across. */
 export class ClothHall {
   readonly group = new Group();
+  /** Outline of everything that is indoors. */
+  readonly area = { ...CENTER, width: WEST.wall + EAST.wall, length: NORTH[0].wall + SOUTH[0].wall, angle: ANGLE };
+  /** Where light falls out of the building in the evening. */
+  readonly gates = GATES.map((gate) => onMap(inGate(gate, 0, 1)));
   /** What can only be seen from inside or through the gates. */
   private readonly furniture = new Group();
   private readonly floors = createFloors();
@@ -418,10 +423,12 @@ export class ClothHall {
       part.deleteAttribute("normal");
     }
 
-    const shell = join([this.floors, this.walls, ...GATES.map(createFrame)]);
+    const shell = join([this.floors, this.walls]);
     const outline = createOutlineMaterial("#2b2f42", 0.0013);
     this.furniture.add(new Mesh(large, material), new Mesh(small, material), new Mesh(contour, outline));
-    this.group.add(new Mesh(shell, material), this.furniture);
+    // The frames are outside, where the time of the day changes.
+    const frames = new Mesh(join(GATES.map(createFrame)), createMapMaterial({ vertexColors: true, side: DoubleSide }));
+    this.group.add(new Mesh(shell, material), frames, this.furniture);
     this.group.position.set(CENTER.x, 0, CENTER.z);
     this.group.rotation.y = -ANGLE;
     this.group.updateMatrixWorld();

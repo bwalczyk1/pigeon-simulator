@@ -1,4 +1,16 @@
-import { BackSide, Color, DataTexture, MeshToonMaterial, NearestFilter, RedFormat, ShaderMaterial, UniformsLib, UniformsUtils } from "three";
+import {
+  BackSide,
+  Color,
+  DataTexture,
+  MeshToonMaterial,
+  NearestFilter,
+  RedFormat,
+  ShaderMaterial,
+  UniformsLib,
+  UniformsUtils,
+  type WebGLProgramParametersWithUniforms,
+} from "three";
+import { IS_GLOWING, SEASON_FUNCTIONS, seasonUniforms, type SnowCover } from "./season.ts";
 
 const TONES = [130, 200, 255];
 
@@ -7,9 +19,83 @@ gradientMap.minFilter = NearestFilter;
 gradientMap.magFilter = NearestFilter;
 gradientMap.needsUpdate = true;
 
-/** Three-tone shading with colours taken from the vertices. */
-export function createToonMaterial(): MeshToonMaterial {
-  return new MeshToonMaterial({ vertexColors: true, gradientMap, toneMapped: false });
+const SNOW_FRAGMENTS: Record<SnowCover, string> = {
+  none: "",
+
+  tops: /* glsl */ `
+    diffuseColor.rgb = mix(diffuseColor.rgb, SNOW, smoothstep(0.45, 0.6, up + ragged * 0.35) * (1.0 - seasonGlow));
+  `,
+
+  roofs: /* glsl */ `
+    diffuseColor.rgb = mix(diffuseColor.rgb, SNOW, smoothstep(0.45, 0.6, up + ragged * 0.35) * (1.0 - seasonGlow) * step(2.15, seasonHeight));
+  `,
+
+  trees: /* glsl */ `
+    float isLeaf = step(diffuseColor.r * 0.9, diffuseColor.g);
+    diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.05, 0.085, 0.09), isLeaf);
+    diffuseColor.rgb = mix(diffuseColor.rgb, SNOW, smoothstep(-0.12, 0.3, up + ragged * 0.9) * isLeaf);
+  `,
+};
+
+/** Adds the evening to a toon material: lamps shine on it, lanterns glow, and snow lies on what stays outside. */
+export function addSeason(shader: WebGLProgramParametersWithUniforms, snow: SnowCover, ownLight = 0): void {
+  Object.assign(shader.uniforms, seasonUniforms());
+
+  shader.vertexShader = shader.vertexShader
+    .replace("#include <common>", "#include <common>\nvarying vec3 seasonPlace;\nvarying float seasonGlow;\nvarying float seasonHeight;")
+    .replace(
+      "#include <project_vertex>",
+      /* glsl */ `
+        #include <project_vertex>
+        vec4 seasonPoint = vec4(transformed, 1.0);
+
+        #ifdef USE_INSTANCING
+          seasonPoint = instanceMatrix * seasonPoint;
+        #endif
+
+        seasonPlace = (modelMatrix * seasonPoint).xyz;
+        seasonGlow = ${IS_GLOWING};
+        seasonHeight = transformed.y;
+      `,
+    );
+
+  shader.fragmentShader = shader.fragmentShader
+    .replace("#include <common>", `#include <common>\n${SEASON_FUNCTIONS}\nvarying vec3 seasonPlace;\nvarying float seasonGlow;\nvarying float seasonHeight;`)
+    .replace(
+      "#include <normal_fragment_begin>",
+      /* glsl */ `
+        #include <normal_fragment_begin>
+
+        if (winter > 0.5) {
+          float up = inverseTransformDirection(normal, viewMatrix).y;
+          float ragged = seasonNoise(seasonPlace.xz * 2.3) - 0.5;
+          ${SNOW_FRAGMENTS[snow]}
+        }
+      `,
+    )
+    .replace(
+      "#include <opaque_fragment>",
+      /* glsl */ `
+        if (winter > 0.5) {
+          outgoingLight += diffuseColor.rgb * (lampLight(seasonPlace) * 0.8 + ${ownLight.toFixed(2)});
+          outgoingLight = mix(outgoingLight, vec3(1.0, 0.8, 0.42) * 1.1, seasonGlow);
+        }
+
+        #include <opaque_fragment>
+      `,
+    );
+}
+
+/**
+ * Three-tone shading with colours taken from the vertices. In winter snow stays on things that are always outside;
+ * `ownLight` keeps something easy to see in the evening.
+ */
+export function createToonMaterial(snow: SnowCover = "none", ownLight = 0): MeshToonMaterial {
+  const material = new MeshToonMaterial({ vertexColors: true, gradientMap, toneMapped: false });
+  material.onBeforeCompile = (shader) => addSeason(shader, snow, ownLight);
+  material.customProgramCacheKey = () => `toon-${snow}-${ownLight}`;
+
+  return material;
 }
 
 /** Draws the back of a slightly inflated copy, which leaves a contour around the silhouette. */

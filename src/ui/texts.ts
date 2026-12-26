@@ -6,6 +6,8 @@ export const HIT_LABELS: Record<Target, string[]> = {
   person: ["Trafiony!", "Prosto w głowę!", "Celnie!", "Pamiątka z Krakowa!"],
   dirtyPerson: ["I jeszcze raz!", "Poprawka!"],
   carriage: ["Kurs z niespodzianką!", "Dorożka do mycia!"],
+  christmasTree: ["Nowa bombka na choince!", "Bombka!"],
+  stall: ["Grzaniec z wkładką!", "Promocja świąteczna!"],
   car: ["Prosto z myjni!", "Nowy lakier!"],
   monument: ["Wieszcz trafiony!"],
   table: ["Zupa dnia!", "Smacznego!"],

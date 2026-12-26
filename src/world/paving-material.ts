@@ -1,5 +1,6 @@
 import { DataTexture, MeshBasicMaterial, RedFormat, type Texture, Vector4 } from "three";
 import { LOOK_FRAGMENT, LOOK_UNIFORMS, lookUniforms } from "./map-material.ts";
+import { SEASON_FUNCTIONS, seasonUniforms } from "./season.ts";
 import { SHADE_FUNCTION } from "./shade.ts";
 import type { SquareInfo } from "./tile-format.ts";
 
@@ -33,7 +34,7 @@ export function createPavingMaterial(
   const { minX, maxX, minZ, maxZ } = bounds;
 
   material.onBeforeCompile = (shader) => {
-    Object.assign(shader.uniforms, lookUniforms(), {
+    Object.assign(shader.uniforms, lookUniforms(), seasonUniforms(), {
       shadows,
       area: { value: new Vector4(minX, minZ, maxX - minX, maxZ - minZ) },
       paving: { value: new Vector4(Math.cos(angle), Math.sin(angle), ...slab) },
@@ -41,8 +42,8 @@ export function createPavingMaterial(
     });
 
     shader.vertexShader = shader.vertexShader
-      .replace("#include <common>", "#include <common>\nvarying vec2 place;")
-      .replace("#include <project_vertex>", "#include <project_vertex>\nplace = (modelMatrix * vec4(transformed, 1.0)).xz;");
+      .replace("#include <common>", "#include <common>\nvarying vec2 place;\nvarying float placeHeight;")
+      .replace("#include <project_vertex>", "#include <project_vertex>\nvec4 paved = modelMatrix * vec4(transformed, 1.0);\nplace = paved.xz;\nplaceHeight = paved.y;");
 
     shader.fragmentShader = shader.fragmentShader
       .replace(
@@ -51,6 +52,8 @@ export function createPavingMaterial(
           #include <common>
           ${LOOK_UNIFORMS}
           ${SHADE_FUNCTION}
+          ${SEASON_FUNCTIONS}
+          varying float placeHeight;
           uniform sampler2D shadows;
           uniform vec4 area;
           uniform vec4 paving;
@@ -85,8 +88,18 @@ export function createPavingMaterial(
           float ornament = smoothstep(rosette.z - 0.1, rosette.z + 0.1, distance(place, rosette.xy));
           diffuseColor.rgb *= mix(1.0, slabs(place), ornament);
           float shadow = smoothstep(0.35, 0.65, texture2D(shadows, (place - area.xy) / area.zw).r);
-          diffuseColor.rgb = mix(diffuseColor.rgb, inShade(diffuseColor.rgb), shadow);
+          diffuseColor.rgb = mix(diffuseColor.rgb, inShade(diffuseColor.rgb), shadow * (1.0 - winter));
           ${LOOK_FRAGMENT}
+
+          if (winter > 0.5) {
+            // Trodden down in places, with small lumps close by.
+            float drifts = seasonNoise(place * 0.13) * 0.6 + seasonNoise(place * 0.47 + 9.0) * 0.4;
+            float lumps = seasonNoise(place * 5.0) * 0.6 + seasonNoise(place * 13.0) * 0.4;
+            float near = 1.0 - smoothstep(0.004, 0.05, length(fwidth(place)));
+            float snow = smoothstep(0.24, 0.56, drifts + (lumps - 0.5) * 0.22 * near);
+            vec3 paved = onWinterEvening(diffuseColor.rgb * 0.8, vec3(place.x, placeHeight, place.y), 0.28 + snow * 0.68);
+            diffuseColor.rgb = paved * (1.0 - (0.5 - lumps) * 0.16 * near * snow);
+          }
         `,
       );
   };

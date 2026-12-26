@@ -1,5 +1,6 @@
 import { MeshBasicMaterial, type MeshBasicMaterialParameters } from "three";
 import { OPENING_FRAGMENT, type Openings } from "./opening.ts";
+import { SEASON_FUNCTIONS, seasonUniforms } from "./season.ts";
 
 /** Shared by all map materials, so the look can be tuned live. */
 export const MAP_LOOK = {
@@ -32,6 +33,18 @@ export const lookUniforms = () => ({
   mapExposure: MAP_LOOK.exposure,
 });
 
+/** Snow lies on whatever looks up, with ragged edges. */
+const WINTER_FRAGMENT = /* glsl */ `
+  if (winter > 0.5) {
+    vec3 outward = normalize(cross(dFdx(mapPlace), dFdy(mapPlace)));
+    float ragged = seasonNoise(mapPlace.xz * 0.9 + mapPlace.y * 0.5) - 0.5;
+    // Close to the ground the scan is full of splinters that lie below arches and awnings.
+    float splinters = 0.24 * smoothstep(9.0, 6.0, mapPlace.y);
+    float snow = smoothstep(0.42, 0.68, abs(outward.y) - splinters + ragged * 0.4) * 0.94;
+    diffuseColor.rgb = onWinterEvening(diffuseColor.rgb, mapPlace, snow);
+  }
+`;
+
 /**
  * The photographs already contain sunlight and shadows, so the map is unlit.
  * Colours are pushed towards a bright, cartoon-like palette. Nothing is drawn within `openings`.
@@ -40,18 +53,18 @@ export function createMapMaterial(parameters: MeshBasicMaterialParameters, openi
   const material = new MeshBasicMaterial({ toneMapped: false, ...parameters });
 
   material.onBeforeCompile = (shader) => {
-    Object.assign(shader.uniforms, lookUniforms());
+    Object.assign(shader.uniforms, lookUniforms(), seasonUniforms());
+
+    shader.vertexShader = shader.vertexShader
+      .replace("#include <common>", "#include <common>\nvarying vec3 mapPlace;")
+      .replace("#include <project_vertex>", "#include <project_vertex>\nmapPlace = (modelMatrix * vec4(transformed, 1.0)).xyz;");
 
     shader.fragmentShader = shader.fragmentShader
-      .replace("#include <common>", `#include <common>\n${LOOK_UNIFORMS}`)
-      .replace("#include <color_fragment>", `#include <color_fragment>\n${LOOK_FRAGMENT}`);
+      .replace("#include <common>", `#include <common>\n${LOOK_UNIFORMS}\n${SEASON_FUNCTIONS}\nvarying vec3 mapPlace;`)
+      .replace("#include <color_fragment>", `#include <color_fragment>\n${LOOK_FRAGMENT}\n${WINTER_FRAGMENT}`);
 
     if (openings) {
       Object.assign(shader.uniforms, openings.uniforms());
-
-      shader.vertexShader = shader.vertexShader
-        .replace("#include <common>", "#include <common>\nvarying vec3 openingPlace;")
-        .replace("#include <project_vertex>", "#include <project_vertex>\nopeningPlace = (modelMatrix * vec4(transformed, 1.0)).xyz;");
 
       shader.fragmentShader = shader.fragmentShader
         .replace(
@@ -61,7 +74,6 @@ export function createMapMaterial(parameters: MeshBasicMaterialParameters, openi
             #define OPENINGS ${openings.count}
             uniform vec4 openingLines[OPENINGS];
             uniform vec4 openingSizes[OPENINGS];
-            varying vec3 openingPlace;
           `,
         )
         .replace("#include <map_fragment>", `${OPENING_FRAGMENT}\n#include <map_fragment>`);

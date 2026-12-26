@@ -2,6 +2,7 @@ import { type BufferGeometry, Color, DynamicDrawUsage, Group, InstancedMesh, Mat
 import { TUNING } from "../pigeon/tuning.ts";
 import { ball, join, turnedShape } from "../props/parts.ts";
 import type { Collider, SurfaceHit } from "../world/collider.ts";
+import { isWinter } from "../world/season.ts";
 import { SHADE } from "../world/shade.ts";
 import { SUN_DIRECTION } from "../world/sun.ts";
 import { createOutlineMaterial, createToonMaterial } from "../world/toon.ts";
@@ -218,7 +219,7 @@ export class Droppings<T> {
 
   private stain({ point, normal, kind }: SurfaceHit): void {
     const index = this.splatCount++ % MOST_SPLATS;
-    const sunny = kind !== "ground" || this.collider.isClear(point.clone().addScaledVector(UP, 0.3), SUN_DIRECTION, 150);
+    const sunny = isWinter() || kind !== "ground" || this.collider.isClear(point.clone().addScaledVector(UP, 0.3), SUN_DIRECTION, 150);
     const color = sunny ? WHITE : WHITE.clone().multiply(SHADE).multiplyScalar(1.5);
     this.splats.set(index, { position: point, normal, radius: 0.2 + Math.random() * 0.08, color, turn: Math.random() * 6 });
     this.splats.count = Math.min(this.splatCount, MOST_SPLATS);

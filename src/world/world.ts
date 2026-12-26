@@ -5,13 +5,23 @@ import { Collider } from "./collider.ts";
 import { GeometryPool } from "./geometry-pool.ts";
 import type { LodSettings } from "./lod.ts";
 import { MapTextures } from "./map-textures.ts";
+import type { PropLayout } from "./prop-layout.ts";
+import { type LightSource, drawLampLights, LAMP_COLOR } from "./lamp-lights.ts";
 import { retry } from "./retry.ts";
+import { SEASON } from "./season.ts";
 import { Sky } from "./sky.ts";
+import { Snowfall } from "./snowfall.ts";
 import { Square } from "./square.ts";
 import { Streets } from "./streets.ts";
 import { SUN_DIRECTION } from "./sun.ts";
 import type { MapManifest } from "./tile-format.ts";
 import { TileStreamer } from "./tile-streamer.ts";
+
+/** Lights for our own models: the sun, and the sky with what the ground gives back. */
+const LIGHTS: Record<"day" | "winter", { sun: [color: string, intensity: number]; sky: [above: string, below: string, intensity: number] }> = {
+  day: { sun: ["#fff4e0", 2.2], sky: ["#dfeaff", "#b9b0a4", 1.6] },
+  winter: { sun: ["#8ea3e6", 0.55], sky: ["#7f92d8", "#5b5f94", 1.05] },
+};
 
 /** Everything static: the scanned city, the sky and collisions. */
 export class World {
@@ -23,11 +33,14 @@ export class World {
   readonly manifest: MapManifest;
   collisionTiles = 0;
   /** Lights only our own models; the scanned map is unlit. */
-  private readonly sun = new DirectionalLight("#fff4e0", 2.2);
+  private readonly sun = new DirectionalLight();
+  private readonly skylight = new HemisphereLight();
+  private readonly snowfall = new Snowfall();
   private readonly sky: Sky;
   private readonly pool: GeometryPool;
   private readonly textures: MapTextures;
   private readonly settings: Settings;
+  private readonly renderer: WebGLRenderer;
   private readonly lod: LodSettings;
 
   private constructor(
@@ -38,6 +51,7 @@ export class World {
     settings: Settings,
   ) {
     this.manifest = manifest;
+    this.renderer = renderer;
     this.settings = settings;
     this.lod = { distances: settings.level.tileDistances, hysteresis: 20 };
     this.pool = new GeometryPool(baseUrl);
@@ -47,7 +61,9 @@ export class World {
     this.streets = new Streets(manifest, this.pool, this.textures);
     this.sky = new Sky(scene);
     this.sun.position.copy(SUN_DIRECTION);
-    scene.add(this.tiles.group, this.streets.group, this.hall.group, this.sun, new HemisphereLight("#dfeaff", "#b9b0a4", 1.6));
+    scene.add(this.tiles.group, this.streets.group, this.hall.group, this.sun, this.skylight, this.snowfall.points);
+    this.snowfall.keepOut(this.hall.area);
+    this.winter = settings.get("christmas");
 
     if (this.square) {
       scene.add(this.square.group);
@@ -55,6 +71,23 @@ export class World {
       Promise.all([this.square.loadSurface(), this.square.showProps(renderer)]).catch((error) => {
         console.error("the square failed to load", error);
       });
+    }
+  }
+
+  /** Switches between the October day of the photographs and a winter evening. */
+  set winter(isWinter: boolean) {
+    const { sun, sky } = isWinter ? LIGHTS.winter : LIGHTS.day;
+    SEASON.winter.value = Number(isWinter);
+    this.sun.color.set(sun[0]);
+    this.sun.intensity = sun[1];
+    this.skylight.color.set(sky[0]);
+    this.skylight.groundColor.set(sky[1]);
+    this.skylight.intensity = sky[2];
+    this.sky.winter = isWinter;
+    this.snowfall.points.visible = isWinter;
+
+    if (this.square) {
+      this.square.winter = isWinter;
     }
   }
 
@@ -77,6 +110,16 @@ export class World {
     };
   }
 
+  /** Everything that lights up its surroundings in the evening. */
+  private lightSources({ lamps, streetLamps }: PropLayout): LightSource[] {
+    return [
+      ...lamps.map(({ x, z }) => ({ x, z, reach: 15, color: LAMP_COLOR })),
+      ...streetLamps.map(({ x, z }) => ({ x, z, reach: 11, color: LAMP_COLOR })),
+      ...(this.square?.market?.lights ?? []),
+      ...this.hall.gates.map(({ x, z }) => ({ x, z, reach: 9, color: LAMP_COLOR })),
+    ];
+  }
+
   static manifestUrl(mapId: string): string {
     return `${import.meta.env.BASE_URL}maps/${mapId}/manifest.json`;
   }
@@ -93,7 +136,11 @@ export class World {
   }
 
   async loadCollisions(start: Vector3): Promise<void> {
-    await this.square?.loadCollision(this.collider);
+    if (this.square) {
+      await this.square.loadCollision(this.collider);
+      drawLampLights(this.renderer, this.lightSources(await this.square.layout), this.area);
+    }
+
     await this.streets.loadCollisions(this.collider);
     this.hall.addTo(this.collider);
 
@@ -104,8 +151,10 @@ export class World {
     await this.square?.shadeProps(this.collider);
   }
 
-  update(viewpoint: Vector3): void {
+  update(viewpoint: Vector3, pictureHeight: number): void {
     const { level } = this.settings;
+    SEASON.time.value = (performance.now() / 1000) % 3600;
+    this.snowfall.update(viewpoint, level.flakes, pictureHeight);
     this.lod.distances = level.tileDistances;
     this.streets.reach = level.streetDistance;
     this.textures.update();

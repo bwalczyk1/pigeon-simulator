@@ -1,5 +1,5 @@
 import { Color, Group, MathUtils, type Vector3 } from "three";
-import { SHADE } from "../world/shade.ts";
+import { daylight } from "../world/shade.ts";
 import { ActorMesh, type ActorLook } from "./actor-mesh.ts";
 import { Bird } from "./bird.ts";
 import { BIRD_DEFORMATION, createBird } from "./bird-model.ts";
@@ -18,7 +18,6 @@ const PERSON_DISTANCE = 0.75;
 const LOOKOUT = 12;
 
 const TINTS = ["#ffffff", "#ffffff", "#d6dae6", "#b9bccb", "#e6cdbb", "#a5a9b8", "#ffffff", "#c9d8d2"].map((tint) => new Color(tint));
-const WHITE = new Color("#ffffff");
 
 /** Something that may scare the birds. */
 export interface Threat {
@@ -44,7 +43,7 @@ const LOOK: ActorLook<Member> = {
     // Filled in by the flock, which knows the time between two steps.
     matrix.copy(bird.matrix);
     motion.set(bird.beat, bird.air, bird.peck, bird.stride);
-    light.copy(SHADE).lerp(WHITE, bird.light).multiply(bird.tint);
+    daylight(bird.light, light).multiply(bird.tint);
   },
 };
 

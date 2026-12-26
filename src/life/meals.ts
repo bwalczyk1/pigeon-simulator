@@ -1,7 +1,7 @@
 import { type BufferGeometry, Color, DynamicDrawUsage, Group, InstancedMesh, Matrix4, Quaternion, Vector3 } from "three";
 import { mergeVertices } from "three/addons/utils/BufferGeometryUtils.js";
 import type { Place, PropLayout } from "../world/prop-layout.ts";
-import { SHADE } from "../world/shade.ts";
+import { daylight } from "../world/shade.ts";
 import { createOutlineMaterial, createToonMaterial } from "../world/toon.ts";
 import { Decals } from "./decals.ts";
 import { createBurger, createCrumbs, createPretzel } from "./food-models.ts";
@@ -53,6 +53,7 @@ export class Meals {
   readonly group = new Group();
   readonly items: Meal[] = [];
   private readonly sources: Source[];
+  private visiting: Source[] = [];
   private readonly ground: Ground;
   private readonly random: () => number;
   private readonly glow = new Decals("ring", MOST_MEALS);
@@ -86,6 +87,17 @@ export class Meals {
       this.meshes[kind] = mesh;
       this.contours[kind] = contour;
     }
+  }
+
+  /** Offers food at some more places, in exchange for the ones that were given before. */
+  set guests(places: readonly Place[]) {
+    for (const guest of this.visiting) {
+      if (guest.meal) {
+        this.remove(guest.meal);
+      }
+    }
+
+    this.visiting = places.map((at, i) => createSource(at, 0.2, 1.4, i % 2 === 0 ? "pretzel" : "crumbs", this.random));
   }
 
   /** Something falls from somebody's hand, `fall` metres above the ground at y. */
@@ -138,7 +150,7 @@ export class Meals {
   step(dt: number): void {
     this.time += dt;
 
-    for (const source of this.sources) {
+    for (const source of [...this.sources, ...this.visiting]) {
       if (!source.meal) {
         source.wait -= dt;
 
@@ -163,6 +175,7 @@ export class Meals {
     const position = new Vector3();
     const turn = new Quaternion();
     const up = new Vector3(0, 1, 0);
+    const light = new Color();
     let glowing = 0;
 
     for (const meal of this.items) {
@@ -181,7 +194,7 @@ export class Meals {
       position.set(x, y + height, z);
       matrix.compose(position, turn.setFromAxisAngle(up, meal.turn), new Vector3(size, size, size));
       this.meshes[kind].setMatrixAt(index, matrix);
-      this.meshes[kind].setColorAt(index, meal.sunny ? WHITE : SHADE);
+      this.meshes[kind].setColorAt(index, daylight(Number(meal.sunny), light));
       counts[kind]++;
 
       if (viewpoint.distanceTo(position) < GLOW_RANGE) {
@@ -247,7 +260,9 @@ export class Meals {
   }
 }
 
-const WHITE = new Color("#ffffff");
+function createSource({ x, y, z }: Place, nearest: number, farthest: number, kind: MealKind, random: () => number): Source {
+  return { x, y, z, nearest, farthest, kind, wait: random() * 4, meal: null };
+}
 
 /** Pavement in front of the McDonald's restaurants (Szewska 2, Floriańska 55, Grodzka 26), from OpenStreetMap. */
 const RESTAURANTS: Place[] = [
@@ -267,16 +282,7 @@ export function litterAt(x: number, z: number): MealKind {
  * monument, fast food restaurants and the given ones.
  */
 export function mealSources(layout: PropLayout, others: readonly Place[] = [], random: () => number = Math.random): Source[] {
-  const source = (at: { x: number; y: number; z: number }, nearest: number, farthest: number, kind: MealKind): Source => ({
-    x: at.x,
-    y: at.y,
-    z: at.z,
-    nearest,
-    farthest,
-    kind,
-    wait: random() * 4,
-    meal: null,
-  });
+  const source = (at: Place, nearest: number, farthest: number, kind: MealKind) => createSource(at, nearest, farthest, kind, random);
 
   return [
     ...layout.pretzelCarts.flatMap((cart) => [

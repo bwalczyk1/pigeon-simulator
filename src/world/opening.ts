@@ -76,16 +76,16 @@ function ceiling({ from, dx, dz, length, halfWidth, spring, rise }: Openings["it
   return along > 0 && along < length && Math.abs(share) < 1 ? spring + rise * Math.sqrt(1 - share ** 2) : -Infinity;
 }
 
-/** Needs the uniforms, OPENINGS and the varying `openingPlace` with the position in the world. */
+/** Needs the uniforms, OPENINGS and the varying `mapPlace` with the position in the world. */
 export const OPENING_FRAGMENT = /* glsl */ `
   for (int i = 0; i < OPENINGS; i++) {
     vec4 line = openingLines[i];
     vec4 size = openingSizes[i];
-    vec2 way = openingPlace.xz - line.xy;
+    vec2 way = mapPlace.xz - line.xy;
     float along = dot(way, line.zw);
     float share = dot(way, vec2(-line.w, line.z)) / size.y;
 
-    if (along > 0.0 && along < size.x && abs(share) < 1.0 && openingPlace.y < size.z + size.w * sqrt(1.0 - share * share)) {
+    if (along > 0.0 && along < size.x && abs(share) < 1.0 && mapPlace.y < size.z + size.w * sqrt(1.0 - share * share)) {
       discard;
     }
   }

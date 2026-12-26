@@ -1,11 +1,12 @@
 import type { Material, WebGLProgramParametersWithUniforms } from "three";
-import { createOutlineMaterial, createToonMaterial } from "../world/toon.ts";
+import { SEASON } from "../world/season.ts";
+import { addSeason, createOutlineMaterial, createToonMaterial } from "../world/toon.ts";
 
 /** Vertex shader code that moves the limbs of instanced models, so that thousands of vertices cost no script time. */
 export interface Deformation {
   /** Unique, because three.js reuses programs by it. */
   name: string;
-  /** Has to declare `void deform(inout vec3 point, inout vec3 outward)`. */
+  /** Has to declare `void deform(inout vec3 point, inout vec3 outward)`; may use `winter`, 1 on a winter evening. */
   declarations: string;
   /** May change `vColor.rgb`; contours have no colours. */
   colorDeclarations?: string;
@@ -42,8 +43,10 @@ export function createDeformedMaterials(deformation: Deformation, contour = 0.00
   const outline = createOutlineMaterial("#2b2f42", contour);
 
   toon.onBeforeCompile = (shader: WebGLProgramParametersWithUniforms) => {
+    addSeason(shader, "none");
+
     shader.vertexShader = shader.vertexShader
-      .replace("#include <common>", `#include <common>\n${declarations}\n${colorDeclarations}`)
+      .replace("#include <common>", `#include <common>\nuniform float winter;\n${declarations}\n${colorDeclarations}`)
       .replace(
         "#include <beginnormal_vertex>",
         /* glsl */ `
@@ -62,8 +65,10 @@ export function createDeformedMaterials(deformation: Deformation, contour = 0.00
 
   toon.customProgramCacheKey = () => name;
 
+  outline.uniforms.winter = SEASON.winter;
+
   outline.vertexShader = outline.vertexShader
-    .replace("#include <common>", `#include <common>\n${declarations}`)
+    .replace("#include <common>", `#include <common>\nuniform float winter;\n${declarations}`)
     .replace("vec3 outward = normal;", "vec3 outward = normal;\ndeform(placed.xyz, outward);");
 
   return { toon, outline };

@@ -514,6 +514,30 @@ const CHECKS: Record<string, (layout: PropLayout) => string | Promise<string>> =
     return `${flying} of ${company!.birds.length}`;
   },
 
+  "6g the Christmas market is there in winter only"() {
+    const { settings } = game;
+    const chosen = settings.get("christmas");
+    const market = world.square!.market!;
+    const [stall] = market.stalls;
+
+    try {
+      settings.set("christmas", true);
+      expect(land(stall.x, stall.y + 5, stall.z) && body.position.y > stall.y + 2, `${body.mode} on a stall at ${body.position.y.toFixed(1)} m`);
+      start(market.tree.x, market.tree.y + 19, market.tree.z);
+      const { points } = life.score;
+      game.simulate(0.05, "KeyQ");
+      game.simulate(1.2);
+      const won = life.score.points - points;
+      expect(won >= 120, `${won} points for the tree`);
+      settings.set("christmas", false);
+      expect(!market.group.visible && heightAt(stall.x, stall.z) < stall.y + 0.3, "the stall is still there by day");
+
+      return `${market.stalls.length} stalls, landed on one, ${won} points for the tree, gone by day`;
+    } finally {
+      settings.set("christmas", chosen);
+    }
+  },
+
   async "7 a finger flies, turns, walks and takes off"() {
     start(75, 30, 25, 0, 10);
     const { yaw } = view;
@@ -612,6 +636,31 @@ const CHECKS: Record<string, (layout: PropLayout) => string | Promise<string>> =
     expect(life.stamina.droppings === droppings - 1, "the key did nothing");
 
     return "Q works right after the click";
+  },
+
+  "7 the graphics card understands every program"() {
+    const { settings, renderer } = game;
+    const chosen = settings.get("christmas");
+
+    for (const isChristmas of [true, false]) {
+      settings.set("christmas", isChristmas);
+      start(75, 40, 25);
+
+      // Until everything that comes and goes has been drawn, too.
+      for (let i = 0; i < 60 && life.bugler.act !== "playing"; i++) {
+        game.simulate(1);
+        body.place(new Vector3(75, 40, 25), 0);
+      }
+
+      game.render(1, 1 / 60);
+    }
+
+    settings.set("christmas", chosen);
+    const programs = renderer.info.programs as unknown as { name: string; cacheKey: string; diagnostics?: { runnable: boolean } }[];
+    const broken = programs.filter(({ diagnostics }) => diagnostics && !diagnostics.runnable);
+    expect(broken.length === 0, broken.map(({ cacheKey }) => cacheKey.slice(0, 40)).join(", "));
+
+    return `${programs.length} programs`;
   },
 
   "7 the paused world stands still"() {

@@ -233,7 +233,7 @@ export class Game {
 
     pigeon.visible = this.freeFlight || view.showsPigeon;
     camera.updateMatrixWorld();
-    world.update(camera.position);
+    world.update(camera.position, renderer.domElement.height);
     this.life.render(camera.position, pigeon, playing, share, level, this.mode === "paused" ? 0 : frameDt);
     renderer.render(this.scene, camera);
     this.sound.update(camera.position, view.yaw, playing ? body.speed : 0, camera.position.y);
@@ -262,7 +262,13 @@ export class Game {
 
   private listen(canvas: HTMLCanvasElement): void {
     addEventListener("resize", () => this.resize());
-    this.settings.onChange(() => this.applySettings());
+    this.settings.onChange((key) => {
+      this.applySettings();
+
+      if (key === "christmas") {
+        this.life.resettle();
+      }
+    });
 
     document.addEventListener("pointerlockchange", () => {
       if (!this.input.locked) {
@@ -425,6 +431,7 @@ export class Game {
   private applySettings(): void {
     const { settings } = this;
     this.sound.setVolume(settings.get("muted") ? 0 : settings.get("volume"));
+    this.world.winter = settings.get("christmas");
     this.resolution.reset();
     this.resize();
   }
