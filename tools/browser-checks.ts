@@ -143,6 +143,26 @@ const CHECKS: Record<string, (layout: PropLayout) => string | Promise<string>> =
     return `roof at ${y.toFixed(0)} m, walked ${walked.toFixed(1)} m, took off`;
   },
 
+  "4 every touch of the ground is a landing"() {
+    // Straight at the paving with beating wings, from level flight to a dive.
+    const speeds = [-0.15, -0.5, -1.2].map((pitch) => {
+      start(75, 5, 25, 1.25, 16);
+      view.pitch = pitch;
+      let speed = 0;
+
+      for (let i = 0; i < 240 && body.mode === "flying"; i++) {
+        speed = body.speed;
+        game.simulate(1 / 60, "KeyW");
+      }
+
+      expect(body.mode === "grounded" && body.position.y < 3, `${body.mode} at pitch ${pitch}, ${body.position.y.toFixed(1)} m`);
+
+      return speed.toFixed(0);
+    });
+
+    return `landed at ${speeds.join(", ")} m/s`;
+  },
+
   "4 arrows steer and V changes the view"() {
     start(75, 30, 25, 0, 10);
     const { yaw } = view;

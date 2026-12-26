@@ -125,6 +125,31 @@ describe("landing and walking", () => {
     expect(body.position.y).toBeCloseTo(TUNING.radius, 1);
   });
 
+  it("lands as soon as it touches the ground, also at full speed and with beating wings", () => {
+    for (const [speed, aimPitch] of [[9, -0.2], [17, -0.15], [17, -0.6], [30, -1.3]]) {
+      const body = airborne(6, speed);
+      const events: string[] = [];
+
+      run(body, 4, { flap: true, dive: speed > 20, aimPitch }, () => {
+        events.push(...body.events.map(({ type }) => type));
+        expect(events.includes("landed")).toBe(body.mode === "grounded");
+      });
+
+      expect(events.filter((type) => type === "landed")).toHaveLength(1);
+      expect(body.position.y).toBeCloseTo(TUNING.radius, 1);
+    }
+  });
+
+  it("does not land on an edge that it only brushes", () => {
+    const body = airborne(20.05, 0);
+    // Just outside of the front wall, sinking past the edge of the roof.
+    body.position.z = -50 + TUNING.radius * 0.5;
+    body.velocity.set(0, -1, 0.5);
+    run(body, 0.5, {}, () => expect(body.mode).toBe("flying"));
+
+    expect(body.position.y).toBeLessThan(20);
+  });
+
   it("can stop from cruising speed within the width of a large roof", () => {
     const body = airborne(60, 20);
     let stoppingDistance = Infinity;

@@ -121,7 +121,7 @@ export class PigeonBody {
     this.steer(controls, flapping, dt);
     this.applyForces(controls, flapping, diving, dt);
     this.stayInside(dt);
-    this.moveAndCollide(controls, dt);
+    this.moveAndCollide(dt);
   }
 
   private steer(controls: PigeonControls, flapping: boolean, dt: number): void {
@@ -202,43 +202,48 @@ export class PigeonBody {
     position.z = MathUtils.clamp(position.z, area.minZ, area.maxZ);
   }
 
-  private moveAndCollide(controls: PigeonControls, dt: number): void {
+  private moveAndCollide(dt: number): void {
     const touched = this.collider.moveSphere(this.position, this.velocity.clone().multiplyScalar(dt), radius);
 
     if (touched.length === 0) {
       return;
     }
 
-    const arrival = this.speed;
     let impact = 0;
     let floor: Vector3 | null = null;
 
     for (const normal of touched) {
       const into = -this.velocity.dot(normal);
 
-      if (into > 0) {
-        this.velocity.addScaledVector(normal, into);
-        impact = Math.max(impact, into);
+      if (into <= 0) {
+        continue;
       }
+
+      this.velocity.addScaledVector(normal, into);
+      impact = Math.max(impact, into);
 
       if (normal.y >= landing.minNormalY && normal.y > (floor?.y ?? 0)) {
         floor = normal;
       }
     }
 
-    if (impact > landing.maxImpact) {
+    const isHard = impact > landing.maxImpact;
+
+    if (isHard) {
+      this.events.push({ type: "bumped", impact });
+    }
+
+    if (floor && this.airTime > takeoff.boostTime && this.hasFooting()) {
+      this.land(floor);
+    } else if (isHard) {
       this.velocity.addScaledVector(touched[0], impact * landing.bounce);
       this.stun = landing.stunTime;
-      this.events.push({ type: "bumped", impact });
-
-      return;
     }
+  }
 
-    const settling = controls.brake || (arrival < landing.maxSpeed && !controls.flap);
-
-    if (floor && settling && this.airTime > takeoff.boostTime) {
-      this.land(floor);
-    }
+  /** Whether there is something to stand on, and not just an edge that was brushed. */
+  private hasFooting(): boolean {
+    return this.collider.groundBelow(this.position, radius + ground.dropHeight) !== null;
   }
 
   private land(normal: Vector3): void {

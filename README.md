@@ -52,12 +52,14 @@ the best result is kept in the browser; the other mode has no time limit.
 | Space / click | flap | take off |
 | Q / right mouse button | drop | drop |
 | E | | eat |
-| S | brake and land | walk back |
+| S | brake | walk back |
 | Shift | dive | run |
 | A / D | turn | walk sideways |
 | V, M | first person view, sound | first person view, sound |
 | R, Esc | start again, pause | start again, pause |
 | F3, F4 | frame statistics, free camera | frame statistics, free camera |
+
+Touching the ground, a roof or anything else that can be stood on is a landing, at any speed.
 
 On a phone, a finger held on the screen flaps or walks and steers by moving; left beside its starting point it keeps
 turning. A tap takes off. Landing, eating, diving and dropping have buttons. Phones start with a lighter picture, and

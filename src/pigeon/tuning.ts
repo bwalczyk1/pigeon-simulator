@@ -32,9 +32,7 @@ export const TUNING = {
   landing: {
     /** Steepest surface that can be stood on, as the y component of its normal. */
     minNormalY: 0.6,
-    /** Without braking the pigeon only settles when it is slower than this. */
-    maxSpeed: 7,
-    /** Hitting anything harder than this knocks the pigeon back. */
+    /** Hitting a wall harder than this knocks the pigeon back. */
     maxImpact: 6.5,
     bounce: 0.45,
     stunTime: 0.5,
