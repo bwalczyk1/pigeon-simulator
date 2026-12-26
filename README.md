@@ -36,6 +36,13 @@ The photographs already contain sunlight and shadows, so the city is drawn witho
 Everything else has cartoon shading and contours, with the sun where it stood when the photographs were taken. Shadows
 of things that never move are drawn once and merged with the photographed ones instead of darkening them twice.
 
+By default the game shows a winter evening instead. The same shaders take the sun out of the photographs, put snow on
+everything that looks up and let lamps shine on it: their light is drawn once into a picture of the map from above, which
+every surface then looks up. The Christmas market stands where it does every year, between the Cloth Hall and the Town
+Hall Tower. A switch in the menu goes back to the day of the photographs.
+
+![The Christmas market below the Town Hall Tower](docs/images/christmas-market.jpg)
+
 The scan knows only closed walls. Where one can really go through a building, an arched way is cut out of the picture
 and of the collisions while the game runs, and the inside is built behind it, like the hall of the Cloth Hall:
 
@@ -78,7 +85,7 @@ Hall or uses the touch controls. GitHub Actions run the tests and the build afte
 | `src/world` | loading and drawing the map, collisions |
 | `src/pigeon` | flight, walking, model and animation of the player |
 | `src/life` | people, flocks, carriages, food, droppings, obstacle courses and points |
-| `src/props` | models made by code: monument, stalls, cars, lamps, the Cloth Hall |
+| `src/props` | models made by code: monument, stalls, cars, lamps, the Cloth Hall, the Christmas market |
 | `src/ui` | menu, display and buttons for phones |
 | `tools/map` | scripts that build the map from the source data |
 | `maps` | which part of the world to build |
