@@ -305,7 +305,8 @@ const CHECKS: Record<string, (layout: PropLayout) => string | Promise<string>> =
           continue;
         }
 
-        const count = life.meals!.items.length;
+        // Their number says nothing, because a pretzel may take the place of old crumbs.
+        const before = new Set(life.meals!.items);
         const { x, y, z } = person;
 
         if (way === "dropping") {
@@ -325,11 +326,11 @@ const CHECKS: Record<string, (layout: PropLayout) => string | Promise<string>> =
           }
         }
 
-        isLost = person.kind === "robbed" && life.meals!.items.length > count;
+        isLost = person.kind === "robbed" && life.meals!.items.some((meal) => meal.kind === "pretzel" && !meal.source && !before.has(meal));
       }
 
       expect(isLost, `nobody lost a pretzel by ${way}`);
-      const pretzel = life.meals!.items.at(-1)!;
+      const pretzel = life.meals!.items.findLast(({ kind, source }) => kind === "pretzel" && !source)!;
       body.place(new Vector3(pretzel.x + 0.1, pretzel.y + 0.125, pretzel.z), 0, "grounded");
       const { points } = life.score;
       game.simulate(1.6);

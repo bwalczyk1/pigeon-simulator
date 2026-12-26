@@ -133,4 +133,21 @@ describe("Meals", () => {
     expect(burgers).toHaveLength(9);
     expect(burgers.every(({ x, z }) => litterAt(x, z) === "burger")).toBe(true);
   });
+
+  it("make room for a pretzel when crumbs lie everywhere", () => {
+    const meals = new Meals(ground, [], randomFrom(2));
+
+    for (let i = 0; i < 200; i++) {
+      meals.drop(30 + (i % 20), 0, 30 + Math.floor(i / 20));
+      meals.step(0.01);
+    }
+
+    const count = meals.items.length;
+    const [oldest] = meals.items;
+    const pretzel = meals.drop(60, 0, 60, "pretzel", 1);
+
+    expect(pretzel).not.toBeNull();
+    expect(meals.items).toHaveLength(count);
+    expect(meals.items).not.toContain(oldest);
+  });
 });

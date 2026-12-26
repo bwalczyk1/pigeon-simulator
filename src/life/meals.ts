@@ -13,7 +13,7 @@ export const REACH = 0.48;
 export type MealKind = "crumbs" | "pretzel" | "burger";
 
 const BITES: Record<MealKind, number> = { crumbs: 2, pretzel: 4, burger: 3 };
-const MOST_MEALS = 90;
+const MOST_MEALS = 110;
 /** Crumbs that nobody eats get swept away. */
 const LIFETIME = 90;
 /** Seconds until a place offers something again. */
@@ -90,9 +90,17 @@ export class Meals {
 
   /** Something falls from somebody's hand, `fall` metres above the ground at y. */
   drop(x: number, y: number, z: number, kind: MealKind = "crumbs", fall = 0): Meal | null {
-    const spot = this.items.length < MOST_MEALS ? this.ground.below(x, y + 0.6, z, 1.5) : null;
+    const spot = this.ground.below(x, y + 0.6, z, 1.5);
 
-    return spot && this.add(spot, kind, null, fall);
+    if (!spot) {
+      return null;
+    }
+
+    if (this.items.length >= MOST_MEALS) {
+      this.sweep();
+    }
+
+    return this.items.length < MOST_MEALS ? this.add(spot, kind, null, fall) : null;
   }
 
   /** The nearest food within reach of a point on the ground. */
@@ -206,6 +214,17 @@ export class Meals {
 
     // Also after a failed attempt, which tries another direction soon.
     source.wait = spot ? REFILL[0] + this.random() * (REFILL[1] - REFILL[0]) : 0.5;
+  }
+
+  /** Makes room by removing what has been lying around for the longest time, crumbs first. */
+  private sweep(): void {
+    const dropped = this.items.filter(({ source }) => !source);
+    const crumbs = dropped.filter(({ kind }) => kind === "crumbs");
+    const [oldest] = (crumbs.length > 0 ? crumbs : dropped).sort((a, b) => b.age - a.age);
+
+    if (oldest) {
+      this.remove(oldest);
+    }
   }
 
   private add(spot: Spot, kind: MealKind, source: Source | null, fall = 0): Meal {
