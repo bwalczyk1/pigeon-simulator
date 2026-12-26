@@ -4,9 +4,11 @@ import {
   CapsuleGeometry,
   Color,
   CylinderGeometry,
+  ExtrudeGeometry,
   IcosahedronGeometry,
   LatheGeometry,
   Quaternion,
+  Shape,
   SphereGeometry,
   TorusGeometry,
   Vector2,
@@ -86,6 +88,28 @@ export function lump(radius: number, color: string, [x, y, z]: Vector, detail = 
 
 export function ring(radius: number, thickness: number, color: string, sides = 12): BufferGeometry {
   return paint(new TorusGeometry(radius, thickness, 7, sides), colorOf(color));
+}
+
+export type Outline = [x: number, y: number][];
+
+/** Side view along x, stretched along z, with rounded edges. */
+export function hull(outline: Outline, width: number, bevel: number, color: string): BufferGeometry {
+  const shape = new Shape();
+
+  for (const [i, [x, y]] of outline.entries()) {
+    shape[i === 0 ? "moveTo" : "lineTo"](x, y);
+  }
+
+  const depth = width - bevel * 2;
+  const geometry = new ExtrudeGeometry(shape, {
+    depth,
+    bevelEnabled: true,
+    bevelThickness: bevel,
+    bevelSize: bevel * 0.7,
+    bevelSegments: 1,
+  });
+
+  return paint(geometry.translate(0, 0, -depth / 2), colorOf(color));
 }
 
 /** Joins parts, no matter whether they share vertices. */

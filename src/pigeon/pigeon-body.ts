@@ -1,5 +1,5 @@
 import { MathUtils, Vector3 } from "three";
-import type { Collider } from "../world/collider.ts";
+import type { Collider, MovingPart, Pose } from "../world/collider.ts";
 import { TUNING } from "./tuning.ts";
 
 export interface PigeonControls {
@@ -72,6 +72,8 @@ export class PigeonBody {
   /** Seconds since take-off; the wings beat on their own for the first moment. */
   private airTime = takeoff.boostTime;
   private stun = 0;
+  /** What the pigeon stands on when that moves, with the place where it was during the last step. */
+  private carrier: { part: MovingPart; pose: Pose } | null = null;
   private readonly collider: Collider;
   private readonly area: FlightArea;
 
@@ -98,6 +100,7 @@ export class PigeonBody {
     this.stun = 0;
     this.turnSpeed = 0;
     this.airTime = takeoff.boostTime;
+    this.carrier = null;
     this.mode = mode;
   }
 
@@ -279,6 +282,7 @@ export class PigeonBody {
 
   private land(normal: Vector3): void {
     this.mode = "grounded";
+    this.carrier = null;
     this.surfaceNormal.copy(normal);
     this.velocity.multiplyScalar(0.25).setY(0);
     this.turnSpeed = 0;
@@ -287,6 +291,8 @@ export class PigeonBody {
   }
 
   private walk(controls: PigeonControls, dt: number): void {
+    this.ride();
+
     if (controls.takeoff && !this.stunned) {
       this.takeOff(controls);
 
@@ -312,6 +318,15 @@ export class PigeonBody {
     this.followGround(dt);
   }
 
+  /** Goes along with what the pigeon stands on. */
+  private ride(): void {
+    if (this.carrier) {
+      const { part, pose } = this.carrier;
+      part.carry(this.position, pose);
+      this.yaw += part.pose.yaw - pose.yaw;
+    }
+  }
+
   private followGround(dt: number): void {
     const { position, velocity } = this;
     const before = position.clone();
@@ -320,6 +335,7 @@ export class PigeonBody {
     position.y += ground.stepHeight;
     this.collider.moveSphere(position, velocity.clone().multiplyScalar(dt), radius);
     const hit = this.collider.groundBelow(position, radius + ground.stepHeight + ground.dropHeight);
+    this.carrier = hit?.carrier ? { part: hit.carrier, pose: { ...hit.carrier.pose } } : null;
 
     if (!hit) {
       position.y -= ground.stepHeight;

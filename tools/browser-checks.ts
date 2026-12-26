@@ -414,6 +414,39 @@ const CHECKS: Record<string, (layout: PropLayout) => string | Promise<string>> =
     return `${results.join(", ")} points`;
   },
 
+  "6 carriages drive around the square, past everything and with the pigeon on top"() {
+    game.simulate(0.1);
+    const { route, length, items } = life.carriages!;
+
+    // Nothing but paving on the whole way, as wide as a carriage.
+    for (let way = 0; way < length; way++) {
+      const at = route.getPointAt(way / length);
+      const { x, z } = route.getTangentAt(way / length);
+
+      for (const side of [-1.1, 0, 1.1]) {
+        const hit = world.collider.raycast(new Vector3(at.x - z * side, 60, at.z + x * side), new Vector3(0, -1, 0), 100);
+        expect(hit?.kind === "ground" || hit?.kind === "carriage", `${hit?.kind} on the way at ${at.x.toFixed(0)}, ${at.z.toFixed(0)}`);
+      }
+    }
+
+    const [carriage] = items;
+    // Close above the guests, because the carriage does not wait.
+    start(carriage.body.x, carriage.body.y + 2.3, carriage.body.z);
+
+    for (let i = 0; i < 40 && body.mode === "flying"; i++) {
+      game.simulate(0.05, "KeyS");
+    }
+
+    expect(body.mode === "grounded" && body.position.y > carriage.body.y + 0.8, `${body.mode}, ${(body.position.y - carriage.body.y).toFixed(1)} m`);
+    const from = body.position.clone();
+    game.simulate(15);
+    const ridden = body.position.distanceTo(from);
+    const apart = Math.hypot(body.position.x - carriage.body.x, body.position.z - carriage.body.z);
+    expect(body.mode === "grounded" && ridden > 8 && apart < 2.5, `${body.mode}, rode ${ridden.toFixed(1)} m, ${apart.toFixed(1)} m apart`);
+
+    return `free way of ${length.toFixed(0)} m, rode along for ${ridden.toFixed(0)} m`;
+  },
+
   "6 every obstacle course can be flown in time, and no ring is hidden"() {
     game.simulate(0.1);
     const results: string[] = [];

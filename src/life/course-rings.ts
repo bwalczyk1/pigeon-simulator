@@ -3,11 +3,10 @@ import { paint } from "../engine/paint.ts";
 import { join } from "../props/parts.ts";
 import { createOutlineMaterial, createToonMaterial } from "../world/toon.ts";
 import { createSilhouette } from "./actor-mesh.ts";
-import { type Courses, type Ring, RING_RADIUS } from "./courses.ts";
+import { type Courses, HOOP, type Ring, RING_RADIUS } from "./courses.ts";
 
 const GOLD = "#ffcf33";
 const RED = "#ff6a4d";
-const HOOP = 0.17;
 const STRIPES = 8;
 const MOST_VISIBLE = 4;
 /** Seconds in which a passed ring flies apart. */

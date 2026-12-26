@@ -1,6 +1,5 @@
-import { type BufferGeometry, Color, ExtrudeGeometry, Shape } from "three";
-import { paint } from "../engine/paint.ts";
-import { box, column, join, limb, type Vector } from "./parts.ts";
+import type { BufferGeometry } from "three";
+import { box, column, hull, join, limb, type Outline, type Vector } from "./parts.ts";
 import type { PropModel } from "./prop-model.ts";
 
 /** Lengths of the models along x; instances are stretched to the length of the real car. */
@@ -12,28 +11,6 @@ const GLASS = "#3f5668";
 const GLASS_LIGHT = "#8fb0c0";
 const TYRE = "#2c2f38";
 const PLASTIC = "#4b505c";
-
-type Outline = [x: number, y: number][];
-
-/** Side view stretched across the car, with rounded edges. */
-function hull(outline: Outline, width: number, bevel: number, color: string): BufferGeometry {
-  const shape = new Shape();
-
-  for (const [i, [x, y]] of outline.entries()) {
-    shape[i === 0 ? "moveTo" : "lineTo"](x, y);
-  }
-
-  const depth = width - bevel * 2;
-  const geometry = new ExtrudeGeometry(shape, {
-    depth,
-    bevelEnabled: true,
-    bevelThickness: bevel,
-    bevelSize: bevel * 0.7,
-    bevelSegments: 1,
-  });
-
-  return paint(geometry.translate(0, 0, -depth / 2), new Color(color));
-}
 
 function wheels(positions: number[], radius: number, halfWidth: number): BufferGeometry[] {
   return positions.flatMap((x) =>

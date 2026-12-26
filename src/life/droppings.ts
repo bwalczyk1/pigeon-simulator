@@ -206,7 +206,11 @@ export class Droppings<T> {
       return null;
     }
 
-    this.stain(surface);
+    // A stain would not go along with something that moves.
+    if (!surface.carrier) {
+      this.stain(surface);
+    }
+
     this.splash(surface.point, surface.normal);
 
     return { position: surface.point, height: startHeight - surface.point.y, person: null, surface };

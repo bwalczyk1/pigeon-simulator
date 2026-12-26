@@ -9,6 +9,7 @@ import type { PropLayout } from "../world/prop-layout.ts";
 import type { World } from "../world/world.ts";
 import { BIRD_HEIGHT } from "./bird.ts";
 import { Bugler, BuglerStage } from "./bugler.ts";
+import { Carriages } from "./carriages.ts";
 import { Chase } from "./chase.ts";
 import { CourseRings } from "./course-rings.ts";
 import { Courses } from "./courses.ts";
@@ -59,7 +60,8 @@ export type LifeEvent =
   | { type: "callStarted"; position: Vector3 }
   | { type: "ringPassed"; index: number; position: Vector3; award: Award }
   | { type: "courseFinished"; position: Vector3; award: Award }
-  | { type: "courseFailed" };
+  | { type: "courseFailed" }
+  | { type: "hoof"; position: Vector3 };
 
 export interface Actions {
   dropping: boolean;
@@ -80,9 +82,10 @@ export class Life {
   /** Known as soon as the trees below are. */
   courses: Courses | null = null;
   private readonly rings = new CourseRings();
+  carriages: Carriages | null = null;
   private readonly group = new Group();
   private readonly stage: BuglerStage;
-  private readonly shadows = new Decals("shadow", MOST_PEOPLE + MOST_BIRDS);
+  private readonly shadows = new Decals("shadow", MOST_PEOPLE + MOST_BIRDS + 8);
   private readonly ground: Ground;
   private readonly world: World;
   private layout: PropLayout | null = null;
@@ -132,6 +135,11 @@ export class Life {
     const { position } = pigeon.body;
     this.courses ??= new Courses(this.world.collider);
 
+    if (!this.carriages) {
+      this.carriages = new Carriages(this.world.collider, this.ground);
+      this.group.add(this.carriages.group);
+    }
+
     if (!this.started) {
       this.started = true;
       this.crowd.fill(position, level.people);
@@ -142,7 +150,8 @@ export class Life {
     this.crowd.step(position, level.people, dt);
     this.crumble(dt);
     this.meals?.step(dt);
-    const threats: Threat[] = [];
+    const threats: Threat[] = this.carriages.items.map(({ horses }) => ({ position: horses, radius: 2.6 }));
+    events.push(...this.carriages.step(this.crowd.people, dt).map((position): LifeEvent => ({ type: "hoof", position })));
 
     for (const impact of this.droppings.step(dt)) {
       threats.push({ position: impact.position, radius: 2.2 });
@@ -178,6 +187,7 @@ export class Life {
     this.meals?.render(viewpoint);
     this.stage.render(this.bugler, viewpoint, level.contourDistance);
     this.rings.render(this.courses, dt);
+    this.carriages?.render(viewpoint, level.contourDistance);
     this.aimAt = aiming && body.mode === "flying" && this.stamina.droppings > 0 ? this.aim(pigeon) : null;
     this.droppings.render(alpha, this.aimAt);
     this.drawShadows(viewpoint);
@@ -246,8 +256,8 @@ export class Life {
       return person.isDirty ? "dirtyPerson" : "person";
     }
 
-    if (surface?.kind === "car") {
-      return "car";
+    if (surface?.kind === "car" || surface?.kind === "carriage") {
+      return surface.kind;
     }
 
     if (surface?.kind !== "prop" || !this.layout) {
@@ -429,6 +439,11 @@ export class Life {
         position.y -= BIRD_HEIGHT;
         this.shadows.set(count++, { position, radius: 0.17, color: SHADOW });
       }
+    }
+
+    for (const { body, horses } of this.carriages?.items ?? []) {
+      this.shadows.set(count++, { position: new Vector3(body.x, body.y, body.z), radius: 1.35, color: SHADOW });
+      this.shadows.set(count++, { position: new Vector3(horses.x, horses.y, horses.z), radius: 1.05, color: SHADOW });
     }
 
     this.shadows.count = count;

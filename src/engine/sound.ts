@@ -170,6 +170,14 @@ export class Sound {
     this.hiss({ from: 500, to: 2200, time: 0.24, gain: 0.7, q: 1.4 });
   }
 
+  /** Horseshoes on paving, not very loud. */
+  hoof(at: Vector3): void {
+    for (let i = 0; i < 2; i++) {
+      const pitch = 620 + Math.random() * 260;
+      this.tone({ type: "triangle", from: pitch, to: pitch * 0.45, time: 0.045, gain: 0.13, delay: i * 0.11 + Math.random() * 0.02 }, at);
+    }
+  }
+
   /** Wings of another pigeon. */
   flutter(at: Vector3): void {
     for (let i = 0; i < 4; i++) {

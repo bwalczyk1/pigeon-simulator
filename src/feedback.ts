@@ -110,6 +110,10 @@ export class Feedback {
 
         break;
 
+      case "hoof":
+        sound.hoof(event.position);
+        break;
+
       case "ringPassed":
         sound.chime(event.index);
         hud.popup(`+${event.award.points}`, event.position, "small", POINTS_COLOR);

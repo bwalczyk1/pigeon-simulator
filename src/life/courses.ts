@@ -3,8 +3,8 @@ import type { Collider } from "../world/collider.ts";
 
 /** Metres from the middle of a ring to its hoop. */
 export const RING_RADIUS = 2.4;
-/** The hoop itself may be brushed. */
-const TOLERANCE = 0.25;
+/** Half the thickness of the hoop, which stops nobody. */
+export const HOOP = 0.17;
 /** Free air between the trees and the lower edge of a ring. */
 const CLEARANCE = 1.6;
 /** Faster is good flying, slower is a slow pigeon: metres per second and seconds to spare. */
@@ -147,7 +147,7 @@ export class Course {
   }
 }
 
-/** Whether a step goes through a ring in the right direction. */
+/** Whether a step goes through a ring in the right direction, with more than half of the body inside; wings may brush it. */
 export function passes({ position, direction }: Ring, from: Vector3, to: Vector3): boolean {
   const before = from.clone().sub(position).dot(direction);
   const after = to.clone().sub(position).dot(direction);
@@ -158,7 +158,7 @@ export function passes({ position, direction }: Ring, from: Vector3, to: Vector3
 
   const crossing = from.clone().lerp(to, before / (before - after));
 
-  return crossing.distanceTo(position) < RING_RADIUS + TOLERANCE;
+  return crossing.distanceTo(position) < RING_RADIUS - HOOP;
 }
 
 /** All courses of the map. While one is running, the others are hidden. */

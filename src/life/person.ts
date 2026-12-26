@@ -19,6 +19,8 @@ const DUCK_TIME = 0.7;
 const DIRTY_TIME = 45;
 const STEP_LENGTH = 0.75;
 const LARGEST_NUDGE = 0.7;
+/** Metres that get people out of the way of a carriage. */
+const STEP_ASIDE = 2.6;
 
 type Mood = "walking" | "standing" | "shocked" | "fleeing" | "chasing" | "holding";
 
@@ -109,6 +111,24 @@ export class Person {
   /** A pigeon came very close. */
   duck(): void {
     this.ducking = DUCK_TIME;
+  }
+
+  /** Walks a few steps into a direction because something is coming; returns false when that is not possible. */
+  stepAside(ground: Ground, x: number, z: number): boolean {
+    if (this.mood !== "walking" && this.mood !== "standing") {
+      // Everybody else is on the move anyway, or busy with a pigeon.
+      return true;
+    }
+
+    const way = ground.way(this.spot, this.spot.x + x * STEP_ASIDE, this.spot.z + z * STEP_ASIDE);
+
+    if (way) {
+      this.mood = "walking";
+      this.timer = Math.max(this.timer, STEP_ASIDE / this.pace + 1);
+      this.way = way;
+    }
+
+    return way !== null;
   }
 
   /** Stands still with outstretched arms. */

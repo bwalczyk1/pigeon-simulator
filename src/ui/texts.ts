@@ -5,6 +5,7 @@ export const HIT_LABELS: Record<Target, string[]> = {
   bugler: ["Hejnał przerwany!", "Jak w legendzie!"],
   person: ["Trafiony!", "Prosto w głowę!", "Celnie!", "Pamiątka z Krakowa!"],
   dirtyPerson: ["I jeszcze raz!", "Poprawka!"],
+  carriage: ["Kurs z niespodzianką!", "Dorożka do mycia!"],
   car: ["Prosto z myjni!", "Nowy lakier!"],
   monument: ["Wieszcz trafiony!"],
   table: ["Zupa dnia!", "Smacznego!"],

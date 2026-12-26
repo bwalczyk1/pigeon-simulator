@@ -398,7 +398,7 @@ button {
 }
 
 .touch .course {
-  top: calc(var(--top) + 112px);
+  top: calc(var(--top) + 156px);
   font-size: 16px;
 }
 

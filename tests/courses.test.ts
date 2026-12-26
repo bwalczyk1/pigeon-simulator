@@ -40,6 +40,8 @@ describe("rings", () => {
     expect(passes(ring, at(-0.1, 0), at(0.1, 0))).toBe(true);
     expect(passes(ring, at(-0.1, 2.2), at(0.1, 2.2))).toBe(true);
     expect(passes(ring, at(0.1, 0), at(-0.1, 0))).toBe(false);
+    // Through the hoop itself or past it.
+    expect(passes(ring, at(-0.1, 2.3), at(0.1, 2.3))).toBe(false);
     expect(passes(ring, at(-0.1, 3), at(0.1, 3))).toBe(false);
     expect(passes(ring, at(-0.3, 0), at(-0.1, 0))).toBe(false);
     // Being put somewhere else is no flight.
