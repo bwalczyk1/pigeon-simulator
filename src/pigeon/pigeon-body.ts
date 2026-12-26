@@ -36,7 +36,8 @@ export interface FlightArea {
   maxZ: number;
 }
 
-export type PigeonMode = "flying" | "grounded";
+/** "held" in somebody's hands, who decides where the pigeon is. */
+export type PigeonMode = "flying" | "grounded" | "held";
 export type PigeonEvent = { type: "landed" | "tookOff" } | { type: "bumped"; impact: number };
 
 const UP = new Vector3(0, 1, 0);
@@ -106,9 +107,28 @@ export class PigeonBody {
 
     if (this.mode === "grounded") {
       this.walk(controls, dt);
-    } else {
+    } else if (this.mode === "flying") {
       this.fly(controls, dt);
     }
+  }
+
+  /** Somebody carries the pigeon to a place. */
+  hold(position: Vector3): void {
+    this.mode = "held";
+    this.position.copy(position);
+    this.velocity.set(0, 0, 0);
+    this.turnSpeed = 0;
+    this.pitch = 0;
+    this.roll = 0;
+  }
+
+  /** The pigeon flies up out of the hands that held it. */
+  release(direction: Vector3): void {
+    this.mode = "flying";
+    this.airTime = 0;
+    this.pitch = 0.6;
+    this.velocity.copy(direction).multiplyScalar(takeoff.forward).setY(takeoff.up * 1.25);
+    this.events.push({ type: "tookOff" });
   }
 
   /** Turns on the spot. */

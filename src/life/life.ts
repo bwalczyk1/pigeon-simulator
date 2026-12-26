@@ -9,6 +9,7 @@ import type { PropLayout } from "../world/prop-layout.ts";
 import type { World } from "../world/world.ts";
 import { BIRD_HEIGHT } from "./bird.ts";
 import { Bugler, BuglerStage } from "./bugler.ts";
+import { Chase } from "./chase.ts";
 import { Crowd, type Pedestrian } from "./crowd.ts";
 import { Decals } from "./decals.ts";
 import { Droppings, type Impact } from "./droppings.ts";
@@ -17,7 +18,7 @@ import { Ground } from "./ground.ts";
 import { type Meal, Meals, mealSources, REACH } from "./meals.ts";
 import { PERSON_RADIUS } from "./person.ts";
 import { PRETZEL } from "./person-model.ts";
-import { type Award, MEAL, NEAR_MISS, Score, type Target } from "./score.ts";
+import { type Award, ESCAPE, MEAL, NEAR_MISS, Score, type Target } from "./score.ts";
 import { Stamina } from "./stamina.ts";
 
 const MOST_PEOPLE = 160;
@@ -28,6 +29,9 @@ const BIRD_SHADOW_RANGE = 60;
 const UP = new Vector3(0, 1, 0);
 /** Coming at somebody faster than this is not just standing in the way. */
 const POKE = 0.3;
+
+/** Share of the strength that being caught costs. */
+const FRIGHT = 0.2;
 
 /** Seconds between two bites and between two droppings. */
 const BITE_TIME = 0.32;
@@ -47,12 +51,15 @@ export type LifeEvent =
   | { type: "hit"; by: "dropping" | "pigeon"; target: Target; position: Vector3; award: Award; person: Pedestrian | Bugler | null }
   | { type: "nearMiss"; position: Vector3; award: Award }
   | { type: "bumpedPerson"; position: Vector3 }
+  | { type: "caught"; position: Vector3 }
   | { type: "lostPretzel"; position: Vector3; person: Pedestrian }
   | { type: "birdLeft"; position: Vector3 }
   | { type: "callStarted"; position: Vector3 };
 
 export interface Actions {
   dropping: boolean;
+  /** Trying to get out of somebody's hands. */
+  tugging: boolean;
 }
 
 /** Everything alive around the player, and what the player does with it. */
@@ -60,6 +67,7 @@ export class Life {
   readonly crowd: Crowd;
   readonly flock: Flock;
   readonly bugler = new Bugler();
+  readonly chase: Chase;
   readonly droppings: Droppings<Pedestrian | Bugler>;
   readonly score = new Score();
   readonly stamina = new Stamina();
@@ -81,6 +89,7 @@ export class Life {
     this.ground = new Ground(world.collider);
     this.crowd = new Crowd(this.ground, MOST_PEOPLE);
     this.flock = new Flock(this.ground, MOST_BIRDS);
+    this.chase = new Chase(this.ground);
     this.stage = new BuglerStage(world.collider);
     this.droppings = new Droppings(world.collider, (point) => this.somebodyAt(point));
     this.group.add(this.crowd.group, this.flock.group, this.stage.group, this.droppings.group, this.shadows.mesh);
@@ -100,6 +109,7 @@ export class Life {
     this.stamina.reset();
     this.droppings.clear();
     this.bugler.reset();
+    this.chase.reset();
     this.untilDrop = 0;
   }
 
@@ -133,6 +143,7 @@ export class Life {
       this.score.step(dt);
       this.act(pigeon, actions, events, dt);
       this.meetPeople(pigeon, events);
+      this.meetChild(pigeon, actions.tugging, events, dt);
       this.meetBugler(pigeon, events);
 
       if (this.bugler.step(dt)) {
@@ -245,7 +256,8 @@ export class Life {
   private meetPeople({ body }: Pigeon, events: LifeEvent[]): void {
     const { position, speed } = body;
 
-    for (const person of this.crowd.people) {
+    // Whoever holds the pigeon is as close as can be.
+    for (const person of body.mode === "held" ? [] : this.crowd.people) {
       const dx = position.x - person.x;
       const dz = position.z - person.z;
       const distance = Math.hypot(dx, dz);
@@ -315,13 +327,27 @@ export class Life {
     }
   }
 
+  /** Lets a child run after the pigeon and hold it for a moment. */
+  private meetChild({ body }: Pigeon, isTugging: boolean, events: LifeEvent[], dt: number): void {
+    const event = this.chase.step(body, this.crowd.people, isTugging, dt);
+    const position = body.position.clone();
+
+    if (event === "caught") {
+      this.score.breakCombo();
+      this.stamina.tire(FRIGHT);
+      events.push({ type: "caught", position });
+    } else if (event === "escaped") {
+      events.push({ type: "nearMiss", position, award: this.score.add(ESCAPE) });
+    }
+  }
+
   private threatsBy({ body }: Pigeon): Threat[] {
     const { position, speed, mode } = body;
     const own = mode === "flying" ? (speed > 4.5 ? 1.4 + speed * 0.16 : 0) : speed > 1.6 ? 0.9 : 0;
     const threats: Threat[] = own > 0 ? [{ position, radius: own }] : [];
 
     for (const { mood, x, y, z } of this.crowd.people) {
-      if (mood === "fleeing") {
+      if (mood === "fleeing" || mood === "chasing") {
         threats.push({ position: { x, y, z }, radius: 1.4 });
       }
     }

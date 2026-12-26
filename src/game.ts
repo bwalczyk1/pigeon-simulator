@@ -1,6 +1,6 @@
 import { PerspectiveCamera, Scene, Vector3, WebGLRenderer } from "three";
 import { FreeCamera } from "./engine/free-camera.ts";
-import { Input } from "./engine/input.ts";
+import { CLICK, Input } from "./engine/input.ts";
 import { FIXED_STEP, startLoop } from "./engine/loop.ts";
 import { type CameraTarget, PigeonCamera } from "./engine/pigeon-camera.ts";
 import { Resolution } from "./engine/resolution.ts";
@@ -306,7 +306,7 @@ export class Game {
     // A quick tap may begin and end between two steps.
     const dropping = input.isHeld(...DROP_KEYS) || input.wasPressed(...DROP_KEYS);
 
-    return { dropping };
+    return { dropping, tugging: input.wasPressed("Space", CLICK) };
   }
 
   private count(dt: number): void {

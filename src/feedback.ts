@@ -93,6 +93,7 @@ export class Feedback {
         break;
 
       case "bumpedPerson":
+      case "caught":
         sound.bump();
         break;
 

@@ -34,6 +34,11 @@ export class Stamina {
     this.droppings = Math.min(MOST_DROPPINGS, this.droppings + 1);
   }
 
+  /** A fright takes some strength. */
+  tire(share: number): void {
+    this.energy = Math.max(0, this.energy - share);
+  }
+
   /** Takes one dropping if there is any. */
   drop(): boolean {
     if (this.droppings === 0) {

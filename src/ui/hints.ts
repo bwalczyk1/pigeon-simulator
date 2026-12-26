@@ -27,11 +27,15 @@ export class Hints {
   choose({ body, stamina, eating, flapping, usesTouch }: Situation, dt: number): string {
     const grounded = body.mode === "grounded";
     this.flapped += flapping ? dt : 0;
-    this.hasTakenOff ||= this.wasGrounded && !grounded;
+    this.hasTakenOff ||= this.wasGrounded && body.mode === "flying";
     this.wasGrounded = grounded;
     // Whoever touched the ground by accident keeps the key for flapping pressed and walks.
     const isWaiting = grounded && !eating && (body.speed < 0.2 || !this.hasTakenOff);
     this.waiting = isWaiting ? this.waiting + dt : 0;
+
+    if (body.mode === "held") {
+      return usesTouch ? "Złapane! Stukaj w ekran, aby się wyrwać" : "Złapane! Wciskaj spację lub klikaj, aby się wyrwać";
+    }
 
     if (this.waiting > IDLE_TIME) {
       return usesTouch ? "Dotknij ekranu, aby wystartować" : "Spacja lub klik: start";

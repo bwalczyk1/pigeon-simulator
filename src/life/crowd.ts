@@ -10,6 +10,8 @@ const REACH = 115;
 /** Nobody appears closer than this, except before the start. */
 const ARRIVAL = 65;
 const TRIES_PER_STEP = 4;
+/** Share among everybody but tourists. */
+const CHILDREN = 0.22;
 const ELBOW_ROOM = 0.75;
 
 const SHIRTS = ["#e4574c", "#f2b632", "#3f8fd2", "#58a55c", "#f4f1e8", "#8a5fc0", "#ef8fae", "#2e4a7d", "#45b5aa", "#f0834a"];
@@ -31,7 +33,7 @@ class Walker extends Person implements Pedestrian {
   readonly skin: Color;
 
   constructor(kind: PersonKind, random: () => number) {
-    const isChild = kind !== "tourist" && random() < 0.16;
+    const isChild = kind !== "tourist" && random() < CHILDREN;
     super(random, isChild ? 0.62 + random() * 0.12 : 0.93 + random() * 0.14);
     const pick = (colors: string[]) => new Color(colors[Math.floor(random() * colors.length)]);
     this.kind = kind;

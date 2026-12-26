@@ -4,17 +4,23 @@ import type { Ground, Spot } from "./ground.ts";
 
 export const PERSON_HEIGHT = 1.74;
 export const PERSON_RADIUS = 0.3;
+/** Anybody smaller is a child. */
+export const CHILD_SIZE = 0.8;
 
 const SHOCK_TIME = 1.3;
 const FLIGHT_TIME = 5;
 const FLIGHT_SPEED = 3.4;
+/** Faster than a pigeon can run. */
+const CHASE_SPEED = 3.6;
+/** How far arms go up that reach for something in front; 1 is straight up. */
+const REACHING = 0.5;
 const DUCK_TIME = 0.7;
 /** How long the dropping stays visible, and how quickly it gets wiped off afterwards. */
 const DIRTY_TIME = 45;
 const STEP_LENGTH = 0.75;
 const LARGEST_NUDGE = 0.7;
 
-type Mood = "walking" | "standing" | "shocked" | "fleeing";
+type Mood = "walking" | "standing" | "shocked" | "fleeing" | "chasing" | "holding";
 
 const { damp, lerp } = MathUtils;
 
@@ -51,12 +57,26 @@ export class Person {
   constructor(random: () => number, size = 1) {
     this.random = random;
     this.size = size;
-    this.pace = lerp(0.75, 1.35, random()) * (size < 0.8 ? 1.1 : 1);
+    this.pace = lerp(0.75, 1.35, random()) * (size < CHILD_SIZE ? 1.1 : 1);
     this.stride = random() * 10;
   }
 
   get height(): number {
     return PERSON_HEIGHT * this.size;
+  }
+
+  /** Whether nothing keeps this person from noticing a pigeon. */
+  get isCalm(): boolean {
+    return (this.mood === "walking" || this.mood === "standing") && this.ducking === 0 && !this.isDirty;
+  }
+
+  get isChasing(): boolean {
+    return this.mood === "chasing";
+  }
+
+  /** The place on the paving from which ways start. */
+  get standing(): Spot {
+    return this.spot;
   }
 
   get isDirty(): boolean {
@@ -91,6 +111,43 @@ export class Person {
     this.ducking = DUCK_TIME;
   }
 
+  /** Stands still with outstretched arms. */
+  reachFor({ x, z }: { x: number; z: number }): void {
+    this.mood = "chasing";
+    this.timer = Infinity;
+    this.way = [];
+    this.yaw += angleTo(this.yaw, Math.atan2(this.x - x, this.z - z)) * 0.2;
+  }
+
+  /** Runs with outstretched arms. */
+  runAlong(way: Spot[]): void {
+    this.mood = "chasing";
+    this.timer = Infinity;
+    this.way = way;
+  }
+
+  /** Keeps something in the hands; returns false when that is not possible any more. */
+  holds(): boolean {
+    if (this.mood !== "chasing" && this.mood !== "holding") {
+      return false;
+    }
+
+    this.mood = "holding";
+    this.timer = Infinity;
+    this.way = [];
+
+    return true;
+  }
+
+  /** Ends a chase. */
+  rest(): void {
+    if (this.mood === "chasing" || this.mood === "holding") {
+      this.mood = "standing";
+      this.timer = 1.5 + this.random() * 2;
+      this.way = [];
+    }
+  }
+
   nudge(x: number, z: number): void {
     this.nudgeX = MathUtils.clamp(this.nudgeX + x, -LARGEST_NUDGE, LARGEST_NUDGE);
     this.nudgeZ = MathUtils.clamp(this.nudgeZ + z, -LARGEST_NUDGE, LARGEST_NUDGE);
@@ -106,22 +163,38 @@ export class Person {
       this.changeMood();
     }
 
-    const moving = this.mood === "walking" || this.mood === "fleeing";
-    let speed = 0;
+    const speed = this.speed;
 
-    if (moving) {
-      speed = this.mood === "fleeing" ? FLIGHT_SPEED : this.pace;
+    if (speed > 0) {
       this.follow(ground, speed * dt);
     }
 
     const alarmed = this.mood === "shocked" || this.mood === "fleeing" || this.ducking > 0;
-    this.panic = damp(this.panic, alarmed ? 1 : 0, alarmed ? 14 : 4, dt);
+    const reaching = this.mood === "chasing" || this.mood === "holding";
+    this.panic = damp(this.panic, alarmed ? 1 : reaching ? REACHING : 0, alarmed || reaching ? 14 : 4, dt);
     this.splat = damp(this.splat, this.dirty > 0 ? 1 : 0, this.dirty > 0 ? 9 : 0.8, dt);
     this.walk = damp(this.walk, speed > 0 && this.way.length > 0 ? Math.min(1.5, speed / 1.1) : 0, 8, dt);
     this.stride += (Math.max(speed, 0.2) / (STEP_LENGTH * this.size)) * Math.PI * dt;
     this.light = damp(this.light, Number(this.spot.sunny), 3, dt);
     this.nudgeX = damp(this.nudgeX, 0, 0.7, dt);
     this.nudgeZ = damp(this.nudgeZ, 0, 0.7, dt);
+  }
+
+  /** Metres per second it wants to go. */
+  private get speed(): number {
+    switch (this.mood) {
+      case "walking":
+        return this.pace;
+
+      case "fleeing":
+        return FLIGHT_SPEED;
+
+      case "chasing":
+        return this.way.length > 0 ? CHASE_SPEED : 0;
+
+      default:
+        return 0;
+    }
   }
 
   private changeMood(): void {

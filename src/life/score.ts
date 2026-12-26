@@ -17,6 +17,8 @@ const VALUES: Record<Target, number> = {
 };
 
 export const NEAR_MISS = 15;
+/** For taking off right in front of the hands of a child. */
+export const ESCAPE = 30;
 export const MEAL = 5;
 
 export interface Award {
@@ -52,6 +54,12 @@ export class Score {
     if (this.timeLeft === 0) {
       this.combo = 0;
     }
+  }
+
+  /** Ends the hits in a row; the points stay. */
+  breakCombo(): void {
+    this.combo = 0;
+    this.timeLeft = 0;
   }
 
   /** Counts something hit from the given height in metres. */

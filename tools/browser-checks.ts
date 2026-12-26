@@ -340,6 +340,45 @@ const CHECKS: Record<string, (layout: PropLayout) => string | Promise<string>> =
     return `${results.join(", ")}: lost and eaten`;
   },
 
+  "6 a child runs up, catches the pigeon and has to let go"() {
+    const { chase, score } = life;
+    // Asked again and again, because simulating changes it.
+    const isHeld = () => body.mode === "held";
+    start(75, 40, 25);
+    game.simulate(0.1);
+    score.hit("person", 0);
+
+    // Waits on open paving until a child comes by.
+    for (let place = 0; place < 40 && !isHeld(); place++) {
+      const child = life.crowd.people.find(({ size, x, y, z }) => size < 0.8 && heightAt(x, z) < y + 0.3);
+
+      if (!child) {
+        game.simulate(1);
+
+        continue;
+      }
+
+      body.place(new Vector3(child.x + 3, child.y + 0.125, child.z), 0, "grounded");
+
+      for (let i = 0; i < 100 && !isHeld(); i++) {
+        game.simulate(0.1);
+      }
+    }
+
+    expect(isHeld(), `${chase.state}, ${body.mode}`);
+    expect(score.combo === 0, `combo ${score.combo}`);
+    let taps = 0;
+
+    for (; taps < 20 && isHeld(); taps++) {
+      game.simulate(0.05, "Space");
+      game.simulate(0.05);
+    }
+
+    expect(body.mode === "flying" && body.velocity.y > 1, `${body.mode}, ${body.velocity.y.toFixed(1)} m/s upwards`);
+
+    return `caught, free after ${taps} taps`;
+  },
+
   "6 the trumpeter plays, is hit by a dropping and by the pigeon"() {
     const { bugler, score } = life;
     const results: string[] = [];

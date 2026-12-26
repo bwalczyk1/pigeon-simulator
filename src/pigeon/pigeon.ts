@@ -126,7 +126,7 @@ export class Pigeon {
     model.update(
       {
         grounded,
-        flapping: this.controls.flap && !body.stunned,
+        flapping: (this.controls.flap && !body.stunned) || body.mode === "held",
         diving: this.controls.dive && !this.controls.brake,
         braking: this.controls.brake,
         takingOff: this.sinceTakeoff < TAKEOFF_POSE_TIME,
