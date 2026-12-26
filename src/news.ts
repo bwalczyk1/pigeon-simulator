@@ -12,6 +12,15 @@ export interface News {
  */
 export const NEWS: readonly News[] = [
   {
+    version: "0.4.0",
+    changes: [
+      ["🐴", "Wokół Rynku jeżdżą dorożki. Usiądź na którejś i się przejedź"],
+      ["⭕", "Nad Plantami wiszą kółka. Pierwsze włącza czas, komplet daje mnóstwo punktów"],
+      ["🧒", "Uwaga na dzieci: chcą złapać gołębia! Odleć albo się wyrwij"],
+      ["🍔", "Przed McDonald'sami leżą nadgryzione cheeseburgery"],
+    ],
+  },
+  {
     version: "0.3.0",
     changes: [
       ["🎺", "Z wieży Mariackiej słychać hejnał. Ciekawe, czy da się go przerwać…"],
