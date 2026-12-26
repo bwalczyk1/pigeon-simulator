@@ -10,6 +10,8 @@ import type { World } from "../world/world.ts";
 import { BIRD_HEIGHT } from "./bird.ts";
 import { Bugler, BuglerStage } from "./bugler.ts";
 import { Chase } from "./chase.ts";
+import { CourseRings } from "./course-rings.ts";
+import { Courses } from "./courses.ts";
 import { Crowd, type Pedestrian } from "./crowd.ts";
 import { Decals } from "./decals.ts";
 import { Droppings, type Impact } from "./droppings.ts";
@@ -18,7 +20,7 @@ import { Ground } from "./ground.ts";
 import { litterAt, type Meal, Meals, mealSources, REACH } from "./meals.ts";
 import { PERSON_RADIUS } from "./person.ts";
 import { PRETZEL } from "./person-model.ts";
-import { type Award, ESCAPE, MEAL, NEAR_MISS, Score, type Target } from "./score.ts";
+import { type Award, COURSE, ESCAPE, MEAL, NEAR_MISS, Score, type Target } from "./score.ts";
 import { Stamina } from "./stamina.ts";
 
 const MOST_PEOPLE = 160;
@@ -54,7 +56,10 @@ export type LifeEvent =
   | { type: "caught"; position: Vector3 }
   | { type: "lostPretzel"; position: Vector3; person: Pedestrian }
   | { type: "birdLeft"; position: Vector3 }
-  | { type: "callStarted"; position: Vector3 };
+  | { type: "callStarted"; position: Vector3 }
+  | { type: "ringPassed"; index: number; position: Vector3; award: Award }
+  | { type: "courseFinished"; position: Vector3; award: Award }
+  | { type: "courseFailed" };
 
 export interface Actions {
   dropping: boolean;
@@ -72,6 +77,9 @@ export class Life {
   readonly score = new Score();
   readonly stamina = new Stamina();
   meals: Meals | null = null;
+  /** Known as soon as the trees below are. */
+  courses: Courses | null = null;
+  private readonly rings = new CourseRings();
   private readonly group = new Group();
   private readonly stage: BuglerStage;
   private readonly shadows = new Decals("shadow", MOST_PEOPLE + MOST_BIRDS);
@@ -92,7 +100,7 @@ export class Life {
     this.chase = new Chase(this.ground);
     this.stage = new BuglerStage(world.collider);
     this.droppings = new Droppings(world.collider, (point) => this.somebodyAt(point));
-    this.group.add(this.crowd.group, this.flock.group, this.stage.group, this.droppings.group, this.shadows.mesh);
+    this.group.add(this.crowd.group, this.flock.group, this.stage.group, this.rings.group, this.droppings.group, this.shadows.mesh);
     scene.add(this.group);
 
     void world.square?.layout.then((layout) => {
@@ -110,6 +118,7 @@ export class Life {
     this.droppings.clear();
     this.bugler.reset();
     this.chase.reset();
+    this.courses?.reset();
     this.untilDrop = 0;
   }
 
@@ -121,6 +130,7 @@ export class Life {
     }
 
     const { position } = pigeon.body;
+    this.courses ??= new Courses(this.world.collider);
 
     if (!this.started) {
       this.started = true;
@@ -146,6 +156,8 @@ export class Life {
       this.meetChild(pigeon, actions.tugging, events, dt);
       this.meetBugler(pigeon, events);
 
+      this.flyCourse(position, events, dt);
+
       if (this.bugler.step(dt)) {
         events.push({ type: "callStarted", position: this.bugler.bell });
       }
@@ -159,12 +171,13 @@ export class Life {
   }
 
   /** `aiming` shows where the next dropping would land. */
-  render(viewpoint: Vector3, pigeon: Pigeon, aiming: boolean, alpha: number, level: QualityLevel): void {
+  render(viewpoint: Vector3, pigeon: Pigeon, aiming: boolean, alpha: number, level: QualityLevel, dt: number): void {
     const { body } = pigeon;
     this.crowd.update(viewpoint, level.contourDistance);
     this.flock.update(viewpoint, alpha, level.contourDistance);
     this.meals?.render(viewpoint);
     this.stage.render(this.bugler, viewpoint, level.contourDistance);
+    this.rings.render(this.courses, dt);
     this.aimAt = aiming && body.mode === "flying" && this.stamina.droppings > 0 ? this.aim(pigeon) : null;
     this.droppings.render(alpha, this.aimAt);
     this.drawShadows(viewpoint);
@@ -338,6 +351,28 @@ export class Life {
       events.push({ type: "caught", position });
     } else if (event === "escaped") {
       events.push({ type: "nearMiss", position, award: this.score.add(ESCAPE) });
+    }
+  }
+
+  private flyCourse(position: Vector3, events: LifeEvent[], dt: number): void {
+    const { courses, score } = this;
+    const passed = courses!.visible.map(({ ring }) => ring);
+    const event = courses!.step(position, dt);
+
+    if (event?.type === "failed") {
+      events.push({ type: "courseFailed" });
+    } else if (event) {
+      this.rings.celebrate(passed.find((ring) => ring.position === event.position)!);
+
+      events.push(
+        event.type === "ring"
+          ? { type: "ringPassed", index: event.index, position: event.position, award: score.add(COURSE.ring) }
+          : {
+              type: "courseFinished",
+              position: event.position,
+              award: score.add(COURSE.finished + Math.floor(event.secondsLeft) * COURSE.second),
+            },
+      );
     }
   }
 

@@ -26,6 +26,9 @@ export interface Award {
   multiplier: number;
 }
 
+/** For every ring of an obstacle course, for all of them in time, and for every second left. */
+export const COURSE = { ring: 20, finished: 1000, second: 50 };
+
 /** Points of one flight. */
 export class Score {
   points = 0;

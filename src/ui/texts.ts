@@ -30,6 +30,10 @@ export const PRETZEL_COMPLAINTS = ["Mój obwarzanek!", "Hej, to moje!", "Złodzi
 /** What the trumpeter says who never gets to the end. */
 export const BUGLER_COMPLAINTS = ["Znowu nie skończę!", "Od wieków to samo!", "Moja trąbka!", "Tatarzy?!"];
 
+/** Around all rings of an obstacle course in time, or not. */
+export const COURSE_LABELS = ["Akrobata!", "Mistrz Plant!", "Tor zaliczony!"];
+export const COURSE_FAILED = "Za późno! Kółka zniknęły";
+
 export const NEAR_MISS_LABEL = "O włos!";
 
 export function pick(choices: string[]): string {

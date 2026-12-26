@@ -4,7 +4,7 @@ import { CALL } from "./life/bugler.ts";
 import type { LifeEvent } from "./life/life.ts";
 import type { Pigeon } from "./pigeon/pigeon.ts";
 import type { Hud } from "./ui/hud.ts";
-import { BUGLER_COMPLAINTS, COMPLAINTS, HIT_LABELS, NEAR_MISS_LABEL, pick, PRETZEL_COMPLAINTS } from "./ui/texts.ts";
+import { BUGLER_COMPLAINTS, COMPLAINTS, COURSE_FAILED, COURSE_LABELS, HIT_LABELS, NEAR_MISS_LABEL, pick, PRETZEL_COMPLAINTS } from "./ui/texts.ts";
 
 const POINTS_COLOR = "#ffe27a";
 /** Birds of one group leave at once; hearing a few of them is enough. */
@@ -108,6 +108,21 @@ export class Feedback {
           sound.flutter(event.position);
         }
 
+        break;
+
+      case "ringPassed":
+        sound.chime(event.index);
+        hud.popup(`+${event.award.points}`, event.position, "small", POINTS_COLOR);
+        break;
+
+      case "courseFinished":
+        sound.finish(true);
+        hud.popup(`+${event.award.points} ${pick(COURSE_LABELS)}`, event.position, "points", POINTS_COLOR);
+        break;
+
+      case "courseFailed":
+        sound.fail();
+        hud.notice(COURSE_FAILED);
         break;
 
       case "callStarted":

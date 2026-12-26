@@ -5,7 +5,8 @@ import { element } from "./elements.ts";
 import { clock } from "./texts.ts";
 
 const MOST_POPUPS = 16;
-/** Distance of the food marker from the edge of the screen, in pixels. */
+const NOTICE_TIME = 2.8;
+/** Distance of the marker from the edge of the screen, in pixels. */
 const EDGE = 56;
 const MARGIN = { x: 100, y: 110 };
 
@@ -24,8 +25,10 @@ export interface HudState {
   stamina: Stamina;
   /** Infinity in free flight. */
   timeLeft: number;
-  /** Food to show the way to, if any. */
-  food: { position: Vector3; distance: number } | null;
+  /** The obstacle course that is being flown. */
+  course: { passed: number; count: number; timeLeft: number } | null;
+  /** Something to show the way to, if any. */
+  marker: { icon: string; position: Vector3; distance: number } | null;
   hint: string;
 }
 
@@ -38,9 +41,12 @@ export class Hud {
   private readonly energy = element("div", "energy");
   private readonly droppings = element("div", "droppings");
   private readonly hint = element("div", "hint");
-  private readonly food = element("div", "food-marker");
+  private readonly marker = element("div", "marker");
+  private readonly course = element("div", "course");
   private readonly popups: Popup[] = [];
   private shownPoints = 0;
+  private noticeText = "";
+  private noticeLeft = 0;
   private readonly shown = new Map<HTMLElement, string>();
 
   constructor(parent: HTMLElement) {
@@ -48,7 +54,7 @@ export class Hud {
     bar.setAttribute("aria-label", "Energia");
     const drops = element("div", "droppings-row", element("span", "icon", "💩"), this.droppings);
     drops.setAttribute("aria-label", "Amunicja");
-    this.root.append(element("div", "score", this.points, this.combo), this.time, element("div", "stamina", bar, drops), this.hint, this.food);
+    this.root.append(element("div", "score", this.points, this.combo), this.time, this.course, element("div", "stamina", bar, drops), this.hint, this.marker);
     this.root.hidden = true;
     parent.append(this.root);
     this.droppings.append(...Array.from({ length: MOST_DROPPINGS }, () => element("i")));
@@ -70,8 +76,16 @@ export class Hud {
     this.popups.push({ node, position: position.clone(), left: POPUP_TIME[kind] });
   }
 
+  /** Shows a sentence for a moment where the state of the course is. */
+  notice(text: string): void {
+    this.noticeText = text;
+    this.noticeLeft = NOTICE_TIME;
+  }
+
   /** Removes everything that belongs to the last round. */
   clear(): void {
+    this.noticeLeft = 0;
+
     for (const { node } of this.popups.splice(0)) {
       node.remove();
     }
@@ -79,7 +93,7 @@ export class Hud {
     this.shownPoints = 0;
   }
 
-  update({ score, stamina, timeLeft, food, hint }: HudState, camera: PerspectiveCamera, dt: number): void {
+  update({ score, stamina, timeLeft, course, marker, hint }: HudState, camera: PerspectiveCamera, dt: number): void {
     // Counts up instead of jumping.
     this.shownPoints += Math.ceil((score.points - this.shownPoints) * Math.min(1, dt * 10));
     this.write(this.points, this.shownPoints.toLocaleString("pl-PL"));
@@ -98,7 +112,11 @@ export class Hud {
 
     this.write(this.hint, hint);
     this.hint.hidden = hint === "";
-    this.showFood(food, camera);
+    this.noticeLeft = Math.max(0, this.noticeLeft - dt);
+    this.course.hidden = course === null && this.noticeLeft === 0;
+    this.write(this.course, course ? `⭕ ${course.passed}/${course.count}   ⏱ ${clock(course.timeLeft)}` : this.noticeText);
+    this.course.classList.toggle("ending", course !== null && course.timeLeft <= 5);
+    this.showMarker(marker, camera);
     this.movePopups(camera, dt);
   }
 
@@ -110,22 +128,22 @@ export class Hud {
     }
   }
 
-  private showFood(food: HudState["food"], camera: PerspectiveCamera): void {
-    this.food.hidden = food === null;
+  private showMarker(marker: HudState["marker"], camera: PerspectiveCamera): void {
+    this.marker.hidden = marker === null;
 
-    if (!food) {
+    if (!marker) {
       return;
     }
 
-    const { x, y, behind } = project(food.position, camera);
+    const { x, y, behind } = project(marker.position, camera);
     const halfWidth = innerWidth / 2 - EDGE;
     const halfHeight = innerHeight / 2 - EDGE * 1.6;
-    // Food behind the player is shown at the lower edge on the side to turn to.
+    // What lies behind the player is shown at the lower edge on the side to turn to.
     const dx = behind ? -x * 1e3 : x * (innerWidth / 2);
     const dy = behind ? innerHeight : -y * (innerHeight / 2);
     const scale = Math.max(1, Math.abs(dx) / halfWidth, Math.abs(dy) / halfHeight);
-    this.food.style.transform = `translate(${innerWidth / 2 + dx / scale}px, ${innerHeight / 2 + dy / scale}px)`;
-    this.write(this.food, `🥨 ${Math.round(food.distance)} m`);
+    this.marker.style.transform = `translate(${innerWidth / 2 + dx / scale}px, ${innerHeight / 2 + dy / scale}px)`;
+    this.write(this.marker, `${marker.icon} ${Math.round(marker.distance)} m`);
   }
 
   private movePopups(camera: PerspectiveCamera, dt: number): void {

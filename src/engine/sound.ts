@@ -184,6 +184,24 @@ export class Sound {
     this.tone({ type: "triangle", from: base * 1.5, to: base * 1.5, time: 0.22, gain: 0.17, delay: 0.09 });
   }
 
+  /** A ring of an obstacle course was passed; the melody climbs from ring to ring. */
+  chime(index: number): void {
+    const pitch = 587 * 2 ** ([0, 2, 4, 7, 9, 12, 14, 16, 19, 21][(index - 1) % 10] / 12);
+    this.tone({ type: "triangle", from: pitch, to: pitch, time: 0.3, gain: 0.2 });
+    this.tone({ type: "sine", from: pitch * 2, to: pitch * 2, time: 0.45, gain: 0.09, delay: 0.03 });
+  }
+
+  /** Four falling notes of a muted trombone: too late. */
+  fail(): void {
+    const filter = { type: "lowpass", frequency: 950, q: 2 } as const;
+
+    for (const [i, pitch] of [311, 294, 277].entries()) {
+      this.tone({ type: "sawtooth", from: pitch, to: pitch * 0.97, time: 0.32, gain: 0.2, delay: i * 0.36, vibrato: [4, 6], filter });
+    }
+
+    this.tone({ type: "sawtooth", from: 262, to: 233, time: 1.1, gain: 0.22, delay: 1.08, vibrato: [11, 5.5], filter });
+  }
+
   tick(): void {
     this.tone({ type: "square", from: 880, to: 880, time: 0.04, gain: 0.05 });
   }

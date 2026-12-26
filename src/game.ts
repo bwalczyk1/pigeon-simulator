@@ -6,6 +6,7 @@ import { type CameraTarget, PigeonCamera } from "./engine/pigeon-camera.ts";
 import { Resolution } from "./engine/resolution.ts";
 import { Sound } from "./engine/sound.ts";
 import { Feedback } from "./feedback.ts";
+import { RING_RADIUS } from "./life/courses.ts";
 import { type Actions, Life } from "./life/life.ts";
 import { isDownloaded, type News, takeNews } from "./news.ts";
 import { Pigeon } from "./pigeon/pigeon.ts";
@@ -36,6 +37,9 @@ const COUNTDOWN = 10;
 /** With this few droppings left, the way to the next food is shown. */
 const SHORT_OF_DROPPINGS = 2;
 const FOOD_IN_REACH = 2;
+const RING_IN_REACH = 8;
+/** A course shows where it begins from this distance on. */
+const COURSE_NEARBY = 170;
 
 type Mode = "menu" | "playing" | "paused" | "finished";
 
@@ -230,7 +234,7 @@ export class Game {
     pigeon.visible = this.freeFlight || view.showsPigeon;
     camera.updateMatrixWorld();
     world.update(camera.position);
-    this.life.render(camera.position, pigeon, playing, share, level);
+    this.life.render(camera.position, pigeon, playing, share, level, this.mode === "paused" ? 0 : frameDt);
     renderer.render(this.scene, camera);
     this.sound.update(camera.position, view.yaw, playing ? body.speed : 0, camera.position.y);
     this.updateInterface(frameDt);
@@ -373,18 +377,49 @@ export class Game {
     const { life, pigeon, round, input } = this;
     const { body } = pigeon;
     const { stamina, score } = life;
-    const isShort = stamina.isHungry || stamina.droppings <= SHORT_OF_DROPPINGS;
-    const meal = isShort ? life.meals?.nearest(body.position.x, body.position.z) : null;
-    const position = meal && new Vector3(meal.x, meal.y + 0.4, meal.z);
-    const distance = position?.distanceTo(body.position) ?? 0;
+    const course = life.courses?.running ?? null;
 
     return {
       score,
       stamina,
       timeLeft: round.timeLeft,
-      food: position && distance > FOOD_IN_REACH ? { position, distance } : null,
+      course: course && { passed: course.passed, count: course.rings.length, timeLeft: course.timeLeft },
+      marker: this.marker(),
       hint: this.hints.choose({ body, stamina, eating, usesTouch: input.usesTouch, flapping: pigeon.isFlapping }, dt),
     };
+  }
+
+  /** What the player needs to find: the next ring, food when there is little left, or the beginning of a course. */
+  private marker(): HudState["marker"] {
+    const { life, pigeon } = this;
+    const { position, mode } = pigeon.body;
+    const { stamina, courses } = life;
+
+    const at = (icon: string, place: Vector3, nearest: number, farthest = Infinity) => {
+      const distance = place.distanceTo(position);
+
+      return distance > nearest && distance < farthest ? { icon, position: place, distance } : null;
+    };
+
+    // Above the hoop, where it does not cover the way through.
+    const above = (ring: Vector3) => new Vector3(ring.x, ring.y + RING_RADIUS + 1, ring.z);
+
+    if (courses?.running) {
+      return at("⭕", above(courses.running.next!.position), RING_IN_REACH);
+    }
+
+    if (stamina.isHungry || stamina.droppings <= SHORT_OF_DROPPINGS) {
+      const meal = life.meals?.nearest(position.x, position.z);
+
+      return meal ? at(meal.kind === "burger" ? "🍔" : "🥨", new Vector3(meal.x, meal.y + 0.4, meal.z), FOOD_IN_REACH) : null;
+    }
+
+    const [start] = (mode === "flying" ? (courses?.visible ?? []) : [])
+      .map(({ ring }) => at("⭕", above(ring.position), RING_IN_REACH, COURSE_NEARBY))
+      .filter((marker) => marker !== null)
+      .sort((a, b) => a.distance - b.distance);
+
+    return start ?? null;
   }
 
   private applySettings(): void {
