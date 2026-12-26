@@ -41,10 +41,10 @@ about 180 MB on the first visit.
 
 ## Playing
 
-Eat what lies in the yellow rings, or make somebody drop a pretzel by bumping into them or hitting them: food gives
-strength to the wings and something to drop. Hits give points for the target and the height, and several of them in a
-row are worth up to five times as much. A round takes three minutes and the best result is kept in the browser; the
-other mode has no time limit.
+Food lies in the yellow rings, and people drop their pretzels when they are hit or bumped into. A pigeon standing in a
+ring eats by itself, which gives strength to the wings and something to drop. Hits give points for the target and the
+height, and several of them in a row are worth up to five times as much. A round takes three minutes and the best
+result is kept in the browser; the other mode has no time limit.
 
 | Key | In the air | On the ground |
 |---|---|---|
@@ -52,7 +52,6 @@ other mode has no time limit.
 | W / left mouse button | flap | walk |
 | Space / click | flap | take off |
 | Q / right mouse button | drop | drop |
-| E | | eat |
 | S | brake | walk back |
 | Shift | dive | run |
 | A / D | turn | walk sideways |
@@ -63,7 +62,7 @@ other mode has no time limit.
 Touching the ground, a roof or anything else that can be stood on is a landing, at any speed.
 
 On a phone, a finger held on the screen flaps or walks and steers by moving; left beside its starting point it keeps
-turning. A tap takes off. Landing, eating, diving and dropping have buttons. Phones start with a lighter picture, and
+turning. A tap takes off. Landing, diving, running and dropping have buttons. Phones start with a lighter picture, and
 the resolution drops by itself where the device cannot keep up; the settings in the menu override both.
 
 If the browser refuses to capture the mouse, hold the right button and drag to look around.

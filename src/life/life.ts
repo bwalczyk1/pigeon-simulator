@@ -13,7 +13,7 @@ import { Decals } from "./decals.ts";
 import { Droppings, type Impact } from "./droppings.ts";
 import { Flock, type Threat } from "./flock.ts";
 import { Ground } from "./ground.ts";
-import { Meals, mealSources, REACH } from "./meals.ts";
+import { type Meal, Meals, mealSources, REACH } from "./meals.ts";
 import { PERSON_RADIUS } from "./person.ts";
 import { PRETZEL } from "./person-model.ts";
 import { type Award, MEAL, NEAR_MISS, Score, type Target } from "./score.ts";
@@ -51,7 +51,6 @@ export type LifeEvent =
   | { type: "callStarted"; position: Vector3 };
 
 export interface Actions {
-  pecking: boolean;
   dropping: boolean;
 }
 
@@ -159,12 +158,14 @@ export class Life {
     this.drawShadows(viewpoint);
   }
 
-  /** Food the player could eat right now. */
-  foodAhead(pigeon: Pigeon, reach = REACH): boolean {
-    return this.reachableMeal(pigeon, reach) !== null;
+  /** What the pigeon eats now, because it stands next to it. */
+  mealFor({ body }: Pigeon): Meal | null {
+    const { x, y, z } = body.position;
+
+    return body.mode === "grounded" ? (this.meals?.within(x, y - TUNING.radius, z, REACH) ?? null) : null;
   }
 
-  private act(pigeon: Pigeon, { pecking, dropping }: Actions, events: LifeEvent[], dt: number): void {
+  private act(pigeon: Pigeon, { dropping }: Actions, events: LifeEvent[], dt: number): void {
     const { body } = pigeon;
     const grounded = body.mode === "grounded";
     this.stamina.step({ flapping: pigeon.isFlapping, resting: grounded }, dt);
@@ -172,15 +173,13 @@ export class Life {
     this.untilBite = Math.max(0, this.untilBite - dt);
     this.untilDrop = Math.max(0, this.untilDrop - dt);
 
-    if (pecking && grounded && this.untilBite === 0) {
-      const meal = this.reachableMeal(pigeon, REACH);
+    const meal = this.untilBite === 0 ? this.mealFor(pigeon) : null;
 
-      if (meal) {
-        this.untilBite = BITE_TIME;
-        this.meals!.bite(meal);
-        this.stamina.eat();
-        events.push({ type: "bite", position: new Vector3(meal.x, meal.y, meal.z), award: this.score.add(MEAL) });
-      }
+    if (meal) {
+      this.untilBite = BITE_TIME;
+      this.meals!.bite(meal);
+      this.stamina.eat();
+      events.push({ type: "bite", position: new Vector3(meal.x, meal.y, meal.z), award: this.score.add(MEAL) });
     }
 
     if (dropping && this.untilDrop === 0) {
@@ -193,16 +192,6 @@ export class Life {
         events.push({ type: "empty" });
       }
     }
-  }
-
-  private reachableMeal({ body }: Pigeon, reach: number) {
-    if (body.mode !== "grounded") {
-      return null;
-    }
-
-    const beak = directionOf(body.yaw, 0).multiplyScalar(0.12).add(body.position);
-
-    return this.meals?.within(beak.x, beak.y - TUNING.radius, beak.z, reach) ?? null;
   }
 
   private somebodyAt(point: Vector3): Pedestrian | Bugler | null {

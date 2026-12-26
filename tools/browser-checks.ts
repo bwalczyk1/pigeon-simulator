@@ -221,7 +221,7 @@ const CHECKS: Record<string, (layout: PropLayout) => string | Promise<string>> =
     start(meal.x, meal.y + 1, meal.z);
     body.place(new Vector3(meal.x + 0.1, meal.y + 0.125, meal.z), 0, "grounded");
     const { energy, droppings } = life.stamina;
-    game.simulate(2, "KeyE");
+    game.simulate(2);
     const gained = life.stamina.droppings - droppings;
     expect(gained >= 2 && life.stamina.energy > energy, `${gained} droppings, energy ${life.stamina.energy}`);
 
@@ -293,7 +293,10 @@ const CHECKS: Record<string, (layout: PropLayout) => string | Promise<string>> =
           body.velocity.set(0, 0, flying ? -9 : 0);
           view.yaw = 0;
           view.pitch = 0;
-          game.simulate(flying ? 0.6 : 1.2, "KeyW");
+
+          for (let i = 0; i < 80 && person.kind === "snacker"; i++) {
+            game.simulate(1 / 60, "KeyW");
+          }
         }
 
         isLost = person.kind === "robbed" && life.meals!.items.length > count;
@@ -303,7 +306,7 @@ const CHECKS: Record<string, (layout: PropLayout) => string | Promise<string>> =
       const pretzel = life.meals!.items.at(-1)!;
       body.place(new Vector3(pretzel.x + 0.1, pretzel.y + 0.125, pretzel.z), 0, "grounded");
       const { points } = life.score;
-      game.simulate(1.6, "KeyE");
+      game.simulate(1.6);
       expect(life.score.points > points, `could not eat it after ${way}`);
       results.push(way);
     }
@@ -407,7 +410,7 @@ const CHECKS: Record<string, (layout: PropLayout) => string | Promise<string>> =
     return `swipe ${swiped.toFixed(2)} rad, resting ${rested.toFixed(2)} rad, walked ${walked.toFixed(1)} m, took off`;
   },
 
-  "7 buttons for fingers land, eat, drop and pause"() {
+  "7 buttons for fingers land, drop and pause"() {
     const press = (name: string, seconds: number) => {
       const node = document.querySelector<HTMLElement>(`.touch-buttons .${name}`)!;
       expect(node.offsetParent !== null, `no button ${name}`);
@@ -430,17 +433,11 @@ const CHECKS: Record<string, (layout: PropLayout) => string | Promise<string>> =
     }
 
     expect(body.mode === "grounded", "did not land");
-    body.place(new Vector3(meal.x + 0.1, meal.y + 0.125, meal.z), 0, "grounded");
-    const before = life.stamina.droppings;
-    run(1 / 60);
-    press("eat", 0.9);
-    const gained = life.stamina.droppings - before;
-    expect(gained > 0, "did not eat");
     press("pause", 0.05);
     expect(!game.playing, "not paused");
     game.resume();
 
-    return `dropped, landed, ate ${gained}, paused`;
+    return "dropped, landed, paused";
   },
 
   "7 a round ends with a result and a record"() {

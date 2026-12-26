@@ -7,8 +7,8 @@ import { createOutlineMaterial, createToonMaterial } from "../world/toon.ts";
 import { Decals } from "./decals.ts";
 import type { Ground, Spot } from "./ground.ts";
 
-/** How far the beak reaches from the middle of the pigeon. */
-export const REACH = 0.42;
+/** Food this close to the middle of the pigeon gets eaten: the yellow ring and the length of the beak. */
+export const REACH = 0.48;
 
 export type MealKind = "crumbs" | "pretzel";
 
@@ -91,7 +91,7 @@ export class Meals {
     return spot && this.add(spot, kind, null, fall);
   }
 
-  /** The nearest food the beak can reach from a point on the ground. */
+  /** The nearest food within reach of a point on the ground. */
   within(x: number, y: number, z: number, reach: number): Meal | null {
     let best: Meal | null = null;
     let nearest = reach;

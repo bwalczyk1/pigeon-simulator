@@ -4,7 +4,6 @@ import type { PigeonBody } from "../pigeon/pigeon-body.ts";
 export interface Situation {
   body: Pick<PigeonBody, "mode" | "speed">;
   stamina: Pick<Stamina, "isHungry" | "droppings">;
-  /** Whether food lies within reach. */
   eating: boolean;
   flapping: boolean;
   usesTouch: boolean;
@@ -33,10 +32,6 @@ export class Hints {
     // Whoever touched the ground by accident keeps the key for flapping pressed and walks.
     const isWaiting = grounded && !eating && (body.speed < 0.2 || !this.hasTakenOff);
     this.waiting = isWaiting ? this.waiting + dt : 0;
-
-    if (eating) {
-      return usesTouch ? "Przytrzymaj 🥨, aby jeść" : "Przytrzymaj E, aby jeść";
-    }
 
     if (this.waiting > IDLE_TIME) {
       return usesTouch ? "Dotknij ekranu, aby wystartować" : "Spacja lub klik: start";

@@ -291,13 +291,12 @@ export class Game {
       view.yaw -= input.axis("KeyA", "KeyD") * TUNING.flight.steerRate * dt;
     }
 
-    const pecking = input.isHeld("KeyE");
-    pigeon.step(Pigeon.controlsFrom(input, view.yaw, view.pitch), pecking, dt);
+    pigeon.step(Pigeon.controlsFrom(input, view.yaw, view.pitch), this.life.mealFor(pigeon), dt);
 
     // A quick tap may begin and end between two steps.
     const dropping = input.isHeld(...DROP_KEYS) || input.wasPressed(...DROP_KEYS);
 
-    return { pecking, dropping };
+    return { dropping };
   }
 
   private count(dt: number): void {
@@ -342,7 +341,7 @@ export class Game {
   private updateInterface(frameDt: number): void {
     const { input, life, pigeon, playing } = this;
     const { mode } = pigeon.body;
-    const eating = playing && life.foodAhead(pigeon);
+    const eating = playing && life.mealFor(pigeon) !== null;
 
     if (input.usesTouch !== this.usesTouch) {
       this.usesTouch = input.usesTouch;
@@ -351,7 +350,7 @@ export class Game {
     }
 
     this.menu.setProgress(Math.min(1, this.world.collisionTiles / TILES_TO_START));
-    this.buttons.update(playing && input.usesTouch, mode === "grounded", eating);
+    this.buttons.update(playing && input.usesTouch, mode === "grounded");
 
     if (playing) {
       this.hud.update(this.hudState(eating, frameDt), this.camera, frameDt);

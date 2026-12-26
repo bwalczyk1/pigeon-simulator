@@ -15,10 +15,7 @@ const BUTTONS: Record<"flying" | "grounded" | "always" | "corner", TouchButton[]
     { code: "ShiftLeft", label: "Nurkuj", icon: "⤵", className: "dive" },
   ],
 
-  grounded: [
-    { code: "KeyE", label: "Jedz", icon: "🥨", className: "eat" },
-    { code: "ShiftLeft", label: "Biegnij", icon: "💨", className: "run" },
-  ],
+  grounded: [{ code: "ShiftLeft", label: "Biegnij", icon: "💨", className: "run" }],
 
   always: [{ code: "KeyQ", label: "Bomba", icon: "💩", className: "drop" }],
 
@@ -48,12 +45,10 @@ export class TouchButtons {
     parent.append(this.root);
   }
 
-  /** `eating` makes the button stand out that eats what lies here. */
-  update(visible: boolean, grounded: boolean, eating: boolean): void {
+  update(visible: boolean, grounded: boolean): void {
     this.toggle(this.root, visible);
     this.toggle(this.groups.get("flying")!, visible && !grounded);
     this.toggle(this.groups.get("grounded")!, visible && grounded);
-    this.root.querySelector(".eat")!.classList.toggle("useful", eating);
   }
 
   private create({ code, label, icon, className }: TouchButton): HTMLElement {

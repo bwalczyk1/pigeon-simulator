@@ -83,11 +83,17 @@ export class Pigeon {
     };
   }
 
-  step(controls: PigeonControls, pecking: boolean, dt: number): void {
+  /** `meal` is what lies next to the pigeon; it turns there and pecks unless it has to walk on. */
+  step(controls: PigeonControls, meal: { x: number; z: number } | null, dt: number): void {
     this.remember();
     this.controls = controls;
-    this.pecking = pecking && this.body.mode === "grounded";
-    this.body.step(this.pecking ? { ...controls, walkSide: 0, walkForward: 0 } : controls, dt);
+    this.pecking = meal !== null && this.body.mode === "grounded";
+    this.body.step(controls, dt);
+
+    if (this.pecking && controls.walkSide === 0 && controls.walkForward === 0) {
+      this.body.turnTowards(meal!, dt);
+    }
+
     this.sinceTakeoff += dt;
 
     for (const event of this.body.events) {

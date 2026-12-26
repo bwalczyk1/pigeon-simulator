@@ -10,7 +10,7 @@ const KEYBOARD: [string, string][] = [
   ["Spacja / klik", "start z ziemi"],
   ["Q / prawy przycisk", "bomba"],
   ["S", "hamowanie i lądowanie"],
-  ["E", "jedzenie"],
+  ["Żółty okrąg", "stań w nim, a gołąb sam się naje"],
   ["Shift", "nurkowanie, na ziemi bieg"],
   ["A / D", "skręt"],
   ["V", "widok z oczu gołębia"],
@@ -24,7 +24,7 @@ const TOUCH: [string, string][] = [
   ["Zostaw palec z boku", "ciągły skręt"],
   ["Dotknij", "start z ziemi"],
   ["🛬", "hamowanie i lądowanie"],
-  ["🥨", "jedzenie, gdy obok leżą okruchy"],
+  ["Żółty okrąg", "stań w nim, a gołąb sam się naje"],
   ["💩", "bomba"],
 ];
 

@@ -199,4 +199,18 @@ describe("landing and walking", () => {
     expect(body.position.z).toBeGreaterThan(-50);
     expect(body.position.y).toBeLessThan(19.5);
   });
+
+  it("turns towards something on the spot", () => {
+    const body = airborne(1, 1);
+    run(body, 3, { brake: true });
+    const { x, z } = body.position;
+
+    for (let i = 0; i < 60; i++) {
+      body.turnTowards({ x: x + 0.3, z }, DT);
+    }
+
+    // East is a quarter turn to the right of north.
+    expect(body.yaw).toBeCloseTo(-Math.PI / 2, 1);
+    expect(body.position.x).toBe(x);
+  });
 });

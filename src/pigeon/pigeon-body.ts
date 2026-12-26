@@ -111,6 +111,17 @@ export class PigeonBody {
     }
   }
 
+  /** Turns on the spot. */
+  turnTowards({ x, z }: { x: number; z: number }, dt: number): void {
+    const dx = x - this.position.x;
+    const dz = z - this.position.z;
+
+    // Right above it, every direction is as good as any other.
+    if (Math.hypot(dx, dz) > 0.08) {
+      this.yaw += angleTo(this.yaw, Math.atan2(-dx, -dz)) * (1 - Math.exp(-ground.turnRate * dt));
+    }
+  }
+
   private fly(controls: PigeonControls, dt: number): void {
     this.airTime += dt;
     const flapping = (controls.flap || this.airTime < takeoff.boostTime) && !this.stunned;
