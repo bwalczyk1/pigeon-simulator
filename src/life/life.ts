@@ -15,7 +15,7 @@ import { Decals } from "./decals.ts";
 import { Droppings, type Impact } from "./droppings.ts";
 import { Flock, type Threat } from "./flock.ts";
 import { Ground } from "./ground.ts";
-import { type Meal, Meals, mealSources, REACH } from "./meals.ts";
+import { litterAt, type Meal, Meals, mealSources, REACH } from "./meals.ts";
 import { PERSON_RADIUS } from "./person.ts";
 import { PRETZEL } from "./person-model.ts";
 import { type Award, ESCAPE, MEAL, NEAR_MISS, Score, type Target } from "./score.ts";
@@ -370,7 +370,7 @@ export class Life {
 
     if (person) {
       const ahead = directionOf(person.yaw + (Math.random() - 0.5), 0).multiplyScalar(0.55);
-      this.meals.drop(person.x + ahead.x, person.y, person.z + ahead.z);
+      this.meals.drop(person.x + ahead.x, person.y, person.z + ahead.z, litterAt(person.x, person.z));
     }
   }
 

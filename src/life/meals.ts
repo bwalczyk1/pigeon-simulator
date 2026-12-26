@@ -1,23 +1,25 @@
-import { Color, DynamicDrawUsage, Group, InstancedMesh, Matrix4, Quaternion, Vector3 } from "three";
+import { type BufferGeometry, Color, DynamicDrawUsage, Group, InstancedMesh, Matrix4, Quaternion, Vector3 } from "three";
 import { mergeVertices } from "three/addons/utils/BufferGeometryUtils.js";
-import { join, lump, randomFrom, ring } from "../props/parts.ts";
 import type { Place, PropLayout } from "../world/prop-layout.ts";
 import { SHADE } from "../world/shade.ts";
 import { createOutlineMaterial, createToonMaterial } from "../world/toon.ts";
 import { Decals } from "./decals.ts";
+import { createBurger, createCrumbs, createPretzel } from "./food-models.ts";
 import type { Ground, Spot } from "./ground.ts";
 
 /** Food this close to the middle of the pigeon gets eaten: the yellow ring and the length of the beak. */
 export const REACH = 0.48;
 
-export type MealKind = "crumbs" | "pretzel";
+export type MealKind = "crumbs" | "pretzel" | "burger";
 
-const BITES: Record<MealKind, number> = { crumbs: 2, pretzel: 4 };
+const BITES: Record<MealKind, number> = { crumbs: 2, pretzel: 4, burger: 3 };
 const MOST_MEALS = 90;
 /** Crumbs that nobody eats get swept away. */
 const LIFETIME = 90;
 /** Seconds until a place offers something again. */
 const REFILL = [14, 32] as const;
+/** Metres of flight that a proper meal is worth when it is compared with crumbs nearby. */
+const DETOUR = 15;
 const GLOW = new Color("#ffd34d");
 const GLOW_RANGE = 45;
 const BLINKS_BEFORE_SWEPT = 6;
@@ -66,7 +68,9 @@ export class Meals {
     const toon = createToonMaterial();
     const outline = createOutlineMaterial();
 
-    for (const [kind, model] of Object.entries({ crumbs: createCrumbs(), pretzel: createPretzel() }) as [MealKind, ReturnType<typeof join>][]) {
+    const models: Record<MealKind, BufferGeometry> = { crumbs: createCrumbs(), pretzel: createPretzel(), burger: createBurger() };
+
+    for (const [kind, model] of Object.entries(models) as [MealKind, BufferGeometry][]) {
       const geometry = mergeVertices(model, 1e-4);
       const mesh = new InstancedMesh(geometry, toon, MOST_MEALS);
       const contour = new InstancedMesh(geometry, outline, MOST_MEALS);
@@ -108,9 +112,9 @@ export class Meals {
     return best;
   }
 
-  /** Food to fly to; a whole pretzel is worth a detour. */
+  /** Food to fly to; a proper meal is worth a detour. */
   nearest(x: number, z: number): Meal | null {
-    const distance = (meal: Meal) => Math.hypot(meal.x - x, meal.z - z) - (meal.kind === "pretzel" ? 15 : 0);
+    const distance = (meal: Meal) => Math.hypot(meal.x - x, meal.z - z) - (meal.kind === "crumbs" ? 0 : DETOUR);
 
     return this.items.reduce<Meal | null>((best, meal) => (best && distance(best) <= distance(meal) ? best : meal), null);
   }
@@ -146,7 +150,7 @@ export class Meals {
   }
 
   render(viewpoint: Vector3): void {
-    const counts: Record<MealKind, number> = { crumbs: 0, pretzel: 0 };
+    const counts: Record<MealKind, number> = { crumbs: 0, pretzel: 0, burger: 0 };
     const matrix = new Matrix4();
     const position = new Vector3();
     const turn = new Quaternion();
@@ -226,7 +230,23 @@ export class Meals {
 
 const WHITE = new Color("#ffffff");
 
-/** Places with food on the map: pretzel carts, some café tables, the steps of the monument and the given ones. */
+/** Pavement in front of the McDonald's restaurants (Szewska 2, Floriańska 55, Grodzka 26), from OpenStreetMap. */
+const RESTAURANTS: Place[] = [
+  { x: -105, y: 0.77, z: -62.3 },
+  { x: 284.2, y: 4.73, z: -340.6 },
+  { x: 35, y: 0.4, z: 288.3 },
+];
+const NEARBY = 30;
+
+/** What people drop at a place: crumbs of pretzels, or something else where that is sold. */
+export function litterAt(x: number, z: number): MealKind {
+  return RESTAURANTS.some((place) => Math.hypot(place.x - x, place.z - z) < NEARBY) ? "burger" : "crumbs";
+}
+
+/**
+ * Places with food on the map: pretzel carts, some café tables, the steps of the
+ * monument, fast food restaurants and the given ones.
+ */
 export function mealSources(layout: PropLayout, others: readonly Place[] = [], random: () => number = Math.random): Source[] {
   const source = (at: { x: number; y: number; z: number }, nearest: number, farthest: number, kind: MealKind): Source => ({
     x: at.x,
@@ -247,35 +267,8 @@ export function mealSources(layout: PropLayout, others: readonly Place[] = [], r
     ]),
     ...layout.cafeUmbrellas.filter((_, index) => index % 9 === 0).map((table) => source(table, 0.9, 2.2, "crumbs")),
     ...[0, 1, 2, 3].map(() => source(layout.monument, 11, 17, "crumbs")),
+    ...RESTAURANTS.flatMap((place) => [1, 2, 3].map(() => source(place, 0.3, 3.6, "burger"))),
     ...others.map((at, index) => source(at, 0.2, 2.4, index % 2 === 0 ? "pretzel" : "crumbs")),
     source(layout.fountain, layout.fountain.size * 0.75, layout.fountain.size + 2, "pretzel"),
   ];
-}
-
-/** Larger than life, or nobody would see them. */
-function createCrumbs(): ReturnType<typeof join> {
-  const random = randomFrom(11);
-  const tints = ["#e8b765", "#d99a48", "#f4d391"];
-
-  return join(
-    Array.from({ length: 9 }, (_, i) => {
-      const angle = random() * Math.PI * 2;
-      const distance = Math.sqrt(random()) * 0.13;
-      const size = 0.018 + random() * 0.016;
-
-      return lump(size, tints[i % 3], [Math.cos(angle) * distance, size * 0.7, Math.sin(angle) * distance]);
-    }),
-  );
-}
-
-function createPretzel(): ReturnType<typeof join> {
-  const random = randomFrom(4);
-
-  const seeds = Array.from({ length: 14 }, (_, i) => {
-    const angle = (i / 14) * Math.PI * 2 + random() * 0.2;
-
-    return lump(0.008, "#fff2cf", [Math.cos(angle) * 0.095, 0.066, Math.sin(angle) * 0.095]);
-  });
-
-  return join([ring(0.095, 0.036, "#cf8436", 16).rotateX(Math.PI / 2).translate(0, 0.034, 0), ...seeds]);
 }
