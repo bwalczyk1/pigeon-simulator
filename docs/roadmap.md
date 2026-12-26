@@ -10,3 +10,4 @@ Ideas for later releases:
 - Obstacle courses in the air above some groups of trees in the Planty park. Flying through the first ring starts the
   clock; the next rings appear one at a time, roughly ahead, so that they can be seen. Passing all of them in time gives
   a lot of points; when the time runs out, a sad sound is played.
+- Horse-drawn carriages driving around the Main Square, modelled after the real ones there, but simplified.
