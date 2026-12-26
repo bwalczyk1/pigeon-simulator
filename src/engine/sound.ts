@@ -1,4 +1,5 @@
 import type { Vector3 } from "three";
+import { type Note, Trumpet } from "./trumpet.ts";
 
 /** Distance at which a sound is half as loud as next to the ear. */
 const HALF_DISTANCE = 9;
@@ -41,6 +42,9 @@ export class Sound {
   private noise!: AudioBuffer;
   private wind!: { gain: GainNode; filter: BiquadFilterNode };
   private crowd!: GainNode;
+  private trumpet!: Trumpet;
+  /** Where the trumpet is played. */
+  private trumpeter: Pick<Vector3, "x" | "y" | "z"> = { x: 0, y: 0, z: 0 };
   private volume = 0.7;
   private voices = 0;
   private readonly ear = { x: 0, y: 0, z: 0, yaw: 0 };
@@ -88,6 +92,24 @@ export class Sound {
     this.wind.gain.gain.setTargetAtTime(rush ** 1.5 * 0.34, now, 0.12);
     this.wind.filter.frequency.setTargetAtTime(260 + rush * 1100, now, 0.12);
     this.crowd.gain.setTargetAtTime(0.08 / (1 + Math.max(0, height) / 14), now, 0.4);
+    const { distance, pan } = this.place(this.trumpeter);
+    this.trumpet.hear(distance, pan);
+  }
+
+  /** Plays a melody that carries over the whole city. */
+  startCall(notes: readonly Note[], { x, y, z }: Vector3): void {
+    this.trumpeter = { x, y, z };
+
+    if (this.context) {
+      this.trumpet.play(notes);
+    }
+  }
+
+  /** `cracked` when the trumpeter was interrupted. */
+  stopCall(cracked = false): void {
+    if (this.context) {
+      this.trumpet.stop(cracked);
+    }
   }
 
   flap(strength = 1): void {
@@ -181,6 +203,8 @@ export class Sound {
     const limiter = context.createDynamicsCompressor();
     this.master.connect(limiter).connect(context.destination);
 
+    this.trumpet = new Trumpet(context, this.master);
+
     this.noise = context.createBuffer(1, context.sampleRate * 2, context.sampleRate);
     const samples = this.noise.getChannelData(0);
 
@@ -273,15 +297,13 @@ export class Sound {
     time: number,
     create: (context: AudioContext, output: AudioNode, start: number) => AudioScheduledSourceNode,
   ): void {
-    const { context, ear } = this;
+    const { context } = this;
 
     if (!context || context.state !== "running" || this.voices >= MOST_VOICES) {
       return;
     }
 
-    const dx = at ? at.x - ear.x : 0;
-    const dz = at ? at.z - ear.z : 0;
-    const distance = at ? Math.hypot(dx, at.y - ear.y, dz) : 0;
+    const { distance, pan: side } = at ? this.place(at) : { distance: 0, pan: 0 };
     const volume = gain * loudness(distance);
 
     if (volume < INAUDIBLE * gain) {
@@ -294,8 +316,7 @@ export class Sound {
     envelope.gain.exponentialRampToValueAtTime(volume, start + Math.min(0.012, time * 0.2));
     envelope.gain.exponentialRampToValueAtTime(0.0001, start + time);
     const pan = context.createStereoPanner();
-    // How far to the right of the view the sound is.
-    pan.pan.value = distance > 0.5 ? ((dx * Math.cos(ear.yaw) - dz * Math.sin(ear.yaw)) / distance) * 0.7 : 0;
+    pan.pan.value = side;
     envelope.connect(pan).connect(this.master);
     const source = create(context, envelope, start);
     this.voices++;
@@ -307,5 +328,15 @@ export class Sound {
 
     source.start(start);
     source.stop(start + time + 0.03);
+  }
+
+  /** Where something is for the listener; `pan` tells how far to the right of the view. */
+  private place({ x, y, z }: Pick<Vector3, "x" | "y" | "z">): { distance: number; pan: number } {
+    const { ear } = this;
+    const dx = x - ear.x;
+    const dz = z - ear.z;
+    const distance = Math.hypot(dx, y - ear.y, dz);
+
+    return { distance, pan: distance > 0.5 ? ((dx * Math.cos(ear.yaw) - dz * Math.sin(ear.yaw)) / distance) * 0.7 : 0 };
   }
 }
