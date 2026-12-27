@@ -55,7 +55,7 @@ const PASSAGE = 0.9;
 /** Benches are a little larger here, because the board stands on their edges, too. */
 const EDGE = 0.2;
 /** Benches are narrow, so a jump that would just miss one is drawn towards it: metres to both sides, and how quickly. */
-const HELP = { sides: [-0.36, -0.24, -0.12, 0, 0.12, 0.24, 0.36], rate: 11 };
+const HELP = { sides: [-0.51, -0.34, -0.17, 0, 0.17, 0.34, 0.51], rate: 11 };
 
 /** The pigeon stands sideways. */
 export const STANCE = 1.2;
