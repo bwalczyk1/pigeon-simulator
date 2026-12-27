@@ -182,7 +182,7 @@ const CHECKS: Record<string, (layout: PropLayout) => string | Promise<string>> =
 
   "5 the pigeon lands on every kind of model"(layout) {
     const { monument, lamps, cafeUmbrellas, trees, flowerTents, benches, cars, pretzelCarts } = layout;
-    const targets = { monument, lamp: lamps[3], umbrella: cafeUmbrellas[5], tree: trees[2], tent: flowerTents[1], bench: benches[1] };
+    const targets = { monument: monument!, lamp: lamps[3], umbrella: cafeUmbrellas[5], tree: trees[2], tent: flowerTents[1], bench: benches[1] };
     const failed: string[] = [];
 
     for (const [name, at] of Object.entries({ ...targets, cart: pretzelCarts[0], car: cars[20] })) {
@@ -437,7 +437,8 @@ const CHECKS: Record<string, (layout: PropLayout) => string | Promise<string>> =
   },
 
   "6 the trumpeter plays, is hit by a dropping and by the pigeon"() {
-    const { bugler, score } = life;
+    const { score } = life;
+    const bugler = life.bugler!;
     const results: string[] = [];
 
     for (const way of ["dropping", "pigeon"]) {
@@ -617,7 +618,7 @@ const CHECKS: Record<string, (layout: PropLayout) => string | Promise<string>> =
   "6g the Christmas market is there in winter only"() {
     const { settings } = game;
     const chosen = settings.get("christmas");
-    const market = world.square!.market!;
+    const market = world.furniture.market!;
     const [stall] = market.stalls;
 
     try {
@@ -988,7 +989,7 @@ const CHECKS: Record<string, (layout: PropLayout) => string | Promise<string>> =
       start(75, 40, 25);
 
       // Until everything that comes and goes has been drawn, too.
-      for (let i = 0; i < 60 && life.bugler.act !== "playing"; i++) {
+      for (let i = 0; i < 60 && life.bugler!.act !== "playing"; i++) {
         game.simulate(1);
         body.place(new Vector3(75, 40, 25), 0);
       }
@@ -1025,7 +1026,7 @@ function expect(condition: boolean, message: string): void {
 }
 
 export async function check(only = ""): Promise<Result[]> {
-  const layout = await world.square!.layout;
+  const layout = await world.furniture.layout;
   const results: Result[] = [];
   // Otherwise the game would capture the mouse, and pause as soon as the browser takes it back.
   input.usesTouch = true;

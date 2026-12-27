@@ -76,4 +76,6 @@ export interface MapManifest {
   tileSize: number;
   tiles: TileInfo[];
   square?: SquareInfo;
+  /** Placement of our own models, where the map has no square. */
+  props?: string;
 }

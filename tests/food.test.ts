@@ -1,8 +1,9 @@
 import { BoxGeometry, PlaneGeometry, Vector3 } from "three";
 import { describe, expect, it } from "vitest";
 import { Ground } from "../src/life/ground.ts";
-import { litterAt, Meals, mealSources } from "../src/life/meals.ts";
+import { Meals, mealSources } from "../src/life/meals.ts";
 import { MOST_DROPPINGS, Stamina } from "../src/life/stamina.ts";
+import { KRAKOW } from "../src/maps/krakow.ts";
 import { randomFrom } from "../src/props/parts.ts";
 import { Collider } from "../src/world/collider.ts";
 import type { PropLayout } from "../src/world/prop-layout.ts";
@@ -127,9 +128,10 @@ describe("Meals", () => {
   });
 
   it("include cheeseburgers in front of fast food restaurants instead of crumbs", () => {
+    const { food, litterAt } = KRAKOW;
     expect(litterAt(0, 0)).toBe("crumbs");
     expect(litterAt(-110, -70)).toBe("burger");
-    const burgers = mealSources(LAYOUT).filter(({ kind }) => kind === "burger");
+    const burgers = mealSources(LAYOUT, food).filter(({ kind }) => kind === "burger");
     expect(burgers).toHaveLength(9);
     expect(burgers.every(({ x, z }) => litterAt(x, z) === "burger")).toBe(true);
   });

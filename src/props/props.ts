@@ -12,7 +12,6 @@ import type { PropModel } from "./prop-model.ts";
 import { type Instance, PropSet } from "./prop-set.ts";
 import { createFlowerRack, createFlowerTent, createPretzelCart } from "./stalls.ts";
 import { BOLLARD_CHAIN_HEIGHT, createBench, createBin, createBollard, createLamp, createStreetLamp, createTub, TUB_HEIGHT } from "./street.ts";
-import { createRepairs } from "./szczepanski-square.ts";
 import { createTree, TREE_HEIGHT, TREE_RADIUS } from "./tree.ts";
 
 const SUNLIGHT_RANGE = 150;
@@ -61,13 +60,13 @@ function createChain(posts: Place[], origin: Place): PropModel {
   return { geometry, collision: geometry };
 }
 
-/** Our own models on the square, in the same cartoon style as the pigeon. */
+/** Our own models on the square, in the same cartoon style as the pigeon. `others` belong to one map only. */
 export class Props extends PropSet {
-  constructor(layout: PropLayout) {
+  constructor(layout: PropLayout, others: readonly { model: PropModel; at: Place; yaw: number }[] = []) {
     super();
     const random = randomFrom(3);
     const pick = (choices: string[]) => choices[Math.floor(random() * choices.length)];
-    const { monument } = layout;
+    const { monument, fountain } = layout;
 
     this.add(createLamp(), layout.lamps.map((at) => ({ at })));
     this.add(createStreetLamp(), layout.streetLamps.map((at) => ({ at })));
@@ -113,20 +112,25 @@ export class Props extends PropSet {
     this.add(createFlowerRack(), layout.flowerUmbrellas.map((at) => ({ at, yaw: at.yaw })));
     this.add(createFlowerTent(), layout.flowerTents.map((at) => ({ at, yaw: at.yaw })));
     this.add(createPretzelCart(), layout.pretzelCarts.map((at) => ({ at, yaw: at.yaw })));
-    this.add(createFountain(layout.fountain.size), [{ at: layout.fountain, yaw: layout.fountain.yaw }]);
-    this.add(createMonument(), [{ at: monument, yaw: monument.yaw }]);
 
-    for (const { model, at } of createRepairs()) {
-      this.add(model, [{ at, yaw: at.yaw }]);
+    if (fountain) {
+      this.add(createFountain(fountain.size), [{ at: fountain, yaw: fountain.yaw }]);
+    }
+
+    if (monument) {
+      const posts = layout.bollards.filter(({ x, z }) => Math.hypot(x - monument.x, z - monument.z) < 10);
+      this.add(createMonument(), [{ at: monument, yaw: monument.yaw }]);
+      this.add(createChain(posts, monument), [{ at: monument }]);
+    }
+
+    for (const { model, at, yaw } of others) {
+      this.add(model, [{ at, yaw }]);
     }
 
     for (const { points, y, height } of layout.walls) {
       const origin = { x: points[0][0], y: y - 0.2, z: points[0][1] };
       this.add(createWall(points, origin, height + 0.2), [{ at: origin }]);
     }
-
-    const posts = layout.bollards.filter(({ x, z }) => Math.hypot(x - monument.x, z - monument.z) < 10);
-    this.add(createChain(posts, monument), [{ at: monument }]);
   }
 
   private addCars(cars: PropLayout["cars"]): void {

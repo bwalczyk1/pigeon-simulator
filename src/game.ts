@@ -8,6 +8,7 @@ import { Sound } from "./engine/sound.ts";
 import { Feedback } from "./feedback.ts";
 import { RING_RADIUS } from "./life/courses.ts";
 import { type Actions, Life } from "./life/life.ts";
+import { KRAKOW } from "./maps/krakow.ts";
 import { isDownloaded, type News, takeNews } from "./news.ts";
 import { PhotoCamera } from "./photo/photo-camera.ts";
 import { PhotoPanel } from "./photo/photo-panel.ts";
@@ -24,11 +25,6 @@ import { Hud, type HudState } from "./ui/hud.ts";
 import { Menu } from "./ui/menu.ts";
 import { TouchButtons } from "./ui/touch-buttons.ts";
 import { World } from "./world/world.ts";
-
-const MAP = "krakow-rynek";
-
-/** East side of the square, looking west at the Cloth Hall. */
-const START = { position: new Vector3(75, 14, 25), yaw: 1.25 };
 
 /** Collision tiles needed before the pigeon can be let loose; the rest keeps loading. */
 const TILES_TO_START = 6;
@@ -130,10 +126,10 @@ export class Game {
     const scene = new Scene();
     const settings = new Settings(browserStore(), matchMedia("(pointer: coarse)").matches);
     // Has to look for the map of an earlier visit before this one downloads it.
-    const news = await takeNews(browserStore(), () => isDownloaded(World.manifestUrl(MAP)));
-    const world = await World.load(renderer, scene, MAP, settings);
+    const news = await takeNews(browserStore(), () => isDownloaded(World.manifestUrl(KRAKOW.id)));
+    const world = await World.load(renderer, scene, KRAKOW, settings);
     const game = new Game(canvas, ui, renderer, scene, world, settings, news);
-    void world.loadCollisions(START.position);
+    void world.loadCollisions(world.plan.start.position);
     startLoop(game);
 
     return game;
@@ -461,9 +457,10 @@ export class Game {
   }
 
   private respawn(): void {
-    this.pigeon.place(START.position, START.yaw);
-    this.pigeon.body.velocity.set(-Math.sin(START.yaw), 0, -Math.cos(START.yaw)).multiplyScalar(9);
-    this.view.yaw = START.yaw;
+    const { position, yaw } = this.world.plan.start;
+    this.pigeon.place(position, yaw);
+    this.pigeon.body.velocity.set(-Math.sin(yaw), 0, -Math.cos(yaw)).multiplyScalar(9);
+    this.view.yaw = yaw;
     this.view.pitch = -0.12;
     this.view.snap(this.cameraTarget());
   }
