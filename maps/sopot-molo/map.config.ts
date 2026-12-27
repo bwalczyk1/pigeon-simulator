@@ -60,6 +60,8 @@ export const sopotMolo: MapConfig = {
     // The marina at the head of the pier, with the landing stage beside its stairs.
     harbours: [[[262, -22], [262, -148], [246, -156], [244, -168], [296, -206], [296, -262], [500, -262], [500, -22]]],
 
+    scrap: [[9.3, 19.7, 2.5], [12.5, 17.3, 2.5], [48, -36, 3], [56.7, -25.7, 5], [-12, -19.5, 2]],
+
     // From OpenStreetMap: the long pier (way 172671466) up to the stairs of the marina, and the small one (295461411).
     piers: [
       {

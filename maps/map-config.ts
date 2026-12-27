@@ -66,6 +66,8 @@ export interface SeaConfig {
   harbours: [x: number, z: number][][];
   /** Outlines of piers that the game builds anew, with the height of their planks. They are cut out completely. */
   piers: ShoreInfo["piers"];
+  /** Places on the beach with something tall and thin, like a flagpole, that the scan has melted; cut out as well. */
+  scrap: [x: number, z: number, radius: number][];
 }
 
 /** Open space whose scanned clutter is cut out and replaced by a smooth surface and our own models. */

@@ -18,7 +18,7 @@ const osm = [
   way(3, { natural: "beach" }, [[-30, -100], [2, -100], [2, 100], [-30, 100], [-30, -100]]),
 ];
 
-const sea = findSea(shape, osm, { level: 0, coast: [1, 2], offshore: [[500, -100], [500, 100]], harbours: [HARBOUR], piers: [{ outline: PIER, deck: 4 }] });
+const sea = findSea(shape, osm, { level: 0, coast: [1, 2], offshore: [[500, -100], [500, 100]], harbours: [HARBOUR], scrap: [[-22, 10, 3]], piers: [{ outline: PIER, deck: 4 }] });
 const at = (x: number, z: number) => shape.indexAt(x, z);
 
 describe("the sea", () => {
@@ -31,6 +31,7 @@ describe("the sea", () => {
     expect(clearedBy(sea, at(20, 15))).toBeGreaterThan(0);
     expect(clearedBy(sea, at(-6, 0))).toBeGreaterThan(0);
     expect(clearedBy(sea, at(-6, 15))).toBeLessThan(0);
+    expect(clearedBy(sea, at(-22, 11))).toBeGreaterThan(0);
   });
 
   it("tells the game where its piers are", () => {

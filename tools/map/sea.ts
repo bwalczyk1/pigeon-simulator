@@ -30,7 +30,7 @@ export interface Sea {
   level: number;
   /** Metres from the coastline, positive over the water. */
   offshore: Grid;
-  /** Metres to the edge of all piers together, positive inside, limited to a few metres. */
+  /** Metres to the edge of all piers and scraps together, positive inside, limited to a few metres. */
   piers: Grid;
   /** The same for harbours. */
   harbours: Grid;
@@ -40,7 +40,10 @@ export interface Sea {
 
 const rounded = (points: Point[]) => points.map(([x, z]): Point => [Math.round(x * 100) / 100, Math.round(z * 100) / 100]);
 
-export function findSea(shape: Grid, osm: OsmObject[], { level, coast, offshore, piers, harbours }: SeaConfig): Sea {
+const circle = ([x, z, radius]: SeaConfig["scrap"][number]): Point[] =>
+  Array.from({ length: 12 }, (_, i): Point => [x + Math.cos((i / 6) * Math.PI) * radius, z + Math.sin((i / 6) * Math.PI) * radius]);
+
+export function findSea(shape: Grid, osm: OsmObject[], { level, coast, offshore, piers, harbours, scrap }: SeaConfig): Sea {
   const line = coast.flatMap((id) => {
     const way = osm.find((object) => object.id === id);
 
@@ -57,7 +60,7 @@ export function findSea(shape: Grid, osm: OsmObject[], { level, coast, offshore,
   return {
     level,
     offshore: distance.map((metres, i) => (side.data[i] > 0 ? metres : -metres)),
-    piers: distanceField(shape, piers.map(({ outline }) => outline)),
+    piers: distanceField(shape, [...piers.map(({ outline }) => outline), ...scrap.map(circle)]),
     harbours: distanceField(shape, harbours),
     shore: { level, coast: rounded(line), piers },
   };

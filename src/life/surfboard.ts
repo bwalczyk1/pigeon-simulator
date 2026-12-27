@@ -1,7 +1,6 @@
-import { type BufferGeometry, Color, Group, MathUtils, Mesh, SphereGeometry, Vector3 } from "three";
-import { paint } from "../engine/paint.ts";
+import { BufferAttribute, BufferGeometry, Color, Group, MathUtils, Mesh, Vector3 } from "three";
 import { angleTo, directionOf, type PigeonBody, type PigeonControls } from "../pigeon/pigeon-body.ts";
-import { box, join } from "../props/parts.ts";
+import { box, join, type Vector } from "../props/parts.ts";
 import type { WoodenPier } from "../props/pier.ts";
 import { createOutlineGeometry } from "../props/prop-set.ts";
 import type { Collider } from "../world/collider.ts";
@@ -53,35 +52,68 @@ const EDGE = new Color("#35adc6");
 /** Long pointed board whose nose points to -z, floating with its middle at the surface. */
 function createBoard(): BufferGeometry {
   const { length, width, height } = BOARD;
-  const shell = new SphereGeometry(1, 48, 24).rotateX(Math.PI / 2);
-  const { position } = shell.attributes;
+  const [rows, columns] = [44, 12];
+  const positions: number[] = [];
+  const colors: number[] = [];
 
-  for (let i = 0; i < position.count; i++) {
-    const [x, y, z] = [position.getX(i), position.getY(i), position.getZ(i)];
+  /** `along` runs from the nose (-1) to the tail (1), `across` from the left (-1) to the right edge (1). */
+  const surface = (along: number, across: number, side: 1 | -1): Vector => {
     // The nose is more pointed than the tail and bends up.
-    const taper = z < 0 ? 1 - Math.abs(z) ** 2.6 * 0.35 : 1;
-    position.setXYZ(i, (x * width * taper) / 2, (y * height) / 2 + (z < 0 ? z ** 4 * 0.13 : 0), (z * length) / 2);
-  }
+    const half = (width / 2) * Math.sqrt(1 - Math.abs(along) ** (along < 0 ? 1.9 : 3.4));
+    const rocker = along < 0 ? along ** 4 * 0.14 : along ** 6 * 0.03;
+    const thickness = (height / 2) * Math.sqrt(Math.max(0, (1 - across ** 2) * (1 - along ** 8)));
 
-  shell.computeVertexNormals();
-  const faces = shell.toNonIndexed();
-  const corners = faces.attributes.position;
-  let corner = 0;
+    return [across * half, rocker + side * thickness, (along * length) / 2];
+  };
 
-  // One colour for every triangle, by its middle, keeps the stripes sharp.
-  const painted = paint(faces, () => {
-    const first = Math.floor(corner++ / 3) * 3;
-    const middle = (axis: "getX" | "getY" | "getZ") => (corners[axis](first) + corners[axis](first + 1) + corners[axis](first + 2)) / 3;
-    const [x, y, z] = [middle("getX"), middle("getY"), middle("getZ")];
-
-    if (y - (z < 0 ? (z / (length / 2)) ** 4 * 0.13 : 0) < height * 0.12) {
+  const colorAt = (along: number, across: number, side: 1 | -1) => {
+    if (side < 0 || Math.abs(across) > 0.84) {
       return EDGE;
     }
 
-    return Math.abs(x) < 0.035 || (z > 0.4 && z < 0.52) || (z > 0.58 && z < 0.63) ? STRIPE : DECK;
-  });
+    return Math.abs(across) < 0.17 || (along > 0.44 && along < 0.56) || (along > 0.62 && along < 0.67) ? STRIPE : DECK;
+  };
 
-  return join([painted, box([0.02, 0.16, 0.14], "#2d2f3a", [0, -0.19, length * 0.36])]);
+  for (const side of [1, -1] as const) {
+    for (let row = 0; row < rows; row++) {
+      for (let column = 0; column < columns; column++) {
+        const [a0, a1] = [row, row + 1].map((i) => (i / rows) * 2 - 1);
+        const [c0, c1] = [column, column + 1].map((i) => (i / columns) * 2 - 1);
+        const [a, b, c, d] = [surface(a0, c0, side), surface(a1, c0, side), surface(a0, c1, side), surface(a1, c1, side)];
+        const color = colorAt((a0 + a1) / 2, (c0 + c1) / 2, side);
+
+        for (const corner of side > 0 ? [a, b, c, c, b, d] : [a, c, b, c, d, b]) {
+          positions.push(...corner);
+          colors.push(...color.toArray());
+        }
+      }
+    }
+  }
+
+  const shell = new BufferGeometry();
+  shell.setAttribute("position", new BufferAttribute(new Float32Array(positions), 3));
+  shell.setAttribute("color", new BufferAttribute(new Float32Array(colors), 3));
+  smooth(shell);
+
+  return join([shell, box([0.02, 0.16, 0.14], "#2d2f3a", [0, -0.19, length * 0.36])]);
+}
+
+/** Gives corners that touch the same normal, although every triangle has its own ones because of its colour. */
+function smooth(geometry: BufferGeometry): void {
+  geometry.computeVertexNormals();
+  const { position, normal } = geometry.attributes;
+  const sums = new Map<string, Vector3>();
+  const keyOf = (i: number) => [position.getX(i), position.getY(i), position.getZ(i)].map((value) => value.toFixed(4)).join();
+
+  for (let i = 0; i < position.count; i++) {
+    const key = keyOf(i);
+    sums.set(key, (sums.get(key) ?? new Vector3()).add(new Vector3().fromBufferAttribute(normal, i)));
+  }
+
+  for (let i = 0; i < position.count; i++) {
+    const { x, y, z } = sums.get(keyOf(i))!.clone().normalize();
+    normal.setXYZ(i, x, y, z);
+  }
 }
 
 /** A surfboard that floats beside the pier. Whoever swims up to it or lands on it can ride the waves. */
