@@ -365,10 +365,14 @@ button {
   align-items: center;
 }
 
-.group.corner {
+.touch-buttons .group.corner {
   position: absolute;
   top: var(--top);
   right: var(--right);
+  flex-wrap: wrap-reverse;
+  justify-content: flex-end;
+  /* Two of them side by side, so that the time fits beside them. */
+  width: 110px;
 }
 
 .group.corner button {
@@ -438,6 +442,178 @@ button {
 
 .touch .time {
   font-size: 26px;
+}
+
+/* Photo mode */
+
+.photo {
+  position: absolute;
+  inset: 0;
+}
+
+.photo-border {
+  position: absolute;
+  inset: 0;
+  border: 4.5vmin solid #fffdf6;
+  border-bottom-width: 13vmin;
+}
+
+.photo-border span {
+  position: absolute;
+  right: 0;
+  bottom: -13vmin;
+  left: 0;
+  color: #3a3550;
+  font-size: 5.2vmin;
+  font-weight: 700;
+  line-height: 13vmin;
+  text-align: center;
+  white-space: nowrap;
+}
+
+.photo-flash {
+  position: absolute;
+  inset: 0;
+  background: #fff;
+  opacity: 0;
+}
+
+.photo-flash.on {
+  animation: flash 0.45s ease-out;
+}
+
+@keyframes flash {
+  0% {
+    opacity: 0.9;
+  }
+
+  100% {
+    opacity: 0;
+  }
+}
+
+.photo-help {
+  position: absolute;
+  top: var(--top);
+  left: 50%;
+  width: max-content;
+  max-width: min(520px, calc(100% - 36px));
+  padding: 9px 16px;
+  margin: 0;
+  border-radius: 14px;
+  background: var(--panel);
+  color: #f3f5fb;
+  font-size: 14px;
+  line-height: 1.4;
+  text-align: center;
+  opacity: 0;
+  transform: translateX(-50%);
+}
+
+.photo-help.on {
+  animation: explain 7s;
+}
+
+@keyframes explain {
+  4%,
+  88% {
+    opacity: 1;
+  }
+}
+
+/* As low as possible, because the pigeon is above it. */
+.photo-panel {
+  position: absolute;
+  bottom: var(--bottom);
+  left: 50%;
+  display: grid;
+  gap: 10px;
+  width: min(480px, calc(100% - 20px));
+  padding: 12px;
+  border-radius: 20px;
+  background: var(--panel);
+  color: #f3f5fb;
+  transform: translateX(-50%);
+  pointer-events: auto;
+}
+
+.photo-looks {
+  display: flex;
+  gap: 6px;
+  overflow-x: auto;
+  scrollbar-width: none;
+  touch-action: pan-x;
+}
+
+.photo-sliders {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 12px;
+  padding: 0 4px;
+}
+
+.photo-sliders label {
+  display: grid;
+  gap: 4px;
+  color: #b9c3dc;
+  font-size: 12px;
+  font-weight: 600;
+  text-align: center;
+}
+
+.photo-sliders input {
+  width: 100%;
+  margin: 0;
+  accent-color: var(--accent);
+}
+
+.photo-panel button {
+  flex: none;
+  padding: 8px 12px;
+  border: 0;
+  border-radius: 999px;
+  background: rgb(255 255 255 / 0.14);
+  color: #f3f5fb;
+  font-size: 13px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.photo-panel button[aria-pressed="true"] {
+  background: #f3f5fb;
+  color: #2a2d45;
+}
+
+.photo-buttons {
+  display: grid;
+  grid-template-columns: 1fr 1.4fr;
+  gap: 8px;
+}
+
+.photo-buttons button {
+  padding: 12px;
+  border-radius: 14px;
+  font-size: 15px;
+}
+
+.photo-panel button.primary {
+  background: var(--accent);
+  color: #2a1210;
+}
+
+.photo-panel :focus-visible {
+  outline: 3px solid #ffd9a8;
+  outline-offset: 2px;
+}
+
+/* Phones held sideways have room beside the pigeon. */
+@media (max-height: 480px) {
+  .photo-panel {
+    right: var(--right);
+    left: auto;
+    width: 300px;
+    transform: none;
+  }
 }
 
 /* Start, pause and result */

@@ -15,6 +15,7 @@ const KEYBOARD: [string, string][] = [
   ["Shift", "nurkowanie, na ziemi bieg"],
   ["A / D", "skręt"],
   ["V", "widok z oczu gołębia"],
+  ["F", "tryb fotograficzny"],
   ["M", "dźwięk"],
   ["R / Esc", "od nowa / pauza"],
 ];
@@ -27,6 +28,7 @@ const TOUCH: [string, string][] = [
   ["🛬", "hamowanie i lądowanie"],
   ["Żółty okrąg", "stań w nim, a gołąb sam się naje"],
   ["💩", "bomba"],
+  ["📷", "tryb fotograficzny"],
 ];
 
 const QUALITIES: [SettingValues["quality"], string][] = [
@@ -47,6 +49,7 @@ export interface MenuActions {
   play(kind: RoundKind): void;
   resume(): void;
   restart(): void;
+  photograph(): void;
   quit(): void;
 }
 
@@ -136,6 +139,7 @@ export class Menu {
 
     this.actions.replaceChildren(
       button("Wróć do gry", () => this.handlers.resume(), "primary"),
+      button("📸 Tryb fotograficzny", () => this.handlers.photograph()),
       button("Od nowa", () => this.handlers.restart()),
       button("Zakończ", () => this.handlers.quit()),
     );

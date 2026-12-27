@@ -634,6 +634,43 @@ const CHECKS: Record<string, (layout: PropLayout) => string | Promise<string>> =
     }
   },
 
+  async "6i the photo mode stops the world and develops pictures"() {
+    start(75, 20, 25, 1.25, 9);
+    game.simulate(0.3);
+    const before = body.position.clone();
+    const people = life.crowd.people.map(({ x, z }) => x + z);
+    game.simulate(1 / 60, "KeyF");
+    expect(game.mode === "photo", game.mode);
+
+    // Around the pigeon and closer.
+    input.look(300, -60);
+
+    for (let i = 0; i < 30; i++) {
+      game.step(1 / 60);
+      game.render(1, 1 / 60);
+    }
+
+    const { position } = game.camera;
+    expect(body.position.equals(before) && life.crowd.people.every(({ x, z }, i) => x + z === people[i]), "the world went on");
+    expect(position.distanceTo(before) > 0.4 && position.distanceTo(before) < 4, `camera ${position.distanceTo(before).toFixed(1)} m away`);
+
+    const [postcard, original, ...filters] = document.querySelectorAll<HTMLButtonElement>(".photo-looks button");
+    filters.at(-1)!.click();
+    postcard.click();
+    const picture = game.developPhoto();
+    const context = picture.getContext("2d")!;
+    const [r, g, b] = context.getImageData(picture.width / 2, picture.height / 3, 1, 1).data;
+    const [corner] = context.getImageData(4, 4, 1, 1).data;
+    original.click();
+    postcard.click();
+    game.simulate(1 / 60, "KeyF");
+    expect(Math.max(r, g, b) - Math.min(r, g, b) < 6 && r > 0, `grey is ${r}, ${g}, ${b}`);
+    expect(corner > 240, `border is ${corner}`);
+    expect((game.mode as string) === "playing", game.mode);
+
+    return `${picture.width} × ${picture.height} pixels, grey with a border, and back`;
+  },
+
   async "7 a finger flies, turns, walks and takes off"() {
     start(75, 30, 25, 0, 10);
     const { yaw } = view;

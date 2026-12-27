@@ -161,9 +161,10 @@ export class World {
     await this.square?.shadeProps(this.collider);
   }
 
-  update(viewpoint: Vector3, pictureHeight: number): void {
+  /** Nothing moves by itself when `dt` is 0. */
+  update(viewpoint: Vector3, pictureHeight: number, dt: number): void {
     const { level } = this.settings;
-    SEASON.time.value = (performance.now() / 1000) % 3600;
+    SEASON.time.value = (SEASON.time.value + dt) % 3600;
     this.snowfall.update(viewpoint, level.flakes, pictureHeight);
     this.lod.distances = level.tileDistances;
     this.streets.reach = level.streetDistance;

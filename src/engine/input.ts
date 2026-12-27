@@ -14,6 +14,8 @@ const FINGER_WOBBLE = 45;
 export class Input {
   /** Set by the first touch and unset by the mouse, because some computers have both. */
   usesTouch = matchMedia("(pointer: coarse)").matches;
+  /** Whether a click on the picture captures the mouse; not while there are sliders to be moved. */
+  capturesMouse = true;
   private readonly held = new Set<string>();
   private readonly pressed = new Set<string>();
   private lookX = 0;
@@ -133,7 +135,7 @@ export class Input {
     this.canvas.addEventListener("mousedown", (event) => {
       this.usesTouch = false;
 
-      if (!this.locked) {
+      if (!this.locked && this.capturesMouse) {
         void this.capture();
       }
 

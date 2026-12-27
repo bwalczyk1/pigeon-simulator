@@ -46,11 +46,14 @@ export class Sound {
   /** Where the trumpet is played. */
   private trumpeter: Pick<Vector3, "x" | "y" | "z"> = { x: 0, y: 0, z: 0 };
   private volume = 0.7;
+  private isPaused = false;
   private voices = 0;
   private readonly ear = { x: 0, y: 0, z: 0, yaw: 0 };
 
   /** Browsers allow sound only after a click, key or tap. Safe to call many times. */
   start(): void {
+    this.isPaused = false;
+
     if (!this.context) {
       try {
         this.context = new AudioContext({ latencyHint: "interactive" });
@@ -68,6 +71,7 @@ export class Sound {
 
   /** Silence while the game is paused or the page hidden. */
   pause(): void {
+    this.isPaused = true;
     void this.context?.suspend().catch(() => {});
   }
 
@@ -156,6 +160,12 @@ export class Sound {
   splat(at: Vector3): void {
     this.hiss({ from: 1500, to: 240, time: 0.17, gain: 0.6, type: "lowpass", q: 3 }, at);
     this.tone({ type: "sine", from: 260, to: 70, time: 0.13, gain: 0.35 }, at);
+  }
+
+  /** A dull thud of snow. */
+  snowball(at: Vector3): void {
+    this.hiss({ from: 1100, to: 300, time: 0.14, gain: 0.5, type: "lowpass" }, at);
+    this.tone({ type: "sine", from: 170, to: 70, time: 0.1, gain: 0.3 }, at);
   }
 
   /** Somebody complains; `size` is 1 for an adult. */

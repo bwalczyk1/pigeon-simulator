@@ -9,6 +9,9 @@ import { Feedback } from "./feedback.ts";
 import { RING_RADIUS } from "./life/courses.ts";
 import { type Actions, Life } from "./life/life.ts";
 import { isDownloaded, type News, takeNews } from "./news.ts";
+import { PhotoCamera } from "./photo/photo-camera.ts";
+import { PhotoPanel } from "./photo/photo-panel.ts";
+import { deliver, develop } from "./photo/picture.ts";
 import { Pigeon } from "./pigeon/pigeon.ts";
 import { TUNING } from "./pigeon/tuning.ts";
 import { Records } from "./records.ts";
@@ -41,7 +44,10 @@ const RING_IN_REACH = 8;
 /** A course shows where it begins from this distance on. */
 const COURSE_NEARBY = 170;
 
-type Mode = "menu" | "playing" | "paused" | "finished";
+/** Pixels along the longer side of a photograph; phones have less memory. */
+const PHOTO_SIZE = { phone: 1920, computer: 2560 };
+
+type Mode = "menu" | "playing" | "paused" | "photo" | "finished";
 
 export class Game {
   readonly input: Input;
@@ -58,6 +64,8 @@ export class Game {
   private readonly scene: Scene;
   private readonly freeCamera: FreeCamera;
   private readonly menu: Menu;
+  private readonly photoCamera: PhotoCamera;
+  private readonly photoPanel: PhotoPanel;
   private readonly hud: Hud;
   private readonly buttons: TouchButtons;
   private readonly debugPanel: DebugPanel;
@@ -95,7 +103,15 @@ export class Game {
       play: (kind) => this.play(kind),
       resume: () => this.resume(),
       restart: () => this.play(this.round.kind),
+      photograph: () => this.photograph(),
       quit: () => this.quit(),
+    });
+
+    this.photoCamera = new PhotoCamera(this.camera, world.collider);
+
+    this.photoPanel = new PhotoPanel(ui, canvas, this.photoCamera, {
+      take: () => void this.takePhoto(),
+      leave: () => this.leavePhotoMode(),
     });
 
     if (news.length > 0) {
@@ -157,6 +173,38 @@ export class Game {
     this.menu.showPause();
   }
 
+  /** Stops the world and lets the player walk around the pigeon with a camera. */
+  photograph(): void {
+    if (!this.playing && this.mode !== "paused") {
+      return;
+    }
+
+    this.leave("photo");
+    this.sound.pause();
+    this.menu.hide();
+    this.input.capturesMouse = false;
+    this.input.takeLook();
+    this.pigeon.firstPerson = false;
+    this.photoCamera.start(this.pigeon.body.position, this.view.yaw, this.view.pitch);
+    this.photoPanel.show(this.input.usesTouch);
+  }
+
+  /** The picture as the player sees it, but sharper, with its filter and border. */
+  developPhoto(): HTMLCanvasElement {
+    const { renderer, camera, world } = this;
+    const longest = this.input.usesTouch ? PHOTO_SIZE.phone : PHOTO_SIZE.computer;
+    renderer.setPixelRatio(Math.max(renderer.getPixelRatio(), longest / Math.max(innerWidth, innerHeight)));
+    renderer.setSize(innerWidth, innerHeight, false);
+    // The size of the snowflakes depends on that of the picture.
+    world.update(camera.position, renderer.domElement.height, 0);
+    renderer.render(this.scene, camera);
+    // Has to happen before the browser shows the canvas, which empties it.
+    const picture = develop(renderer.domElement, this.photoPanel.look);
+    this.resize();
+
+    return picture;
+  }
+
   quit(): void {
     this.leave("menu");
     this.menu.showStart();
@@ -185,7 +233,21 @@ export class Game {
       this.pause();
     }
 
+    if (mode === "photo") {
+      this.controlPhoto();
+      input.endStep();
+
+      return;
+    }
+
     if (mode === "paused") {
+      input.endStep();
+
+      return;
+    }
+
+    if (mode === "playing" && input.wasPressed("KeyF")) {
+      this.photograph();
       input.endStep();
 
       return;
@@ -211,19 +273,23 @@ export class Game {
   }
 
   render(alpha: number, frameDt: number): void {
-    const { world, camera, renderer, view, pigeon, playing } = this;
+    const { world, camera, renderer, view, pigeon, playing, mode } = this;
     const { body } = pigeon;
     const { level } = this.settings;
+    const isPhoto = mode === "photo";
+    const lifeDt = mode === "paused" || isPhoto ? 0 : frameDt;
 
-    if (!playing && this.mode !== "paused" && !this.freeFlight) {
+    if (!playing && mode !== "paused" && !isPhoto && !this.freeFlight) {
       // Slowly circles the pigeon while the menu is open.
       view.yaw += Math.min(frameDt, 0.1) * 0.06;
     }
 
     const share = playing ? alpha : 1;
-    pigeon.render(share, this.mode === "paused" ? 0 : frameDt);
+    pigeon.render(share, lifeDt);
 
-    if (!this.freeFlight) {
+    if (isPhoto) {
+      this.photoCamera.update(this.input, Math.min(frameDt, 0.1));
+    } else if (!this.freeFlight) {
       if (playing) {
         view.look(this.input, this.settings.get("sensitivity"), this.settings.get("invertY"));
       }
@@ -231,10 +297,10 @@ export class Game {
       view.update(this.cameraTarget(), frameDt);
     }
 
-    pigeon.visible = this.freeFlight || view.showsPigeon;
+    pigeon.visible = this.freeFlight || isPhoto || view.showsPigeon;
     camera.updateMatrixWorld();
-    world.update(camera.position, renderer.domElement.height);
-    this.life.render(camera.position, pigeon, playing, share, level, this.mode === "paused" ? 0 : frameDt);
+    world.update(camera.position, renderer.domElement.height, isPhoto ? 0 : Math.min(frameDt, 0.1));
+    this.life.render(camera.position, pigeon, playing, share, level, lifeDt);
     renderer.render(this.scene, camera);
     this.sound.update(camera.position, view.yaw, playing ? body.speed : 0, camera.position.y);
     this.updateInterface(frameDt);
@@ -288,6 +354,45 @@ export class Game {
       this.pause();
       dispatchEvent(new CustomEvent("game-failed", { detail: "Karta graficzna przestała odpowiadać." }));
     });
+  }
+
+  private controlPhoto(): void {
+    const { input } = this;
+
+    if (input.wasPressed("Enter", "Space")) {
+      void this.takePhoto();
+    } else if (input.wasPressed("KeyF")) {
+      this.leavePhotoMode();
+    } else if (input.wasPressed("Escape")) {
+      this.closePhotoMode();
+      this.mode = "paused";
+      this.menu.showPause();
+    }
+  }
+
+  private async takePhoto(): Promise<void> {
+    const picture = this.developPhoto();
+    this.photoPanel.blink();
+    void this.sound.shutter();
+
+    try {
+      await deliver(picture, this.input.usesTouch);
+    } catch (error) {
+      console.error("the photograph was not saved", error);
+      this.photoPanel.say("Nie udało się zapisać zdjęcia. Spróbuj jeszcze raz.");
+    }
+  }
+
+  private leavePhotoMode(): void {
+    this.closePhotoMode();
+    this.resume();
+  }
+
+  private closePhotoMode(): void {
+    this.photoPanel.hide();
+    this.photoCamera.stop();
+    this.input.capturesMouse = true;
+    this.pigeon.firstPerson = this.view.mode === "first-person";
   }
 
   /** Moves the pigeon and returns what the player does besides flying. */

@@ -46,7 +46,6 @@ export class Sky {
   /** The dome and the ground travel with the viewer, so their edges are never reached. */
   update(viewpoint: Vector3): void {
     this.group.position.set(viewpoint.x, 0, viewpoint.z);
-    this.material.uniforms.time.value = performance.now() / 1000;
   }
 }
 
@@ -61,7 +60,7 @@ function createSkyMaterial(): ShaderMaterial {
       zenith: { value: new Color(DAY.zenith) },
       winter: SEASON.winter,
       sun: { value: SUN_DIRECTION },
-      time: { value: 0 },
+      time: SEASON.time,
     },
 
     vertexShader: /* glsl */ `

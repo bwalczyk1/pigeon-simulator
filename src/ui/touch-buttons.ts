@@ -21,6 +21,7 @@ const BUTTONS: Record<"flying" | "grounded" | "always" | "corner", TouchButton[]
 
   corner: [
     { code: "KeyV", label: "Widok", icon: "👁", className: "view" },
+    { code: "KeyF", label: "Zdjęcie", icon: "📷", className: "photo-button" },
     { code: "Escape", label: "Pauza", icon: "❚❚", className: "pause" },
   ],
 };
