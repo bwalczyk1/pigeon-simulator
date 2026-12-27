@@ -24,6 +24,7 @@ export const NEWS: readonly News[] = [
     changes: [
       ["📸", "Tryb fotograficzny (klawisz F albo 📷): zatrzymaj świat, wybierz kadr i filtr, zapisz pocztówkę"],
       ["❄️", "W świąteczny wieczór dzieci rzucają śnieżkami w nisko lecące gołębie. Trafiony spada!"],
+      ["🎉", "Co kilka minut przez Rynek tańczy Lajkonik z orszakiem. Traf go, zanim zniknie: 1000 punktów"],
       ["🏰", "Przez Bramę Floriańską i pod łukiem na Pijarskiej można przelecieć"],
       ["🛹", "Podobno ktoś zgubił deskorolkę na placu Szczepańskim. Szukaj, gdy nie ma śniegu"],
     ],
