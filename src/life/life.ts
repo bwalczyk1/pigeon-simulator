@@ -22,6 +22,7 @@ import { Ground } from "./ground.ts";
 import { litterAt, type Meal, Meals, mealSources, REACH } from "./meals.ts";
 import { PERSON_RADIUS } from "./person.ts";
 import { PRETZEL } from "./person-model.ts";
+import { Lajkonik, type Marcher, Procession, type ProcessionEvent, ProcessionStage } from "./procession.ts";
 import { type Award, COURSE, ESCAPE, MEAL, NEAR_MISS, Score, type Target } from "./score.ts";
 import { type SkateEvent, Skateboard, type Trick } from "./skateboard.ts";
 import { Snowballs } from "./snowballs.ts";
@@ -50,21 +51,27 @@ const CRUMBLE_TIME = [7, 26] as const;
 /** Height from which the aiming ring helps. */
 const AIM_HEIGHT = 2.5;
 
+/** Everybody on foot around the square. */
+type Passerby = Pedestrian | Marcher;
+/** Somebody that a dropping can hit. */
+type Victim = Passerby | Bugler | Lajkonik;
+
 export type LifeEvent =
   | { type: "bite"; position: Vector3; award: Award }
   | { type: "dropped"; position: Vector3 }
   | { type: "empty" }
-  | { type: "hit"; by: "dropping" | "pigeon"; target: Target; position: Vector3; award: Award; person: Pedestrian | Bugler | null }
+  | { type: "hit"; by: "dropping" | "pigeon"; target: Target; position: Vector3; award: Award; person: Victim | null }
   | { type: "nearMiss"; position: Vector3; award: Award }
   | { type: "bumpedPerson"; position: Vector3 }
   | { type: "caught"; position: Vector3 }
   | { type: "snowball"; position: Vector3 }
   | { type: "dodged"; position: Vector3; award: Award }
-  | { type: "lostPretzel"; position: Vector3; person: Pedestrian }
+  | { type: "lostPretzel"; position: Vector3; person: Passerby }
   | { type: "trick"; trick: Trick; position: Vector3; award: Award }
   | Exclude<SkateEvent, { type: "trick" }>
   | { type: "birdLeft"; position: Vector3 }
   | { type: "callStarted"; position: Vector3 }
+  | ProcessionEvent
   | { type: "ringPassed"; index: number; position: Vector3; award: Award }
   | { type: "courseFinished"; position: Vector3; award: Award }
   | { type: "courseFailed" }
@@ -85,7 +92,7 @@ export class Life {
   readonly bugler = new Bugler();
   readonly chase: Chase;
   readonly snowballs: Snowballs;
-  readonly droppings: Droppings<Pedestrian | Bugler>;
+  readonly droppings: Droppings<Victim>;
   readonly score = new Score();
   readonly stamina = new Stamina();
   meals: Meals | null = null;
@@ -97,7 +104,10 @@ export class Life {
   skateboard: Skateboard | null = null;
   private readonly group = new Group();
   private readonly stage: BuglerStage;
-  private readonly shadows = new Decals("shadow", MOST_PEOPLE + MOST_BIRDS + 8);
+  /** Known as soon as the ground on its way is. */
+  procession: Procession | null = null;
+  private readonly parade = new ProcessionStage();
+  private readonly shadows = new Decals("shadow", MOST_PEOPLE + MOST_BIRDS + 18);
   private readonly ground: Ground;
   private readonly world: World;
   private layout: PropLayout | null = null;
@@ -117,7 +127,7 @@ export class Life {
     this.stage = new BuglerStage(world.collider);
     this.droppings = new Droppings(world.collider, (point) => this.somebodyAt(point));
     this.group.add(this.crowd.group, this.flock.group, this.stage.group, this.rings.group, this.droppings.group);
-    this.group.add(this.snowballs.group, this.shadows.mesh);
+    this.group.add(this.snowballs.group, this.parade.group, this.shadows.mesh);
     scene.add(this.group);
 
     void world.square?.layout.then((layout) => {
@@ -134,6 +144,7 @@ export class Life {
     this.stamina.reset();
     this.droppings.clear();
     this.bugler.reset();
+    this.procession?.reset();
     this.chase.reset();
     this.snowballs.reset();
     this.skateboard?.reset();
@@ -156,6 +167,9 @@ export class Life {
 
     const { position } = pigeon.body;
     this.courses ??= new Courses(this.world.collider);
+
+    // Before the carriages are there, which would be found instead of the paving.
+    this.procession ??= new Procession(this.ground);
 
     if (!this.carriages) {
       this.carriages = new Carriages(this.world.collider, this.ground);
@@ -187,7 +201,7 @@ export class Life {
     this.crumble(dt);
     this.meals?.step(dt);
     const threats: Threat[] = this.carriages.items.map(({ horses }) => ({ position: horses, radius: 2.6 }));
-    events.push(...this.carriages.step(this.crowd.people, dt).map((position): LifeEvent => ({ type: "hoof", position })));
+    events.push(...this.carriages.step([...this.crowd.people, ...this.procession.marchers], dt).map((position): LifeEvent => ({ type: "hoof", position })));
 
     for (const impact of this.droppings.step(dt)) {
       threats.push({ position: impact.position, radius: 2.2 });
@@ -202,12 +216,15 @@ export class Life {
       this.dodge(pigeon, events, dt);
       this.skate(pigeon, actions.controls, events, dt);
       this.meetBugler(pigeon, events);
+      this.meetLajkonik(pigeon, events);
 
       this.flyCourse(position, events, dt);
 
       if (this.bugler.step(dt)) {
         events.push({ type: "callStarted", position: this.bugler.bell });
       }
+
+      events.push(...this.parades(position, dt));
     }
 
     threats.push(...this.threatsBy(pigeon));
@@ -224,6 +241,11 @@ export class Life {
     this.flock.update(viewpoint, alpha, level.contourDistance);
     this.meals?.render(viewpoint);
     this.stage.render(this.bugler, viewpoint, level.contourDistance);
+
+    if (this.procession) {
+      this.parade.render(this.procession, this.bugler.act === "away", viewpoint, level.contourDistance);
+    }
+
     this.rings.render(this.courses, dt);
     this.carriages?.render(viewpoint, level.contourDistance);
     this.aimAt = aiming && body.mode === "flying" && this.stamina.droppings > 0 ? this.aim(pigeon) : null;
@@ -269,27 +291,50 @@ export class Life {
     }
   }
 
-  private somebodyAt(point: Vector3): Pedestrian | Bugler | null {
-    const { bugler } = this;
+  /** Lajkonik does not compete with the trumpeter, and the band falls silent for him. */
+  private parades(pigeon: Vector3, dt: number): ProcessionEvent[] {
+    const isQuiet = this.bugler.act === "away";
 
-    return bugler.isTarget && bugler.contains(point) ? bugler : this.crowd.at(point, 0.05);
+    return this.procession!.step({ pigeon, people: this.crowd.people, carriages: this.carriages!.items, isQuiet }, dt);
   }
 
-  private count(impact: Impact<Pedestrian | Bugler>, events: LifeEvent[]): void {
+  private somebodyAt(point: Vector3): Victim | null {
+    const { bugler, procession } = this;
+
+    if (bugler.isTarget && bugler.contains(point)) {
+      return bugler;
+    }
+
+    if (procession?.isOut && procession.leader.isTarget && procession.leader.contains(point)) {
+      return procession.leader;
+    }
+
+    const marcher = procession?.marchers.find(
+      ({ x, y, z, height }) => point.y > y && point.y < y + height + 0.05 && Math.hypot(point.x - x, point.z - z) < PERSON_RADIUS + 0.05,
+    );
+
+    return marcher ?? this.crowd.at(point, 0.05);
+  }
+
+  private count(impact: Impact<Victim>, events: LifeEvent[]): void {
     const { person, position, height } = impact;
     const target = this.targetOf(impact);
     person?.hit();
 
-    if (person && !(person instanceof Bugler)) {
+    if (person && !(person instanceof Bugler) && !(person instanceof Lajkonik)) {
       this.takePretzel(person, events);
     }
 
     events.push({ type: "hit", by: "dropping", target, position, award: this.score.hit(target, height), person });
   }
 
-  private targetOf({ person, surface, position }: Impact<Pedestrian | Bugler>): Target {
+  private targetOf({ person, surface, position }: Impact<Victim>): Target {
     if (person instanceof Bugler) {
       return "bugler";
+    }
+
+    if (person instanceof Lajkonik) {
+      return "lajkonik";
     }
 
     if (person) {
@@ -326,7 +371,7 @@ export class Life {
     const { position, speed } = body;
 
     // Whoever holds the pigeon is as close as can be.
-    for (const person of body.mode === "held" ? [] : this.crowd.people) {
+    for (const person of body.mode === "held" ? [] : [...this.crowd.people, ...this.procession!.marchers]) {
       const dx = position.x - person.x;
       const dz = position.z - person.z;
       const distance = Math.hypot(dx, dz);
@@ -364,7 +409,7 @@ export class Life {
   }
 
   /** Whoever is startled drops the pretzel, which is as good as any other food. */
-  private takePretzel(person: Pedestrian, events: LifeEvent[]): void {
+  private takePretzel(person: Passerby, events: LifeEvent[]): void {
     if (!person.letGo()) {
       return;
     }
@@ -393,6 +438,26 @@ export class Life {
       bugler.hit(false);
       const award = this.score.hit("bugler", 0);
       events.push({ type: "hit", by: "pigeon", target: "bugler", position: position.clone(), award, person: bugler });
+    }
+  }
+
+  /** Flying into him counts like a dropping, as with the trumpeter. */
+  private meetLajkonik({ body }: Pigeon, events: LifeEvent[]): void {
+    const { isOut, leader } = this.procession!;
+    const { position } = body;
+    const reach = leader.radius + TUNING.radius;
+    const above = position.y - leader.y;
+
+    if (!isOut || leader.scale < 0.5 || above < 0 || above > leader.height || Math.hypot(position.x - leader.x, position.z - leader.z) > reach) {
+      return;
+    }
+
+    const { isTarget } = leader;
+    const into = pushAway(body, leader, reach);
+
+    if (isTarget && into > POKE) {
+      leader.hit(false);
+      events.push({ type: "hit", by: "pigeon", target: "lajkonik", position: position.clone(), award: this.score.hit("lajkonik", 0), person: leader });
     }
   }
 
@@ -523,6 +588,11 @@ export class Life {
     for (const { body, horses } of this.carriages?.items ?? []) {
       this.shadows.set(count++, { position: new Vector3(body.x, body.y, body.z), radius: 1.35, color: SHADOW });
       this.shadows.set(count++, { position: new Vector3(horses.x, horses.y, horses.z), radius: 1.05, color: SHADOW });
+    }
+
+    for (const { x, y, z, scale } of this.procession?.isOut ? [this.procession.leader, ...this.procession.marchers] : []) {
+      const radius = (x === this.procession!.leader.x ? 0.95 : 0.42) * scale;
+      this.shadows.set(count++, { position: new Vector3(x, y, z), radius, color: SHADOW });
     }
 
     this.shadows.count = count;

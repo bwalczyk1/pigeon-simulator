@@ -4,6 +4,7 @@ import type { Trick } from "../life/skateboard.ts";
 /** What appears above something that was hit. */
 export const HIT_LABELS: Record<Target, string[]> = {
   bugler: ["Hejnał przerwany!", "Jak w legendzie!"],
+  lajkonik: ["Lajkonik trafiony!", "Rok szczęścia!"],
   person: ["Trafiony!", "Prosto w głowę!", "Celnie!", "Pamiątka z Krakowa!"],
   dirtyPerson: ["I jeszcze raz!", "Poprawka!"],
   carriage: ["Kurs z niespodzianką!", "Dorożka do mycia!"],
@@ -33,6 +34,10 @@ export const PRETZEL_COMPLAINTS = ["Mój obwarzanek!", "Hej, to moje!", "Złodzi
 
 /** What the trumpeter says who never gets to the end. */
 export const BUGLER_COMPLAINTS = ["Znowu nie skończę!", "Od wieków to samo!", "Moja trąbka!", "Tatarzy?!"];
+
+/** What Lajkonik says, whose mace brings luck. */
+export const LAJKONIK_COMPLAINTS = ["Moja czapka!", "Zaraz cię buławą!", "Na szczęście?!", "Tatarzy byli milsi!"];
+export const PROCESSION_STARTED = "🎉 Lajkonik tańczy na Rynku!";
 
 /** Around all rings of an obstacle course in time, or not. */
 export const COURSE_LABELS = ["Akrobata!", "Mistrz Plant!", "Tor zaliczony!"];

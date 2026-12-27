@@ -208,6 +208,18 @@ export class Sound {
     }
   }
 
+  /** One note of the band that follows Lajkonik: a fiddle and an accordion together. */
+  fiddle(pitch: number, length: number, at: Vector3): void {
+    const filter = { type: "lowpass", frequency: 2300, q: 0.7 } as const;
+    this.tone({ type: "sawtooth", from: pitch, to: pitch, time: length, gain: 0.42, vibrato: [pitch * 0.006, 6], filter }, at);
+    this.tone({ type: "square", from: pitch / 2, to: pitch / 2, time: length, gain: 0.12, filter }, at);
+  }
+
+  drum(at: Vector3): void {
+    this.tone({ type: "sine", from: 130, to: 62, time: 0.12, gain: 0.55 }, at);
+    this.hiss({ from: 900, to: 400, time: 0.05, gain: 0.16 }, at);
+  }
+
   /** Wings of another pigeon. */
   flutter(at: Vector3): void {
     for (let i = 0; i < 4; i++) {

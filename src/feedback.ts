@@ -13,10 +13,12 @@ import {
   CRASH_LABELS,
   DODGED_LABEL,
   HIT_LABELS,
+  LAJKONIK_COMPLAINTS,
   MOUNTED_LABEL,
   NEAR_MISS_LABEL,
   pick,
   PRETZEL_COMPLAINTS,
+  PROCESSION_STARTED,
   SNOWBALL_LABELS,
   TRICK_LABELS,
 } from "./ui/texts.ts";
@@ -176,6 +178,18 @@ export class Feedback {
         hud.notice(COURSE_FAILED);
         break;
 
+      case "processionStarted":
+        hud.notice(PROCESSION_STARTED);
+        break;
+
+      case "note":
+        sound.fiddle(event.pitch, event.length, event.position);
+        break;
+
+      case "drum":
+        sound.drum(event.position);
+        break;
+
       case "callStarted":
         sound.startCall(CALL, event.position);
     }
@@ -214,7 +228,7 @@ export class Feedback {
 
     if (person && !robbed.has(person)) {
       sound.yell(position, person.size);
-      hud.popup(pick(isBugler ? BUGLER_COMPLAINTS : COMPLAINTS), above(position, 0.45), "speech");
+      hud.popup(pick(isBugler ? BUGLER_COMPLAINTS : target === "lajkonik" ? LAJKONIK_COMPLAINTS : COMPLAINTS), above(position, 0.45), "speech");
     }
 
     if (award.points > 0) {

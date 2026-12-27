@@ -209,6 +209,8 @@ const CHECKS: Record<string, (layout: PropLayout) => string | Promise<string>> =
       const [endX, endZ] = gates[to];
       const yaw = Math.atan2(x - endX, z - endZ);
       start(x, 4.2, z, yaw, 12);
+      // Nobody throws snowballs for a while after a hit, which would end this flight.
+      life.snowballs.rest();
       let time = 0;
 
       for (; time < 20 && Math.hypot(body.position.x - endX, body.position.z - endZ) > 2 && body.mode === "flying"; time += 0.05) {
@@ -229,6 +231,7 @@ const CHECKS: Record<string, (layout: PropLayout) => string | Promise<string>> =
     const crossed = passageWays().flatMap((way) => [way, { from: way.to, to: way.from }]).filter(({ from, to }) => {
       const yaw = Math.atan2(from.x - to.x, from.z - to.z);
       start(from.x, from.y, from.z, yaw, 10);
+      life.snowballs.rest();
 
       for (let time = 0; time < 6 && Math.hypot(body.position.x - to.x, body.position.z - to.z) > 1.5; time += 0.05) {
         view.yaw = Math.atan2(body.position.x - to.x, body.position.z - to.z);
@@ -676,12 +679,18 @@ const CHECKS: Record<string, (layout: PropLayout) => string | Promise<string>> =
       expect(fromMiddle() > 4.4 && body.mode === "riding", `${fromMiddle().toFixed(1)} m from the middle after the second jump`);
 
       const [bench] = layout.benches.filter(({ x, z }) => Math.hypot(x + 157.9, z + 239.4) < 0.5);
-      ride(-146, bench.z, isAt(-146, bench.z));
-      ride(bench.x + 3, bench.z, () => board.position.x < bench.x + 5.5);
-      ride(bench.x - 20, bench.z, () => board.position.x < bench.x + 2.4);
-      game.simulate(1 / 60, "KeyW", "Space");
-      ride(bench.x - 20, bench.z, isRolling);
-      const height = board.position.y - bench.y;
+      let height = 0;
+
+      // Somebody may walk in the way.
+      for (let tries = 0; tries < 4 && height < 0.4; tries++) {
+        ride(-146, bench.z + 3, isAt(-146, bench.z + 3, 1.2), 20);
+        ride(-146, bench.z, isAt(-146, bench.z), 20);
+        ride(bench.x - 20, bench.z, () => board.position.x < bench.x + 2.4);
+        game.simulate(1 / 60, "KeyW", "Space");
+        ride(bench.x - 20, bench.z, isRolling);
+        height = board.position.y - bench.y;
+      }
+
       expect(height > 0.4 && height < 0.55, `${height.toFixed(2)} m high beside the bench`);
       const won = life.score.points - points;
 
@@ -783,6 +792,54 @@ const CHECKS: Record<string, (layout: PropLayout) => string | Promise<string>> =
     } finally {
       settings.set("christmas", wasWinter);
     }
+  },
+
+  "6l Lajkonik dances across the square and can be hit once"() {
+    start(75, 30, 25);
+    game.simulate(0.1);
+    const procession = life.procession!;
+    const { leader } = procession;
+    procession.timer = 0;
+    const blocked: string[] = [];
+    let seconds = 0;
+    let won = 0;
+
+    for (; seconds < 170 && (seconds < 1 || procession.isOut); seconds += 0.25) {
+      // Out of everybody's way, until it is time to aim.
+      const isAiming = won === 0 && seconds > 20 && leader.scale === 1;
+      body.place(new Vector3(leader.x, leader.y + (isAiming ? 6 : 40), leader.z), 0);
+
+      if (isAiming) {
+        const { points } = life.score;
+        body.position.y = leader.y + 3.4;
+        // As fast as he is, because droppings keep the speed of the pigeon.
+        body.velocity.set(-Math.sin(leader.yaw) * 2.8, 0, -Math.cos(leader.yaw) * 2.8);
+        game.simulate(1 / 60, "KeyQ");
+
+        for (let i = 0; i < 40 && leader.isTarget; i++) {
+          body.place(new Vector3(leader.x, leader.y + 40, leader.z), 0);
+          game.simulate(1 / 60);
+        }
+
+        won = leader.isTarget ? 0 : life.score.points - points;
+      }
+
+      game.simulate(0.25);
+
+      for (const { x, y, z } of procession.isOut ? [leader, ...procession.marchers] : []) {
+        const hit = world.collider.raycast(new Vector3(x, y + 2.7, z), new Vector3(0, -1, 0), 5);
+
+        if (hit?.kind !== "ground" && hit?.kind !== "carriage") {
+          blocked.push(`${hit?.kind} at ${x.toFixed(0)}, ${z.toFixed(0)}`);
+        }
+      }
+    }
+
+    expect(!procession.isOut && seconds > 70, `took ${seconds} s`);
+    expect(won >= 1000, `${won} points`);
+    expect(blocked.length === 0, `${blocked.length} times in something: ${[...new Set(blocked)].slice(0, 5).join("; ")}`);
+
+    return `${seconds.toFixed(0)} s on a free way, ${won} points`;
   },
 
   async "6i the photo mode stops the world and develops pictures"() {

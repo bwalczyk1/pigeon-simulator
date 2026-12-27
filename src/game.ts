@@ -41,6 +41,7 @@ const COUNTDOWN = 10;
 const SHORT_OF_DROPPINGS = 2;
 const FOOD_IN_REACH = 2;
 const RING_IN_REACH = 8;
+const LAJKONIK_IN_REACH = 12;
 /** A course shows where it begins from this distance on. */
 const COURSE_NEARBY = 170;
 
@@ -527,6 +528,17 @@ export class Game {
       const meal = life.meals?.nearest(position.x, position.z);
 
       return meal ? at(meal.kind === "burger" ? "🍔" : "🥨", new Vector3(meal.x, meal.y + 0.4, meal.z), FOOD_IN_REACH) : null;
+    }
+
+    const { procession } = life;
+
+    if (procession?.isOut && procession.leader.isTarget) {
+      const { x, y, z, height } = procession.leader;
+      const lajkonik = at("🎉", new Vector3(x, y + height + 0.8, z), LAJKONIK_IN_REACH);
+
+      if (lajkonik) {
+        return lajkonik;
+      }
     }
 
     const [start] = (mode === "flying" ? (courses?.visible ?? []) : [])

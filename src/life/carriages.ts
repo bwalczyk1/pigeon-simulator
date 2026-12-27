@@ -73,6 +73,9 @@ export class Carriage {
 
 type HalfOf = "body" | "horses";
 
+/** Somebody in the way who can be asked to step aside. */
+type Obstacle = Pick<Person, "x" | "z" | "stepAside">;
+
 const lookOf = (half: HalfOf): ActorLook<Drawn> => ({
   deformation: half === "body" ? CARRIAGE_DEFORMATION : HORSES_DEFORMATION,
 
@@ -131,7 +134,7 @@ export class Carriages {
   private readonly meshes: Record<HalfOf, ActorMesh<Drawn>>;
   private readonly ground: Ground;
   /** Seconds until somebody can be asked again. */
-  private readonly asked = new WeakMap<Person, number>();
+  private readonly asked = new WeakMap<Obstacle, number>();
   private time = 0;
 
   constructor(collider: Collider, ground: Ground) {
@@ -176,7 +179,7 @@ export class Carriages {
   }
 
   /** Returns the places where hooves can be heard. */
-  step(people: readonly Person[], dt: number): Vector3[] {
+  step(people: readonly Obstacle[], dt: number): Vector3[] {
     this.time += dt;
     const sounds: Vector3[] = [];
 
@@ -207,7 +210,7 @@ export class Carriages {
   }
 
   /** Asks people in front of the horses to step aside; tells whether somebody is still in the way. */
-  private isBlocked({ horses }: Carriage, people: readonly Person[]): boolean {
+  private isBlocked({ horses }: Carriage, people: readonly Obstacle[]): boolean {
     const [sin, cos] = [Math.sin(horses.yaw), Math.cos(horses.yaw)];
     let isBlocked = false;
 
