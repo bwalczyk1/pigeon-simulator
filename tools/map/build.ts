@@ -1,10 +1,9 @@
-import { mkdir, readFile, writeFile } from "node:fs/promises";
-import { join } from "node:path";
+import { mkdir } from "node:fs/promises";
 import type { MapConfig } from "../../maps/map-config.ts";
 import { wantedMaps } from "../../maps/maps.ts";
-import type { ClearedTile, MapManifest, TileInfo } from "../../src/world/tile-format.ts";
 import { fetchSheets } from "./fetch.ts";
-import { outputDirectory, run, tileKey } from "./sheets.ts";
+import { writeManifest } from "./manifest.ts";
+import { outputDirectory, run } from "./sheets.ts";
 import { buildSquare, buildSquareTexture, writeProps } from "./square.ts";
 import { buildStreets } from "./streets.ts";
 import { buildTextures } from "./textures.ts";
@@ -25,22 +24,6 @@ async function forEachSheet(config: MapConfig, step: string, script: string): Pr
   };
 
   await Promise.all(Array.from({ length: PARALLEL_PROCESSES }, worker));
-}
-
-async function writeManifest(config: MapConfig, others: Pick<MapManifest, "square" | "shore" | "props">): Promise<void> {
-  const directory = outputDirectory(config);
-
-  const all = await Promise.all(
-    config.sheets.map(async (sheet): Promise<TileInfo | ClearedTile | null> => {
-      return JSON.parse(await readFile(join(directory, tileKey(sheet), "tile.json"), "utf8"));
-    }),
-  );
-
-  const tiles = all.filter((tile): tile is TileInfo => tile !== null && "textured" in tile);
-  const cleared = all.filter((tile): tile is ClearedTile => tile !== null && !("textured" in tile));
-
-  const manifest: MapManifest = { id: config.id, name: config.name, tileSize: Math.max(config.grid.size.e, config.grid.size.n), tiles, cleared, ...others };
-  await writeFile(join(directory, "manifest.json"), JSON.stringify(manifest));
 }
 
 async function buildMap(config: MapConfig, geometryOnly: boolean): Promise<void> {

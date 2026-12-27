@@ -43,13 +43,42 @@ async function drawSheet(config: MapConfig, sheet: string, heights: Grid, colors
   const textures = new Map((await sheetTextures(await unpackSheet(config, sheet))).map((t) => [t.material, t.file]));
   const { width, height, minX, minZ, step } = heights;
 
+  /** First corners of the triangles that reach into the view; those of neighbouring sheets hardly ever do. */
+  const visible = ({ start, count }: { start: number; count: number }) => {
+    const maxX = minX + width * step;
+    const maxZ = minZ + height * step;
+    const { positions, cornerPositions } = mesh;
+    const found: number[] = [];
+
+    for (let corner = start; corner < start + count; corner += 3) {
+      const [a, b, c] = [cornerPositions[corner] * 3, cornerPositions[corner + 1] * 3, cornerPositions[corner + 2] * 3];
+
+      if (
+        Math.max(positions[a], positions[b], positions[c]) >= minX &&
+        Math.min(positions[a], positions[b], positions[c]) <= maxX &&
+        Math.max(positions[a + 2], positions[b + 2], positions[c + 2]) >= minZ &&
+        Math.min(positions[a + 2], positions[b + 2], positions[c + 2]) <= maxZ
+      ) {
+        found.push(corner);
+      }
+    }
+
+    return found;
+  };
+
   for (const group of mesh.groups) {
+    const triangles = visible(group);
+
+    if (triangles.length === 0) {
+      continue;
+    }
+
     const { data, info } = await sharp(textures.get(group.material)!, { limitInputPixels: false })
       .removeAlpha()
       .raw()
       .toBuffer({ resolveWithObject: true });
 
-    for (let corner = group.start; corner < group.start + group.count; corner += 3) {
+    for (const corner of triangles) {
       const [a, b, c] = [0, 1, 2].map((k) => {
         const position = mesh.cornerPositions[corner + k] * 3;
         const uv = mesh.cornerUvs[corner + k] * 2;
