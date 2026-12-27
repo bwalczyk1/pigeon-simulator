@@ -449,7 +449,8 @@ export class Life {
       const distance = Math.hypot(dx, dz);
       const above = position.y - person.y;
 
-      if (distance > 1.5 || above > person.height + 1) {
+      // Somebody on a pier does not notice who flies below it.
+      if (distance > 1.5 || above > person.height + 1 || above < -body.radius) {
         continue;
       }
 

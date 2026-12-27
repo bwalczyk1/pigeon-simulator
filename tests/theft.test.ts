@@ -71,6 +71,15 @@ describe("people in Sopot", () => {
     expect(grudge.items).toHaveLength(0);
   });
 
+  it("do not reach a thief below the planks of a pier", () => {
+    const beach = createBeach();
+    const grudge = new Grudge(beach.ground);
+    beach.body.place(new Vector3(beach.victim.x, -1.4, beach.victim.z), 0);
+    grudge.provoke(beach.victim);
+
+    expect(wait(beach, grudge, 3)).toBeNull();
+  });
+
   it("give up when the thief is high above them", () => {
     const beach = createBeach();
     const grudge = new Grudge(beach.ground);

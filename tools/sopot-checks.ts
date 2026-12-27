@@ -75,14 +75,14 @@ export const SOPOT_CHECKS: Record<string, (layout: PropLayout) => string | Promi
   },
 
   "9b the wind above the beach carries the gull"() {
-    start(-45, 12, -60, 2.5, 10);
+    start(-30, 12, -75, 0.66, 10);
     let highest = 0;
 
     for (let i = 0; i < 24; i++) {
-      // Along the coast, without beating the wings.
+      // North along the coast with the sea on the right side, without beating the wings.
       const { x, z } = body.position;
       const offshore = world.shore!.offshoreAt(x, z);
-      view.yaw = 2.35 + Math.max(-0.5, Math.min(0.5, (offshore + 22) * 0.03));
+      view.yaw = 0.66 + Math.max(-0.5, Math.min(0.5, (offshore + 20) * 0.03));
       view.pitch = -0.06;
       game.simulate(0.5);
       highest = Math.max(highest, body.position.y);
@@ -166,9 +166,12 @@ export const SOPOT_CHECKS: Record<string, (layout: PropLayout) => string | Promi
     view.pitch = 0.04;
     let lowest = Infinity;
 
-    for (let i = 0; i < 60 && body.position.x < bx - 25; i++) {
-      view.pitch = Math.max(-0.2, Math.min(0.2, (1.5 - body.position.y) * 0.3));
-      game.simulate(0.2, "KeyW");
+    for (let i = 0; i < 300 && body.position.x < bx - 25; i++) {
+      // Back to the middle of the way whenever the gull has left it.
+      const aside = (body.position.z - az) * dx - (body.position.x - ax) * dz;
+      view.yaw = yaw + Math.max(-0.15, Math.min(0.15, aside * 0.15));
+      view.pitch = Math.max(-0.15, Math.min(0.15, (1.4 - body.position.y) * 0.25));
+      game.simulate(0.05, "KeyW");
       lowest = Math.min(lowest, body.speed);
     }
 

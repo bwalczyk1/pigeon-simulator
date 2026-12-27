@@ -8,8 +8,8 @@ const SHOCK = 0.7;
 const LONGEST_CHASE = 7;
 /** Seconds between two looks at where the bird is. */
 const LOOK_AGAIN = 0.25;
-/** Waving arms reach this far around somebody, and this high above the feet. */
-const REACH = { across: 1.05, up: 2.25 };
+/** Waving arms reach this far around somebody, and this high above the feet, but not through the planks of a pier. */
+const REACH = { across: 1.05, up: 2.25, down: 0.4 };
 /** Nobody runs after a bird that is this high or far away. */
 const HOPELESS = { up: 7, across: 30 };
 const MOST = 3;
@@ -65,7 +65,7 @@ export class Grudge {
 
       if (isOver || winner) {
         this.forget(item);
-      } else if (across < REACH.across && up < REACH.up) {
+      } else if (across < REACH.across && up < REACH.up && up > -REACH.down) {
         const away = new Vector3(x - person.x, 0, z - person.z);
         body.release(away.lengthSq() > 1e-4 ? away.normalize() : new Vector3(1, 0, 0));
         winner = person;

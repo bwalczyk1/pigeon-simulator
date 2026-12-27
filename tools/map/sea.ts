@@ -17,7 +17,7 @@ const SLOPE = 0.07;
 /** The bottom of the sea ends where the water hides it. */
 export const DEEPEST = 1.4;
 /** Railings and lamps stick out of the outline of a pier, and the scan has melted them into something even wider. */
-const PIER_MARGIN = { ground: 0.8, clutter: 2.2, harbour: 0.3 };
+const PIER_MARGIN = { ground: 0.8, clutter: 2.2, harbour: 1.4 };
 /** Waves may be scanned this much higher than the water, and up to the second height where they look like water. */
 const WAVES = { anywhere: 0.2, seen: 1.3 };
 const KEEL = 0.4;
