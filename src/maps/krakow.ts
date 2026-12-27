@@ -41,6 +41,7 @@ export const KRAKOW: MapPlan = {
   start: { position: new Vector3(75, 14, 25), yaw: 1.25 },
   openings: [...CLOTH_HALL_OPENINGS, ...PASSAGE_OPENINGS],
   attractions: ["bugler", "procession", "carriages", "skateboard", "christmasMarket"],
+  people: ["stroller", "lady", "tourist", "snacker"],
   hasWinter: true,
   paving: "slabs",
   courses: COURSES,

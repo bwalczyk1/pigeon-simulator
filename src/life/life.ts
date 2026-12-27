@@ -16,9 +16,10 @@ import { Decals } from "./decals.ts";
 import { Droppings, type Impact } from "./droppings.ts";
 import { Flock, type Threat } from "./flock.ts";
 import { Ground } from "./ground.ts";
-import { type Meal, Meals, mealSources, REACH } from "./meals.ts";
+import { Grudge } from "./grudge.ts";
+import { type Meal, type MealKind, Meals, mealSources, REACH } from "./meals.ts";
 import { PERSON_RADIUS } from "./person.ts";
-import { PRETZEL } from "./person-model.ts";
+import { SNACK_PLACE } from "./person-model.ts";
 import { Lajkonik, type Marcher, Procession, type ProcessionEvent, ProcessionStage } from "./procession.ts";
 import { type Award, COURSE, ESCAPE, MEAL, NEAR_MISS, Score, type Target } from "./score.ts";
 import { type SkateEvent, Skateboard, type Trick } from "./skateboard.ts";
@@ -40,6 +41,13 @@ const FRIGHT = 0.2;
 /** Seconds between two bites and between two droppings. */
 const BITE_TIME = 0.32;
 const DROP_TIME = 0.28;
+
+/** A gull takes food out of hands when its beak passes this close, faster than it can stand in the air. */
+const THEFT = { reach: 0.62, speed: 2.5, beak: 0.24 };
+/** Bites of stolen food are not counted one by one. */
+const LOOT_BITES = 3;
+/** Seconds until the beak is free again. */
+const SWALLOW_TIME = 1.8;
 
 /** Flying past a head faster and closer than this scares people. */
 const NEAR = { speed: 7, distance: 0.95, calm: 9 };
@@ -63,7 +71,9 @@ export type LifeEvent =
   | { type: "caught"; position: Vector3 }
   | { type: "snowball"; position: Vector3 }
   | { type: "dodged"; position: Vector3; award: Award }
-  | { type: "lostPretzel"; position: Vector3; person: Passerby }
+  | { type: "lostSnack"; kind: MealKind; position: Vector3; person: Passerby }
+  | { type: "stolen"; kind: MealKind; position: Vector3; award: Award; person: Passerby }
+  | { type: "chasedAway"; position: Vector3 }
   | { type: "trick"; trick: Trick; position: Vector3; award: Award }
   | Exclude<SkateEvent, { type: "trick" }>
   | { type: "birdLeft"; position: Vector3 }
@@ -113,12 +123,16 @@ export class Life {
   private untilDrop = 0;
   private untilCrumb = 3;
   private aimAt: SurfaceHit | null = null;
+  readonly grudge: Grudge;
+  /** What the gull has in its beak, and for how many more seconds. */
+  loot: { kind: MealKind; timeLeft: number } | null = null;
 
   constructor(scene: Scene, world: World) {
     this.world = world;
     this.bugler = world.plan.attractions.includes("bugler") ? new Bugler() : null;
     this.ground = new Ground(world.collider);
-    this.crowd = new Crowd(this.ground, MOST_PEOPLE);
+    this.crowd = new Crowd(this.ground, MOST_PEOPLE, world.plan.people);
+    this.grudge = new Grudge(this.ground);
     this.flock = new Flock(this.ground, MOST_BIRDS, world.plan.species);
     this.chase = new Chase(this.ground);
     this.snowballs = new Snowballs(world.collider);
@@ -144,6 +158,8 @@ export class Life {
     this.bugler?.reset();
     this.procession?.reset();
     this.chase.reset();
+    this.grudge.reset();
+    this.loot = null;
     this.snowballs.reset();
     this.skateboard?.reset();
     this.courses?.reset();
@@ -199,8 +215,14 @@ export class Life {
     if (actions) {
       this.score.step(dt);
       this.act(pigeon, actions, events, dt);
+
+      if (this.isThief) {
+        this.steal(pigeon, events, dt);
+      } else {
+        this.meetChild(pigeon, actions.tugging, events, dt);
+      }
+
       this.meetPeople(pigeon, events);
-      this.meetChild(pigeon, actions.tugging, events, dt);
       this.dodge(pigeon, events, dt);
       this.skate(pigeon, actions.controls, events, dt);
       this.meetBugler(pigeon, events);
@@ -237,6 +259,7 @@ export class Life {
       this.parade.render(this.procession, this.isQuiet, viewpoint, level.contourDistance);
     }
 
+    pigeon.carry(this.loot && this.meals ? this.meals.modelOf(this.loot.kind) : null, (this.loot?.timeLeft ?? 0) / SWALLOW_TIME);
     this.rings.render(this.courses, dt);
     this.carriages?.render(viewpoint, level.contourDistance);
     this.aimAt = aiming && body.mode === "flying" && this.stamina.droppings > 0 ? this.aim(pigeon) : null;
@@ -280,6 +303,20 @@ export class Life {
         events.push({ type: "empty" });
       }
     }
+  }
+
+  /** Pigeons wait until something falls down, gulls do not. */
+  get isThief(): boolean {
+    return this.world.plan.species.id === "gull";
+  }
+
+  /** The nearest food in somebody's hands. */
+  nearestSnack({ x, z }: Vector3): Vector3 | null {
+    const distance = (person: Pedestrian) => Math.hypot(person.x - x, person.z - z);
+    const eaters = this.crowd.people.filter(({ snack, mood }) => snack && mood !== "fleeing");
+    const nearest = eaters.reduce<Pedestrian | null>((best, person) => (best && distance(best) <= distance(person) ? best : person), null);
+
+    return nearest && snackPlace(nearest);
   }
 
   /** Everybody on foot. */
@@ -345,7 +382,7 @@ export class Life {
     person?.hit();
 
     if (person && !(person instanceof Bugler) && !(person instanceof Lajkonik)) {
-      this.takePretzel(person, events);
+      this.takeSnack(person, events);
     }
 
     events.push({ type: "hit", by: "dropping", target, position, award: this.score.hit(target, height), person });
@@ -410,7 +447,7 @@ export class Life {
         const into = pushAway(body, person, reach);
 
         if (into > POKE) {
-          this.takePretzel(person, events);
+          this.takeSnack(person, events);
         }
 
         if (into > 2) {
@@ -431,16 +468,52 @@ export class Life {
     }
   }
 
-  /** Whoever is startled drops the pretzel, which is as good as any other food. */
-  private takePretzel(person: Passerby, events: LifeEvent[]): void {
-    if (!person.letGo()) {
+  /** Whoever is startled drops what is in the hands, which is as good as any other food. */
+  private takeSnack(person: Passerby, events: LifeEvent[]): void {
+    const kind = person.letGo();
+
+    if (!kind) {
       return;
     }
 
-    const [side, height, ahead] = PRETZEL;
-    const place = new Vector3(side, height, ahead - 0.15 - Math.random() * 0.2).multiplyScalar(person.size).applyAxisAngle(UP, person.yaw);
-    this.meals?.drop(person.x + place.x, person.y, person.z + place.z, "pretzel", place.y);
-    events.push({ type: "lostPretzel", position: new Vector3(person.x, person.y + person.height, person.z), person });
+    const place = snackPlace(person, 0.15 + Math.random() * 0.2);
+    this.meals?.drop(place.x, person.y, place.z, kind, place.y - person.y);
+    events.push({ type: "lostSnack", kind, position: new Vector3(person.x, person.y + person.height, person.z), person });
+  }
+
+  /** The gull snatches food out of hands while it flies past, and has to get away from its owner. */
+  private steal({ body }: Pigeon, events: LifeEvent[], dt: number): void {
+    const { position, speed, yaw, pitch } = body;
+
+    if (this.loot) {
+      this.loot.timeLeft -= dt;
+      this.loot = this.loot.timeLeft > 0 ? this.loot : null;
+    }
+
+    if (body.mode === "flying" && !body.stunned && speed > THEFT.speed && !this.loot) {
+      const beak = directionOf(yaw, pitch).multiplyScalar(THEFT.beak).add(position);
+      const victim = this.crowd.people.find((person) => person.snack && beak.distanceTo(snackPlace(person)) < THEFT.reach);
+      const kind = victim?.letGo();
+
+      if (victim && kind) {
+        this.loot = { kind, timeLeft: SWALLOW_TIME };
+        this.grudge.provoke(victim);
+        // Passing the head this close is no achievement of its own.
+        victim.calm = NEAR.calm;
+
+        for (let i = 0; i < LOOT_BITES; i++) {
+          this.stamina.eat();
+        }
+
+        const top = new Vector3(victim.x, victim.y + victim.height, victim.z);
+        events.push({ type: "stolen", kind, position: top, award: this.score.steal(), person: victim });
+      }
+    }
+
+    if (this.grudge.step(body, this.crowd.people, dt)) {
+      this.score.breakCombo();
+      events.push({ type: "chasedAway", position: position.clone() });
+    }
   }
 
   /** The trumpeter blocks the way like anybody else, but nobody else is worth as much. */
@@ -588,7 +661,7 @@ export class Life {
       return;
     }
 
-    const snackers = this.crowd.people.filter(({ kind, mood }) => kind === "snacker" && mood !== "shocked");
+    const snackers = this.crowd.people.filter(({ snack, mood }) => snack && mood !== "shocked");
     const [shortest, longest] = CRUMBLE_TIME;
     this.untilCrumb = (shortest + Math.random() * (longest - shortest)) / Math.max(1, snackers.length * 0.35);
     const person = snackers[Math.floor(Math.random() * snackers.length)];
@@ -633,6 +706,13 @@ export class Life {
 
     this.shadows.count = count;
   }
+}
+
+/** Where somebody holds food, or `further` in front of that. */
+function snackPlace({ x, y, z, yaw, size }: Pick<Passerby, "x" | "y" | "z" | "yaw" | "size">, further = 0): Vector3 {
+  const [side, height, ahead] = SNACK_PLACE;
+
+  return new Vector3(side, height, ahead - further).multiplyScalar(size).applyAxisAngle(UP, yaw).add({ x, y, z } as Vector3);
 }
 
 /** Keeps the pigeon at a distance from somebody and returns how fast it came. */

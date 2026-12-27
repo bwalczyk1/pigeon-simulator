@@ -23,6 +23,7 @@ import { browserStore } from "./storage.ts";
 import { DebugPanel } from "./ui/debug-panel.ts";
 import { Hints } from "./ui/hints.ts";
 import { Hud, type HudState } from "./ui/hud.ts";
+import { FOOD_ICONS } from "./ui/texts.ts";
 import { Menu } from "./ui/menu.ts";
 import { TouchButtons } from "./ui/touch-buttons.ts";
 import { SEASON } from "./world/season.ts";
@@ -544,8 +545,11 @@ export class Game {
 
     if (stamina.isHungry || stamina.droppings <= SHORT_OF_DROPPINGS) {
       const meal = life.meals?.nearest(position.x, position.z);
+      const lying = meal ? at(FOOD_ICONS[meal.kind], new Vector3(meal.x, meal.y + 0.4, meal.z), FOOD_IN_REACH) : null;
+      const snack = life.isThief ? life.nearestSnack(position) : null;
+      const held = snack ? at("🧇", snack, FOOD_IN_REACH) : null;
 
-      return meal ? at(meal.kind === "burger" ? "🍔" : "🥨", new Vector3(meal.x, meal.y + 0.4, meal.z), FOOD_IN_REACH) : null;
+      return held && (!lying || held.distance < lying.distance) ? held : lying;
     }
 
     const { procession } = life;

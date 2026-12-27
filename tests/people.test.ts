@@ -2,6 +2,7 @@ import { BoxGeometry, PlaneGeometry, Vector3 } from "three";
 import { describe, expect, it } from "vitest";
 import { Crowd } from "../src/life/crowd.ts";
 import { Ground } from "../src/life/ground.ts";
+import { KRAKOW } from "../src/maps/krakow.ts";
 import { Person } from "../src/life/person.ts";
 import { createPerson, PERSON_MODELS } from "../src/life/person-model.ts";
 import { randomFrom } from "../src/props/parts.ts";
@@ -84,7 +85,7 @@ describe("Crowd", () => {
   const ground = new Ground(createWorld());
 
   it("fills the surroundings and follows the player", () => {
-    const crowd = new Crowd(ground, 60, randomFrom(1));
+    const crowd = new Crowd(ground, 60, KRAKOW.people, randomFrom(1));
     crowd.fill({ x: 40, z: 40 }, 40);
     expect(crowd.people).toHaveLength(40);
 
@@ -96,7 +97,7 @@ describe("Crowd", () => {
   });
 
   it("is there at once when the player starts somewhere else", () => {
-    const crowd = new Crowd(ground, 60, randomFrom(1));
+    const crowd = new Crowd(ground, 60, KRAKOW.people, randomFrom(1));
     crowd.fill({ x: -80, z: -80 }, 30);
     crowd.fill({ x: 90, z: 90 }, 30);
 
@@ -105,7 +106,7 @@ describe("Crowd", () => {
   });
 
   it("shrinks when the picture has to get lighter", () => {
-    const crowd = new Crowd(ground, 60, randomFrom(1));
+    const crowd = new Crowd(ground, 60, KRAKOW.people, randomFrom(1));
     crowd.fill({ x: 40, z: 40 }, 40);
     crowd.step({ x: 40, z: 40 }, 10, 1 / 60);
 
@@ -113,7 +114,7 @@ describe("Crowd", () => {
   });
 
   it("tells who stands at a point", () => {
-    const crowd = new Crowd(ground, 60, randomFrom(1));
+    const crowd = new Crowd(ground, 60, KRAKOW.people, randomFrom(1));
     crowd.fill({ x: 40, z: 40 }, 40);
     const [person] = crowd.people;
 
@@ -122,15 +123,16 @@ describe("Crowd", () => {
   });
 
   it("loses a pretzel once and gets a new one when it starts again", () => {
-    const crowd = new Crowd(ground, 60, randomFrom(1));
+    const crowd = new Crowd(ground, 60, KRAKOW.people, randomFrom(1));
     crowd.fill({ x: 40, z: 40 }, 40);
     const [snacker] = crowd.people.filter(({ kind }) => kind === "snacker");
     const [lady] = crowd.people.filter(({ kind }) => kind === "lady");
 
-    expect(lady.letGo()).toBe(false);
-    expect(snacker.letGo()).toBe(true);
+    expect(lady.letGo()).toBeNull();
+    expect(snacker.letGo()).toBe("pretzel");
     expect(snacker.kind).toBe("robbed");
-    expect(snacker.letGo()).toBe(false);
+    expect(snacker.letGo()).toBeNull();
+    expect(lady.kind).toBe("lady");
 
     crowd.fill({ x: 40, z: 40 }, 40);
     expect(snacker.kind).toBe("snacker");

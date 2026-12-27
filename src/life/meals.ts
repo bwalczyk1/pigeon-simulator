@@ -4,15 +4,15 @@ import type { Place, PropLayout } from "../world/prop-layout.ts";
 import { daylight } from "../world/shade.ts";
 import { createOutlineMaterial, createToonMaterial } from "../world/toon.ts";
 import { Decals } from "./decals.ts";
-import { createBurger, createCrumbs, createPretzel } from "./food-models.ts";
+import { FOOD_MODELS } from "./food-models.ts";
 import type { Ground, Spot } from "./ground.ts";
 
 /** Food this close to the middle of the pigeon gets eaten: the yellow ring and the length of the beak. */
 export const REACH = 0.48;
 
-export type MealKind = "crumbs" | "pretzel" | "burger";
+export type MealKind = "crumbs" | "pretzel" | "burger" | "waffle" | "iceCream" | "fries";
 
-const BITES: Record<MealKind, number> = { crumbs: 2, pretzel: 4, burger: 3 };
+const BITES: Record<MealKind, number> = { crumbs: 2, pretzel: 4, burger: 3, waffle: 4, iceCream: 3, fries: 4 };
 const MOST_MEALS = 110;
 /** Crumbs that nobody eats get swept away. */
 const LIFETIME = 90;
@@ -69,10 +69,8 @@ export class Meals {
     const toon = createToonMaterial();
     const outline = createOutlineMaterial();
 
-    const models: Record<MealKind, BufferGeometry> = { crumbs: createCrumbs(), pretzel: createPretzel(), burger: createBurger() };
-
-    for (const [kind, model] of Object.entries(models) as [MealKind, BufferGeometry][]) {
-      const geometry = mergeVertices(model, 1e-4);
+    for (const [kind, createModel] of Object.entries(FOOD_MODELS) as [MealKind, () => BufferGeometry][]) {
+      const geometry = mergeVertices(createModel(), 1e-4);
       const mesh = new InstancedMesh(geometry, toon, MOST_MEALS);
       const contour = new InstancedMesh(geometry, outline, MOST_MEALS);
       contour.instanceMatrix = mesh.instanceMatrix.setUsage(DynamicDrawUsage);
@@ -139,6 +137,10 @@ export class Meals {
     return this.items.reduce<Meal | null>((best, meal) => (best && distance(best) <= distance(meal) ? best : meal), null);
   }
 
+  modelOf(kind: MealKind): BufferGeometry {
+    return this.meshes[kind].geometry;
+  }
+
   bite(meal: Meal): void {
     meal.bites--;
 
@@ -170,7 +172,7 @@ export class Meals {
   }
 
   render(viewpoint: Vector3): void {
-    const counts: Record<MealKind, number> = { crumbs: 0, pretzel: 0, burger: 0 };
+    const counts: Record<MealKind, number> = { crumbs: 0, pretzel: 0, burger: 0, waffle: 0, iceCream: 0, fries: 0 };
     const matrix = new Matrix4();
     const position = new Vector3();
     const turn = new Quaternion();

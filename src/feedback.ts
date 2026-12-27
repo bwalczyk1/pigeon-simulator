@@ -14,12 +14,14 @@ import {
   DODGED_LABEL,
   HIT_LABELS,
   LAJKONIK_COMPLAINTS,
+  lossComplaints,
   MOUNTED_LABEL,
   NEAR_MISS_LABEL,
   pick,
-  PRETZEL_COMPLAINTS,
   PROCESSION_STARTED,
+  SHOO_LABELS,
   SNOWBALL_LABELS,
+  THEFT_LABELS,
   TRICK_LABELS,
 } from "./ui/texts.ts";
 
@@ -75,8 +77,8 @@ export class Feedback {
   show(events: readonly LifeEvent[], dt: number): void {
     this.untilFlutter = Math.max(0, this.untilFlutter - dt);
 
-    // Losing the pretzel hurts more than a dirty head.
-    const robbed = new Set(events.flatMap((event) => (event.type === "lostPretzel" ? [event.person] : [])));
+    // Losing something to eat hurts more than a dirty head.
+    const robbed = new Set(events.flatMap((event) => (event.type === "lostSnack" ? [event.person] : [])));
 
     for (const event of events) {
       if (event.type === "hit") {
@@ -146,9 +148,21 @@ export class Feedback {
         sound.bump();
         break;
 
-      case "lostPretzel":
+      case "lostSnack":
         sound.yell(event.position, event.person.size);
-        hud.popup(pick(PRETZEL_COMPLAINTS), above(event.position, 0.45), "speech");
+        hud.popup(pick(lossComplaints(event.kind)), above(event.position, 0.45), "speech");
+        break;
+
+      case "stolen":
+        sound.yell(event.position, event.person.size);
+        sound.points(event.award.multiplier);
+        hud.popup(pick(lossComplaints(event.kind)), above(event.position, 0.45), "speech");
+        hud.popup(`${worth(event.award)} ${pick(THEFT_LABELS[event.kind])}`, above(event.position, 1.1), "points", POINTS_COLOR);
+        break;
+
+      case "chasedAway":
+        sound.bump();
+        hud.popup(pick(SHOO_LABELS), above(event.position, 0.5), "speech");
         break;
 
       case "birdLeft":

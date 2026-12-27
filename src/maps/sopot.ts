@@ -16,6 +16,7 @@ export const SOPOT: MapPlan = {
   start: { position: new Vector3(-75, 17, 62), yaw: -1.02 },
   openings: [],
   attractions: [],
+  people: ["waffleEater", "lady", "iceCreamEater", "tourist", "friesEater", "stroller"],
   hasWinter: false,
   paving: "grains",
   courses: COURSES,

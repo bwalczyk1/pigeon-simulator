@@ -26,6 +26,8 @@ export const NEAR_MISS = 15;
 /** For taking off right in front of the hands of a child. */
 export const ESCAPE = 30;
 export const MEAL = 5;
+/** For food out of somebody's hands. */
+const THEFT = 80;
 /** What can be done with the skateboard. */
 export const TRICKS: Record<Trick, number> = { bench: 40, fountain: 40, hop: 60, down: 20, kickflip: 100, carriage: 500 };
 /** A flip counts twice in a row of hits and tricks. */
@@ -91,6 +93,11 @@ export class Score {
   /** Counts something done with the skateboard, which belongs to the same row as the hits. */
   trick(trick: Trick): Award {
     return this.chain(TRICKS[trick], STEPS[trick]);
+  }
+
+  /** Counts food taken out of somebody's hands, which belongs to the same row, too. */
+  steal(): Award {
+    return this.chain(THEFT);
   }
 
   /** Makes the row longer and multiplies the points with it. */

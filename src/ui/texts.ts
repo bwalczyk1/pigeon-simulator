@@ -1,3 +1,4 @@
+import type { MealKind } from "../life/meals.ts";
 import type { Target } from "../life/score.ts";
 import type { Trick } from "../life/skateboard.ts";
 import type { Species } from "../pigeon/species.ts";
@@ -36,8 +37,33 @@ export const COMPLAINTS = [
   "Nowa koszula!",
 ];
 
-/** What people say whose pretzel lies on the ground. */
-export const PRETZEL_COMPLAINTS = ["Mój obwarzanek!", "Hej, to moje!", "Złodziej!", "To było śniadanie!"];
+/** What people say who have lost their food. */
+const LOSSES: Record<MealKind, string[]> = {
+  crumbs: [],
+  pretzel: ["Mój obwarzanek!"],
+  burger: ["Mój burger!"],
+  waffle: ["Mój gofr!", "Oddawaj gofra!"],
+  iceCream: ["Moje lody!", "To była kolejka na pół godziny!"],
+  fries: ["Moje frytki!", "Wszystkie frytki?!"],
+};
+
+export const lossComplaints = (kind: MealKind): string[] => [...LOSSES[kind], ...LOSSES[kind], "Hej, to moje!", "Złodziej!", "To było śniadanie!"];
+
+/** Above food out of somebody's hands. */
+export const THEFT_LABELS: Record<MealKind, string[]> = {
+  crumbs: [],
+  pretzel: ["Obwarzanek zwędzony!"],
+  burger: ["Burger na wynos!"],
+  waffle: ["Gofr zwędzony!", "Z bitą śmietaną!"],
+  iceCream: ["Lody na wynos!", "Bez kolejki!"],
+  fries: ["Frytki na wynos!", "Z dostawą do dzioba!"],
+};
+
+/** What people shout who chase the bird away. */
+export const SHOO_LABELS = ["Sio!", "A kysz!", "I nie wracaj!"];
+
+/** What is shown above food that is worth flying to. */
+export const FOOD_ICONS: Record<MealKind, string> = { crumbs: "🥨", pretzel: "🥨", burger: "🍔", waffle: "🧇", iceCream: "🍦", fries: "🍟" };
 
 /** What the trumpeter says who never gets to the end. */
 export const BUGLER_COMPLAINTS = ["Znowu nie skończę!", "Od wieków to samo!", "Moja trąbka!", "Tatarzy?!"];

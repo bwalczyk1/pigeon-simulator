@@ -1,6 +1,7 @@
 import type { Object3D, Vector3 } from "three";
 import type { CourseSpot } from "../life/courses.ts";
 import type { FoodPlace, MealKind } from "../life/meals.ts";
+import type { PersonKind } from "../life/person-model.ts";
 import type { FlightArea } from "../pigeon/pigeon-body.ts";
 import type { Species } from "../pigeon/species.ts";
 import type { Instance, PropReach } from "../props/prop-set.ts";
@@ -40,6 +41,8 @@ export interface MapPlan {
   /** Everything the scan closed although one can go through it. */
   openings: readonly Opening[];
   attractions: readonly Attraction[];
+  /** Who walks around; the more often somebody is named, the more there are. */
+  people: readonly PersonKind[];
   /** Whether the player can choose a winter evening. */
   hasWinter: boolean;
   courses: readonly CourseSpot[][];

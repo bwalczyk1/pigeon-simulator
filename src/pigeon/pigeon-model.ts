@@ -43,6 +43,8 @@ export class PigeonModel {
   private readonly wingPose: WingPose = { shoulder: 0, bend: 0, twist: 0, fold: 1, sweep: 0 };
   private readonly toon = createToonMaterial("none", 0.42);
   private readonly outline = createOutlineMaterial();
+  /** What the bird has just stolen, at the tip of its beak. */
+  private readonly loot: Mesh;
   private readonly hat = new SantaHat([this.toon, this.outline]);
   private time = 0;
   /** Number of downstrokes so far. */
@@ -74,6 +76,10 @@ export class PigeonModel {
     this.head.position.set(0, 0.095, 0);
     this.addPart(this.head, createHead(look));
     this.head.add(this.hat.object);
+    this.loot = new Mesh(undefined, this.toon);
+    this.loot.position.set(0, -0.03, -look.skull * 0.875 - look.beak.length);
+    this.loot.visible = false;
+    this.head.add(this.loot);
     this.neck.add(this.head);
 
     for (const side of [1, -1]) {
@@ -121,6 +127,17 @@ export class PigeonModel {
     for (const [index, mount] of this.wingMounts.entries()) {
       const side = index === 0 ? 1 : -1;
       mount.position.set(enabled ? side * 0.13 : 0, enabled ? -0.02 : MOUNT_HEIGHT, enabled ? -0.27 : 0);
+    }
+  }
+
+  /** Shows food in the beak that gets smaller, `share` being what is left of it. */
+  carry(food: BufferGeometry | null, share: number): void {
+    this.loot.visible = food !== null && share > 0;
+
+    if (food) {
+      this.loot.geometry = food;
+      this.loot.scale.setScalar(0.62 * Math.sqrt(Math.max(0.05, share)));
+      this.loot.rotation.set(0.5, 0.4, Math.sin(this.time * 24) * 0.25);
     }
   }
 

@@ -1,4 +1,4 @@
-import { MathUtils, Quaternion, type Scene, Vector3 } from "three";
+import { type BufferGeometry, MathUtils, Quaternion, type Scene, Vector3 } from "three";
 import { CLICK, type Input, TOUCH } from "../engine/input.ts";
 import type { Collider } from "../world/collider.ts";
 import { BlobShadow } from "./blob-shadow.ts";
@@ -111,6 +111,11 @@ export class Pigeon {
         this.model.bounce(event.type === "landed" ? 5 : 8);
       }
     }
+  }
+
+  /** Shows stolen food in the beak; `share` is what is left of it. */
+  carry(food: BufferGeometry | null, share = 0): void {
+    this.model.carry(food, share);
   }
 
   render(alpha: number, dt: number): void {
