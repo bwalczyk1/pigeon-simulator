@@ -26,7 +26,7 @@ const SEA = 3600;
 const KNOWN = 1700;
 const CELLS = 400;
 /** Side of the triangles that follow the waves, and how far out they reach. */
-const STEP = 2.2;
+const STEP = 1.9;
 const ROLLING = SWELL.to + 6;
 /** Land is drawn from here on, where no waves get to. */
 const INLAND = -2.5;
@@ -216,11 +216,12 @@ function createMaterial(distances: DataTexture, area: Vector4, isSurf: boolean):
 
         #ifdef SURF
           // Foam on the crests and where the water licks the sand.
+          float share = lift / ${SWELL.height.toFixed(2)};
           float ragged = noise(place.xz * 1.6 + time * 0.3) * 0.6 + noise(place.xz * 4.3 - time * 0.2) * 0.4;
-          float crest = smoothstep(0.31, 0.34, lift * (0.45 + ragged * 0.95));
+          float crest = smoothstep(0.5, 0.55, share * (0.45 + ragged * 0.95));
           float lick = 1.1 + 0.9 * sin(time * 0.75 + noise(place.xz * 0.12) * 7.0);
           float edge = smoothstep(0.32, 0.38, ragged + 0.55 - abs(distance - lick + 1.2) * 0.62);
-          color = mix(color, color * 1.18, smoothstep(0.03, 0.4, lift));
+          color = mix(color, color * 1.18, smoothstep(0.05, 0.65, share));
           alpha = mix(0.0, 0.94, smoothstep(lick - 2.6, lick + 9.0, distance));
           alpha = max(alpha, step(lick - 2.3, distance) * 0.35);
           float foam = max(crest, edge);

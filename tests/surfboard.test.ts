@@ -42,12 +42,12 @@ function createRide() {
 
   const tricks = () => events.flatMap((event) => (event.type === "trick" ? [event.trick] : []));
 
-  return { body, board, events, ride, mount, tricks };
+  return { body, board, events, ride, mount, tricks, waves };
 }
 
 describe("the surfboard", () => {
   it("floats beside the pier, off the beach and free of piles", () => {
-    const { board, ride } = createRide();
+    const { board, ride, waves } = createRide();
     const { x, z } = board.home;
     ride(5);
 
@@ -56,7 +56,7 @@ describe("the surfboard", () => {
     expect(pier.below(x, z)).toBeNull();
     expect(Math.min(...pier.piles.map(([px, pz]) => Math.hypot(px - x, pz - z)))).toBeLessThan(9);
     expect(Math.hypot(board.position.x - x, board.position.z - z)).toBeLessThan(1);
-    expect(Math.abs(board.position.y - shore.level)).toBeLessThan(0.6);
+    expect(Math.abs(board.position.y - waves(board.position.x, board.position.z))).toBeLessThan(0.2);
   });
 
   it("is boarded by landing on it or by swimming up to it", () => {

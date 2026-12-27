@@ -4,7 +4,7 @@ import { box, join, type Vector } from "../props/parts.ts";
 import type { WoodenPier } from "../props/pier.ts";
 import { createOutlineGeometry } from "../props/prop-set.ts";
 import type { Collider } from "../world/collider.ts";
-import type { Shore } from "../world/shore.ts";
+import { type Shore, SWELL, type Waves } from "../world/shore.ts";
 import { createOutlineMaterial, createToonMaterial } from "../world/toon.ts";
 import { STANCE } from "./skateboard.ts";
 
@@ -25,7 +25,7 @@ const TURN_RATE = 1.9;
 const GRAVITY = 9.8;
 const JUMP = 3.1;
 /** Water this much higher than the sea is the crest of a wave, which throws the board higher. */
-const CREST = { height: 0.17, jump: 1.7, spin: 4.2 };
+const CREST = { height: SWELL.height * 0.27, jump: 1.7, spin: 4.2 };
 /** Being pressed a little too early still counts. */
 const EARLY = 0.14;
 
@@ -144,10 +144,10 @@ export class Surfboard {
   private readonly collider: Collider;
   private readonly shore: Shore;
   private readonly pier: WoodenPier;
-  private readonly surfaceAt: (x: number, z: number) => number;
+  private readonly surfaceAt: Waves;
 
   /** `surfaceAt` gives the height of the waves right now. */
-  constructor(collider: Collider, shore: Shore, pier: WoodenPier, surfaceAt: (x: number, z: number) => number) {
+  constructor(collider: Collider, shore: Shore, pier: WoodenPier, surfaceAt: Waves) {
     this.collider = collider;
     this.shore = shore;
     this.pier = pier;

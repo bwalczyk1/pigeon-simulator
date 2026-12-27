@@ -52,6 +52,14 @@ describe("Shore", () => {
   });
 
   it("lifts birds above the beach only", () => {
+  it("has waves that never reach the sand", () => {
+    for (let distance = -30; distance <= SWELL.from; distance += 0.5) {
+      for (let time = 0; time < 20; time += 0.5) {
+        expect(shore.surfaceAt(distance, 400, time)).toBe(LEVEL);
+      }
+    }
+  });
+
     expect(shore.updraftAt({ x: -12, y: 15, z: 400 })).toBeGreaterThan(2);
     expect(shore.updraftAt({ x: 120, y: 15, z: 400 })).toBe(0);
     expect(shore.updraftAt({ x: -150, y: 15, z: 400 })).toBe(0);
@@ -186,3 +194,13 @@ describe("plans", () => {
     expect(addressOf(SOPOT, { origin: "https://example.org", pathname: "/game/" })).toBe("https://example.org/game/?map=sopot-molo");
   });
 });
+  it("leaves room for a surfing gull below it, even on the highest wave", () => {
+    const { from: [ax, az], to: [bx, bz] } = pier.lane;
+
+    for (let share = 0.2; share < 0.95; share += 0.01) {
+      const crest = new Vector3(ax + (bx - ax) * share, LEVEL + SWELL.height, az + (bz - az) * share);
+      const above = collider.raycast(crest, new Vector3(0, 1, 0), 5);
+      expect(above?.distance ?? 5).toBeGreaterThan(1.2);
+    }
+  });
+
