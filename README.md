@@ -1,7 +1,8 @@
 # Pigeon Simulator
 
 A 3D browser game in which you are a pigeon in the real Main Market Square of Kraków: you fly between the towers, land
-on Mickiewicz's head, steal pretzels and drop what pigeons drop on tourists.
+on Mickiewicz's head, steal pretzels and drop what pigeons drop on tourists. A second map is the pier and the beach of
+Sopot, where you are a herring gull.
 
 **[Play it here](https://bwalczyk1.github.io/pigeon-simulator/)**, on a computer or a phone. The game itself is in Polish.
 
@@ -56,6 +57,18 @@ turning carves a curve. The tests check, for example, that gliding never gains e
 city, which is searched with a bounding volume hierarchy, and it moves in fixed steps of 1/60 s, so it behaves the same
 on every device. All parameters that decide how flying feels are in one file, `src/pigeon/tuning.ts`.
 
+### The gull and the sea
+
+The second map brings its own bird. A species is a description of colours, proportions and flight: the gull shares the
+skeleton and the animations with the pigeon, but it is larger, glides further on longer wings, rises in the wind above
+the beach without beating them, and snatches waffles, ice cream and chips out of hands.
+
+The scan of Sopot shows waves as if they were rocks. The scripts cut the water away along the coastline from
+OpenStreetMap, let the sand slope into it, and keep the marina with its boats. The sea is drawn by a shader. Close to
+the beach its surface follows a formula that the rest of the game knows, too, so that a swimming gull and a surfboard
+go up and down with the same waves that can be seen. The long wooden pier is a model on piles instead of the scanned
+block, because a gull wants to fly below it.
+
 ### The life around it
 
 People and other pigeons live around the player and find their ways by asking the collision geometry where the ground
@@ -95,9 +108,10 @@ Hall or uses the touch controls. GitHub Actions run the tests and the build afte
 | `src/engine` | game loop, input, cameras, sound |
 | `src/world` | loading and drawing the map, collisions |
 | `src/pigeon` | flight, walking, model and animation of the player |
-| `src/life` | people, flocks, carriages, food, droppings, obstacle courses, snowballs, the skateboard and points |
+| `src/life` | people, flocks, carriages, food, droppings, obstacle courses, snowballs, both boards and points |
+| `src/maps` | what the game knows about each map: the bird, the start, who and what can be met |
 | `src/photo` | photo mode: camera, filters and saving |
-| `src/props` | models made by code: monument, stalls, cars, lamps, the Cloth Hall, open gates, the Christmas market |
+| `src/props` | models made by code: monument, stalls, cars, lamps, the Cloth Hall, open gates, the Christmas market, the pier |
 | `src/ui` | menu, display and buttons for phones |
 | `tools/map` | scripts that build the map from the source data |
 | `maps` | which part of the world to build |
@@ -105,13 +119,15 @@ Hall or uses the touch controls. GitHub Actions run the tests and the build afte
 
 ## Running it locally
 
-The map is not in the repository, so it has to be built once. This needs Node.js 24, macOS for the texture tools, and
-about half an hour, most of it for compressing textures.
+The maps are not in the repository, so they have to be built once. This needs Node.js 24, macOS for the texture tools,
+and for Kraków about half an hour, most of it for compressing textures. Sopot takes longer: its scan is ten times as
+dense, about 4 GB to download.
 
 ```sh
 npm install
 npm run setup       # unpacks the Khronos texture tools into tools/bin
-npm run map:build   # downloads the source data and builds the map; can be interrupted
+npm run map:build krakow-rynek   # downloads the source data and builds the map; can be interrupted
+npm run map:build sopot-molo     # the same for the second map
 npm run dev
 ```
 
@@ -120,9 +136,9 @@ npm run dev
 ## Data
 
 The city model is the 3D mesh published by the Head Office of Geodesy and Cartography (GUGiK) at
-[geoportal.gov.pl](https://www.geoportal.gov.pl/pl/dane/3d-mesh/), captured on 3 October 2021 and processed by this
-project.
+[geoportal.gov.pl](https://www.geoportal.gov.pl/pl/dane/3d-mesh/), captured on 3 October 2021 (Kraków) and 14 May 2024
+(Sopot) and processed by this project.
 
-Outlines of the square, streets and buildings and the positions of lamps, benches, trees and bins come from
+Outlines of squares, streets and buildings, the coastline and the positions of lamps, benches, trees and bins come from
 [OpenStreetMap](https://www.openstreetmap.org/copyright), © OpenStreetMap contributors, available under the Open
 Database License.
