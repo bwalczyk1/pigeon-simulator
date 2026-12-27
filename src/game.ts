@@ -27,6 +27,7 @@ import { FOOD_ICONS } from "./ui/texts.ts";
 import { Menu } from "./ui/menu.ts";
 import { TouchButtons } from "./ui/touch-buttons.ts";
 import { SEASON } from "./world/season.ts";
+import type { Waves } from "./world/shore.ts";
 import { World } from "./world/world.ts";
 
 const DROP_KEYS = ["KeyQ", "Mouse2"];
@@ -91,7 +92,6 @@ export class Game {
     this.freeCamera = new FreeCamera(this.camera);
     this.view = new PigeonCamera(this.camera, world.collider);
     this.pigeon = new Pigeon(scene, world.collider, world.area, world.plan.species);
-    this.useSea();
     this.life = new Life(scene, world);
     this.hud = new Hud(ui);
     this.buttons = new TouchButtons(ui, this.input);
@@ -107,6 +107,7 @@ export class Game {
     });
 
     this.photoCamera = new PhotoCamera(this.camera, world.collider);
+    this.useSea();
 
     this.photoPanel = new PhotoPanel(ui, canvas, this.photoCamera, world.plan.words.greeting, {
       take: () => void this.takePhoto(),
@@ -145,14 +146,18 @@ export class Game {
     return this.mode === "playing";
   }
 
-  /** The bird rises in the wind above the beach and swims on the waves. */
+  /** The bird rises in the wind above the beach and swims on the waves, and no camera gets wet. */
   private useSea(): void {
     const { shore } = this.world;
     const { body } = this.pigeon;
 
     if (shore) {
       body.wind = (position) => shore.updraftAt(position);
-      body.waves = (x, z) => shore.surfaceAt(x, z, SEASON.time.value);
+      const waves: Waves = (x, z) => shore.surfaceAt(x, z, SEASON.time.value);
+
+      for (const swimmer of [body, this.view, this.photoCamera]) {
+        swimmer.waves = waves;
+      }
     }
   }
 

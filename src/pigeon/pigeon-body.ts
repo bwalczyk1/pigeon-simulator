@@ -1,5 +1,6 @@
 import { MathUtils, Vector3 } from "three";
 import type { Collider, MovingPart, Pose } from "../world/collider.ts";
+import type { Waves } from "../world/shore.ts";
 import { TUNING, type Tuning } from "./tuning.ts";
 
 export interface PigeonControls {
@@ -88,7 +89,7 @@ export class PigeonBody {
   /** Carries the bird up without any effort. */
   wind: Wind | null = null;
   /** Height of the waves at a place, where there is a sea. */
-  waves: ((x: number, z: number) => number) | null = null;
+  waves: Waves | null = null;
   readonly tuning: Tuning;
   private readonly collider: Collider;
   private readonly area: FlightArea;
@@ -230,6 +231,7 @@ export class PigeonBody {
 
     this.stayInside(dt);
     this.moveAndCollide(dt);
+    this.meetWaves();
   }
 
   private fly(controls: PigeonControls, dt: number): void {
@@ -251,6 +253,7 @@ export class PigeonBody {
     this.applyForces(controls, flapping, diving, dt);
     this.stayInside(dt);
     this.moveAndCollide(dt);
+    this.meetWaves();
   }
 
   private steer(controls: PigeonControls, flapping: boolean, dt: number): void {
@@ -382,9 +385,36 @@ export class PigeonBody {
     return this.collider.groundBelow(this.position, radius + ground.dropHeight) !== null;
   }
 
-  private land(normal: Vector3): void {
+  private isAboveWater(): boolean {
     const { ground, radius } = this.tuning;
-    const isWet = this.collider.groundBelow(this.position, radius + ground.dropHeight)?.kind === "water";
+
+    return this.collider.groundBelow(this.position, radius + ground.dropHeight)?.kind === "water";
+  }
+
+  /** The water that the collider knows is flat; a crest catches a bird that flies lower than that. */
+  private meetWaves(): void {
+    const { takeoff, radius } = this.tuning;
+    const { position, velocity } = this;
+
+    if (this.mode !== "flying" || !this.waves) {
+      return;
+    }
+
+    const lowest = this.waves(position.x, position.z) + radius;
+
+    if (position.y >= lowest) {
+      return;
+    }
+
+    position.y = lowest;
+    velocity.y = Math.max(0, velocity.y);
+
+    if (this.airTime > takeoff.boostTime) {
+      this.land(UP, true);
+    }
+  }
+
+  private land(normal: Vector3, isWet = this.isAboveWater()): void {
     this.mode = isWet && this.waves ? "swimming" : "grounded";
     this.carrier = null;
     this.surfaceNormal.copy(normal);

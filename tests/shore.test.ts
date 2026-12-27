@@ -1,6 +1,7 @@
-import { PlaneGeometry, Vector3 } from "three";
+import { PerspectiveCamera, PlaneGeometry, Vector3 } from "three";
 import { describe, expect, it } from "vitest";
 import { sopotMolo } from "../maps/sopot-molo/map.config.ts";
+import { PigeonCamera } from "../src/engine/pigeon-camera.ts";
 import { Ground } from "../src/life/ground.ts";
 import { KRAKOW } from "../src/maps/krakow.ts";
 import { addressOf, choosePlan } from "../src/maps/plans.ts";
@@ -51,7 +52,6 @@ describe("Shore", () => {
     expect(shore.surfaceAt(0, 400, 3)).toBeCloseTo(LEVEL, 5);
   });
 
-  it("lifts birds above the beach only", () => {
   it("has waves that never reach the sand", () => {
     for (let distance = -30; distance <= SWELL.from; distance += 0.5) {
       for (let time = 0; time < 20; time += 0.5) {
@@ -60,6 +60,7 @@ describe("Shore", () => {
     }
   });
 
+  it("lifts birds above the beach only", () => {
     expect(shore.updraftAt({ x: -12, y: 15, z: 400 })).toBeGreaterThan(2);
     expect(shore.updraftAt({ x: 120, y: 15, z: 400 })).toBe(0);
     expect(shore.updraftAt({ x: -150, y: 15, z: 400 })).toBe(0);
@@ -143,6 +144,37 @@ describe("a gull in the sea", () => {
     expect(body.position.y).toBeGreaterThan(2);
   });
 
+  it("is caught by a crest that is higher than it flies", () => {
+    const { body } = createSea();
+    const crest = Array.from({ length: 200 }, (_, i) => 12 + i * 0.1).reduce((best, x) => (shore.surfaceAt(x, 400, 0) > shore.surfaceAt(best, 400, 0) ? x : best));
+    const surface = shore.surfaceAt(crest, 400, 0);
+    expect(surface).toBeGreaterThan(LEVEL + 0.35);
+    // Along the crest, below its upper end but above the flat water that the collider knows.
+    body.place(new Vector3(crest, LEVEL + body.radius + 0.1, 400), 0);
+    body.velocity.set(0, 0, -8);
+    steps(body, 1);
+    expect(body.mode).toBe("swimming");
+    expect(body.position.y).toBeGreaterThan(shore.surfaceAt(body.position.x, body.position.z, 0));
+  });
+
+  it("is never filmed from below the water", () => {
+    const { collider } = createSea();
+    const camera = new PerspectiveCamera();
+    const view = new PigeonCamera(camera, collider);
+    view.waves = (x, z) => shore.surfaceAt(x, z, 0);
+
+    for (let x = 6; x < 40; x += 0.5) {
+      for (view.yaw = 0; view.yaw < 6; view.yaw += 1) {
+        view.pitch = 0.4;
+        const target = { position: new Vector3(x, shore.surfaceAt(x, 400, 0) + 0.1, 400), roll: 0, speed: 0, grounded: true };
+        view.snap(target);
+        view.update(target, STEP);
+        const { position } = camera;
+        expect(position.y).toBeGreaterThan(shore.surfaceAt(position.x, position.z, 0) + 0.1);
+      }
+    }
+  });
+
   it("is not followed into the water by anybody", () => {
     const ground = new Ground(createSea().collider);
 
@@ -166,6 +198,16 @@ describe("the pier", () => {
     const onwards = ground.way(start, 0, 2)?.at(-1);
     expect(onwards && ground.way(onwards, 60, -35)).not.toBeNull();
     expect(ground.openAir(270, -157)?.y).toBeCloseTo(longPier.deck, 2);
+  });
+
+  it("leaves room for a surfing gull below it, even on the highest wave", () => {
+    const { from: [ax, az], to: [bx, bz] } = pier.lane;
+
+    for (let share = 0.2; share < 0.95; share += 0.01) {
+      const crest = new Vector3(ax + (bx - ax) * share, LEVEL + SWELL.height, az + (bz - az) * share);
+      const above = collider.raycast(crest, new Vector3(0, 1, 0), 5);
+      expect(above?.distance ?? 5).toBeGreaterThan(1.2);
+    }
   });
 
   it("does not let anybody fall off", () => {
@@ -194,13 +236,3 @@ describe("plans", () => {
     expect(addressOf(SOPOT, { origin: "https://example.org", pathname: "/game/" })).toBe("https://example.org/game/?map=sopot-molo");
   });
 });
-  it("leaves room for a surfing gull below it, even on the highest wave", () => {
-    const { from: [ax, az], to: [bx, bz] } = pier.lane;
-
-    for (let share = 0.2; share < 0.95; share += 0.01) {
-      const crest = new Vector3(ax + (bx - ax) * share, LEVEL + SWELL.height, az + (bz - az) * share);
-      const above = collider.raycast(crest, new Vector3(0, 1, 0), 5);
-      expect(above?.distance ?? 5).toBeGreaterThan(1.2);
-    }
-  });
-
