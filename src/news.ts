@@ -19,6 +19,16 @@ export const introOf = ({ intro = INTRO }: News): string => intro;
  */
 export const NEWS: readonly News[] = [
   {
+    version: "0.6.0",
+    intro: "Gołąb ma nowe zajęcia.",
+    changes: [
+      ["📸", "Tryb fotograficzny (klawisz F albo 📷): zatrzymaj świat, wybierz kadr i filtr, zapisz pocztówkę"],
+      ["❄️", "W świąteczny wieczór dzieci rzucają śnieżkami w nisko lecące gołębie. Trafiony spada!"],
+      ["🏰", "Przez Bramę Floriańską i pod łukiem na Pijarskiej można przelecieć"],
+      ["🛹", "W zwykły dzień ktoś zostawił niedaleko Rynku deskorolkę…"],
+    ],
+  },
+  {
     version: "0.5.0",
     intro: "Na Rynku zrobiło się świątecznie.",
     changes: [
