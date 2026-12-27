@@ -44,7 +44,8 @@ Hall Tower. A switch in the menu goes back to the day of the photographs.
 ![The Christmas market below the Town Hall Tower](docs/images/christmas-market.jpg)
 
 The scan knows only closed walls. Where one can really go through a building, an arched way is cut out of the picture
-and of the collisions while the game runs, and the inside is built behind it, like the hall of the Cloth Hall:
+and of the collisions while the game runs, and the inside is built behind it. St. Florian's Gate and the bridge over
+Pijarska street are open like that, and so is the Cloth Hall:
 
 ![The pigeon flying through the Cloth Hall](docs/images/cloth-hall.jpg)
 
@@ -60,11 +61,20 @@ on every device. All parameters that decide how flying feels are in one file, `s
 People and other pigeons live around the player and find their ways by asking the collision geometry where the ground
 is and what stands in the way. All of one kind are drawn at once, and their limbs move in the vertex shader, which keeps
 150 people and a flock cheap. They react: people duck, complain, run away and drop their pretzels, children try to catch
-the pigeon, and flocks take off.
+the pigeon, and flocks take off. In winter, children throw snowballs that are aimed at where the pigeon is going to be.
 
 Horse-drawn carriages circle the square on a path that was searched for between everything that stands there. They are
 solid while they move: people step aside, and the pigeon can land on one and ride along. Above the Planty park, rings
-make obstacle courses; their heights are measured from the scanned trees when the game starts.
+make obstacle courses; their heights are measured from the scanned trees when the game starts. Somewhere off the square
+lies a skateboard with a little physics of its own:
+
+![The pigeon jumping onto a bench with a skateboard](docs/images/skateboard.jpg)
+
+### The photo mode
+
+The world stops, and the player walks around the pigeon with a camera. The same colour matrices make the filters on the
+screen, as SVG filters, and in the saved picture, where they are applied pixel by pixel because not every browser can
+draw through a filter. On phones the picture goes to the share sheet.
 
 ### The sound
 
@@ -84,8 +94,9 @@ Hall or uses the touch controls. GitHub Actions run the tests and the build afte
 | `src/engine` | game loop, input, cameras, sound |
 | `src/world` | loading and drawing the map, collisions |
 | `src/pigeon` | flight, walking, model and animation of the player |
-| `src/life` | people, flocks, carriages, food, droppings, obstacle courses and points |
-| `src/props` | models made by code: monument, stalls, cars, lamps, the Cloth Hall, the Christmas market |
+| `src/life` | people, flocks, carriages, food, droppings, obstacle courses, snowballs, the skateboard and points |
+| `src/photo` | photo mode: camera, filters and saving |
+| `src/props` | models made by code: monument, stalls, cars, lamps, the Cloth Hall, open gates, the Christmas market |
 | `src/ui` | menu, display and buttons for phones |
 | `tools/map` | scripts that build the map from the source data |
 | `maps` | which part of the world to build |
