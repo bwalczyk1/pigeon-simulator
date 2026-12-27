@@ -1,3 +1,4 @@
+import type { MealKind } from "./meals.ts";
 import type { Trick } from "./skateboard.ts";
 import type { SurfTrick } from "./surfboard.ts";
 
@@ -29,8 +30,9 @@ export const NEAR_MISS = 15;
 /** For taking off right in front of the hands of a child. */
 export const ESCAPE = 30;
 export const MEAL = 5;
-/** For food out of somebody's hands. */
+/** For food out of somebody's hands; corn is only there now and then. */
 const THEFT = 80;
+const RARE_THEFT: Partial<Record<MealKind, number>> = { corn: 150 };
 /** What can be done with the skateboard and the surfboard. */
 export const TRICKS: Record<Trick | SurfTrick, number> = {
   bench: 40,
@@ -110,8 +112,8 @@ export class Score {
   }
 
   /** Counts food taken out of somebody's hands, which belongs to the same row, too. */
-  steal(): Award {
-    return this.chain(THEFT);
+  steal(kind: MealKind): Award {
+    return this.chain(RARE_THEFT[kind] ?? THEFT);
   }
 
   /** Makes the row longer and multiplies the points with it. */

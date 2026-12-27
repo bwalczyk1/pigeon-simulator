@@ -22,8 +22,11 @@ import {
   NEAR_MISS_LABEL,
   pick,
   PROCESSION_STARTED,
+  SELLER_CALLS,
+  SELLER_CAME,
   SHOO_LABELS,
   SNOWBALL_LABELS,
+  SOLD_OUT_CALLS,
   THEFT_LABELS,
   TRICK_LABELS,
   WIPEOUT_LABELS,
@@ -226,6 +229,14 @@ export class Feedback {
 
       case "processionStarted":
         hud.notice(PROCESSION_STARTED);
+        break;
+
+      case "sellerCame":
+        hud.notice(SELLER_CAME);
+        break;
+
+      case "sellerCalled":
+        hud.popup(pick(event.isSoldOut ? SOLD_OUT_CALLS : SELLER_CALLS), above(event.position, 0.45), "speech");
         break;
 
       case "note":

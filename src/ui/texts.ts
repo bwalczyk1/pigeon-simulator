@@ -52,6 +52,7 @@ const LOSSES: Record<MealKind, string[]> = {
   waffle: ["Mój gofr!", "Oddawaj gofra!"],
   iceCream: ["Moje lody!", "To była kolejka na pół godziny!"],
   fries: ["Moje frytki!", "Wszystkie frytki?!"],
+  corn: ["Moja kukurydza!", "To było na sprzedaż!"],
 };
 
 export const lossComplaints = (kind: MealKind): string[] => [...LOSSES[kind], ...LOSSES[kind], "Hej, to moje!", "Złodziej!", "To było śniadanie!"];
@@ -64,13 +65,14 @@ export const THEFT_LABELS: Record<MealKind, string[]> = {
   waffle: ["Gofr zwędzony!", "Z bitą śmietaną!"],
   iceCream: ["Lody na wynos!", "Bez kolejki!"],
   fries: ["Frytki na wynos!", "Z dostawą do dzioba!"],
+  corn: ["Kukurydza zwędzona!", "Prosto z garnka!"],
 };
 
 /** What people shout who chase the bird away. */
 export const SHOO_LABELS = ["Sio!", "A kysz!", "I nie wracaj!"];
 
 /** What is shown above food that is worth flying to. */
-export const FOOD_ICONS: Record<MealKind, string> = { crumbs: "🥨", pretzel: "🥨", burger: "🍔", waffle: "🧇", iceCream: "🍦", fries: "🍟" };
+export const FOOD_ICONS: Record<MealKind, string> = { crumbs: "🥨", pretzel: "🥨", burger: "🍔", waffle: "🧇", iceCream: "🍦", fries: "🍟", corn: "🌽" };
 
 /** What the trumpeter says who never gets to the end. */
 export const BUGLER_COMPLAINTS = ["Znowu nie skończę!", "Od wieków to samo!", "Moja trąbka!", "Tatarzy?!"];
@@ -78,6 +80,18 @@ export const BUGLER_COMPLAINTS = ["Znowu nie skończę!", "Od wieków to samo!",
 /** What Lajkonik says, whose mace brings luck. */
 export const LAJKONIK_COMPLAINTS = ["Moja czapka!", "Zaraz cię buławą!", "Na szczęście?!", "Tatarzy byli milsi!"];
 export const PROCESSION_STARTED = "🎉 Lajkonik tańczy na Rynku!";
+
+/** What the seller on the beach shouts, and when there is nothing left to sell. */
+export const SELLER_CALLS = [
+  "Kukurydza! Gotowana kukurydza!",
+  "Kukurydza, gorąca kukurydza!",
+  "Komu kukurydzę, komu?",
+  "Słodka kukurydza z masełkiem!",
+  "Świeża kukurydza, prosto z garnka!",
+];
+
+export const SOLD_OUT_CALLS = ["Wyprzedane! Wszystko zjadły mewy!", "Kukurydza… była!", "Koniec kukurydzy!"];
+export const SELLER_CAME = "🌽 Sprzedawca kukurydzy idzie plażą!";
 
 /** Around all rings of an obstacle course in time, or not. */
 export const courseLabels = ({ champion }: LocalWords): string[] => ["Akrobata!", champion, "Tor zaliczony!"];

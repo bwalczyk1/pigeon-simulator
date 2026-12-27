@@ -197,7 +197,53 @@ export const SOPOT_CHECKS: Record<string, (layout: PropLayout) => string | Promi
     return `flew ${(length - 85).toFixed(0)} m below the deck`;
   },
 
-  "9f people stroll on the pier and nobody walks on water"() {
+  "9f the seller of corn comes, shouts and can be robbed"() {
+    const seller = life.seller!;
+    const { score } = life;
+    const waitThere = () => body.place(new Vector3(112, 9, 110), 0);
+    start(112, 9, 110);
+    seller.untilWalk = 0;
+    let time = 0;
+
+    for (; time < 90 && !(seller.isOut && Math.hypot(seller.x - 112, seller.z - 110) < 20); time++) {
+      waitThere();
+      run(1);
+    }
+
+    expect(seller.isOut && world.shore!.offshoreAt(seller.x, seller.z) < -2, `not there after ${time} s`);
+    const calls = [...document.querySelectorAll(".popup.speech")].map(({ textContent }) => textContent);
+    expect(calls.some((text) => /kukurydz/i.test(text!)), `heard ${calls.join(", ") || "nothing"}`);
+    const before = score.points;
+    const hasCorn = () => life.loot?.kind === "corn";
+
+    for (let i = 0; i < 10 && !hasCorn(); i++) {
+      // Straight at his hand from the front.
+      const [sin, cos] = [Math.sin(seller.yaw), Math.cos(seller.yaw)];
+      body.place(new Vector3(seller.x - sin * 4 + cos * 0.17, seller.y + 1.25, seller.z - cos * 4 - sin * 0.17), seller.yaw + Math.PI);
+      body.velocity.set(sin * 9, 0, cos * 9);
+      view.yaw = seller.yaw + Math.PI;
+      view.pitch = 0;
+
+      for (let j = 0; j < 12 && !hasCorn(); j++) {
+        game.simulate(0.05, "KeyW");
+      }
+    }
+
+    expect(hasCorn() && seller.snack === null && score.points >= before + 150, `${life.loot?.kind}, ${score.points - before} points`);
+    const { stock } = seller;
+    waitThere();
+
+    for (let i = 0; i < 25 && !seller.snack; i++) {
+      waitThere();
+      game.simulate(1);
+    }
+
+    expect(seller.snack === "corn" && seller.stock === stock, "he has nothing new in his hand");
+
+    return `came within ${time} s, lost a cob for ${score.points - before} points, ${stock} left`;
+  },
+
+  "9e people stroll on the pier and nobody walks on water"() {
     start(140, 9, -83);
 
     for (let i = 0; i < 20; i++) {

@@ -10,6 +10,7 @@ import { Bugler, BuglerStage } from "./bugler.ts";
 import { Carriages } from "./carriages.ts";
 import { Chase } from "./chase.ts";
 import { CourseRings } from "./course-rings.ts";
+import { CornSeller, findStrolls, type SellerEvent, SellerStage } from "./corn-seller.ts";
 import { Courses } from "./courses.ts";
 import { Crowd, type Pedestrian } from "./crowd.ts";
 import { Decals } from "./decals.ts";
@@ -80,6 +81,7 @@ export type LifeEvent =
   | { type: "birdLeft"; position: Vector3 }
   | { type: "callStarted"; position: Vector3 }
   | ProcessionEvent
+  | SellerEvent
   | { type: "ringPassed"; index: number; position: Vector3; award: Award }
   | { type: "courseFinished"; position: Vector3; award: Award }
   | { type: "courseFailed" }
@@ -111,6 +113,8 @@ export class Life {
   /** Not there in winter. */
   skateboard: Skateboard | null = null;
   surfboard: Surfboard | null = null;
+  seller: CornSeller | null = null;
+  private sellerStage: SellerStage | null = null;
   private readonly group = new Group();
   private readonly stage: BuglerStage | null = null;
   procession: Procession | null = null;
@@ -173,6 +177,8 @@ export class Life {
     this.snowballs.reset();
     this.skateboard?.reset();
     this.surfboard?.reset();
+    this.seller?.reset();
+    this.crowd.guests = [];
     this.courses?.reset();
     this.untilDrop = 0;
   }
@@ -246,7 +252,7 @@ export class Life {
         events.push({ type: "callStarted", position: this.bugler.bell });
       }
 
-      events.push(...this.parades(position, dt));
+      events.push(...this.parades(position, dt), ...this.sells(position, dt));
     }
 
     threats.push(...this.threatsBy(pigeon));
@@ -269,6 +275,10 @@ export class Life {
 
     if (this.procession) {
       this.parade?.render(this.procession, this.isQuiet, viewpoint, level.contourDistance);
+    }
+
+    if (this.seller) {
+      this.sellerStage?.render(this.seller, viewpoint, level.contourDistance);
     }
 
     pigeon.carry(this.loot && this.meals ? this.meals.modelOf(this.loot.kind) : null, (this.loot?.timeLeft ?? 0) / SWALLOW_TIME);
@@ -326,7 +336,7 @@ export class Life {
   /** The nearest food in somebody's hands. */
   nearestSnack({ x, z }: Vector3): Vector3 | null {
     const distance = (person: Pedestrian) => Math.hypot(person.x - x, person.z - z);
-    const eaters = this.crowd.people.filter(({ snack, mood }) => snack && mood !== "fleeing");
+    const eaters = this.crowd.everybody.filter(({ snack, mood }) => snack && mood !== "fleeing");
     const nearest = eaters.reduce<Pedestrian | null>((best, person) => (best && distance(best) <= distance(person) ? best : person), null);
 
     return nearest && snackPlace(nearest);
@@ -334,7 +344,7 @@ export class Life {
 
   /** Everybody on foot. */
   private get passersby(): Passerby[] {
-    return [...this.crowd.people, ...(this.procession?.marchers ?? [])];
+    return [...this.crowd.everybody, ...(this.procession?.marchers ?? [])];
   }
 
   /** Whether nobody plays the trumpet. */
@@ -369,6 +379,12 @@ export class Life {
       this.surfboard = new Surfboard(collider, shore, pier, (x, z) => shore.surfaceAt(x, z, SEASON.time.value));
       this.group.add(this.surfboard.group);
     }
+
+    if (plan.attractions.includes("cornSeller") && shore) {
+      this.seller = new CornSeller(findStrolls(shore, this.ground));
+      this.sellerStage = new SellerStage();
+      this.group.add(this.sellerStage.group);
+    }
   }
 
   /** Lajkonik does not compete with the trumpeter, and the band falls silent for him. */
@@ -376,6 +392,14 @@ export class Life {
     const { isQuiet } = this;
 
     return this.procession?.step({ pigeon, people: this.crowd.people, carriages: this.carriages?.items ?? [], isQuiet }, dt) ?? [];
+  }
+
+  private sells(player: Vector3, dt: number): SellerEvent[] {
+    const { seller } = this;
+    const events = seller?.visit(this.ground, player, dt) ?? [];
+    this.crowd.guests = seller?.isOut ? [seller] : [];
+
+    return events;
   }
 
   private somebodyAt(point: Vector3): Victim | null {
@@ -513,7 +537,7 @@ export class Life {
 
     if (body.mode === "flying" && !body.stunned && speed > THEFT.speed && !this.loot) {
       const beak = directionOf(yaw, pitch).multiplyScalar(THEFT.beak).add(position);
-      const victim = this.crowd.people.find((person) => person.snack && beak.distanceTo(snackPlace(person)) < THEFT.reach);
+      const victim = this.crowd.everybody.find((person) => person.snack && beak.distanceTo(snackPlace(person)) < THEFT.reach);
       const kind = victim?.letGo();
 
       if (victim && kind) {
@@ -527,11 +551,11 @@ export class Life {
         }
 
         const top = new Vector3(victim.x, victim.y + victim.height, victim.z);
-        events.push({ type: "stolen", kind, position: top, award: this.score.steal(), person: victim });
+        events.push({ type: "stolen", kind, position: top, award: this.score.steal(kind), person: victim });
       }
     }
 
-    if (this.grudge.step(body, this.crowd.people, dt)) {
+    if (this.grudge.step(body, this.crowd.everybody, dt)) {
       this.score.breakCombo();
       events.push({ type: "chasedAway", position: position.clone() });
     }
@@ -683,7 +707,7 @@ export class Life {
     const own = mode === "flying" ? (speed > 4.5 ? 1.4 + speed * 0.16 : 0) : speed > 1.6 ? 0.9 : 0;
     const threats: Threat[] = own > 0 ? [{ position, radius: own }] : [];
 
-    for (const { mood, x, y, z } of this.crowd.people) {
+    for (const { mood, x, y, z } of this.crowd.everybody) {
       if (mood === "fleeing" || mood === "chasing") {
         threats.push({ position: { x, y, z }, radius: 1.4 });
       }
@@ -720,7 +744,7 @@ export class Life {
   private drawShadows(viewpoint: Vector3): void {
     let count = 0;
 
-    for (const { x, y, z, size } of this.crowd.people) {
+    for (const { x, y, z, size } of this.crowd.everybody) {
       this.shadows.set(count++, { position: new Vector3(x, y, z), radius: 0.42 * size, color: SHADOW });
     }
 

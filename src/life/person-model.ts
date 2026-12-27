@@ -32,8 +32,18 @@ export const SHOULDER = 1.2;
 export const NECK = 1.3;
 export const HEAD_HEIGHT = 1.51;
 
-/** The last ones have something to eat in their hands; somebody "robbed" has nothing left. */
-export type PersonKind = "stroller" | "lady" | "tourist" | "robbed" | "snacker" | "waffleEater" | "iceCreamEater" | "friesEater";
+/** The eaters have something in their hands, and so has the seller; somebody "robbed" or an "emptySeller" has nothing left. */
+export type PersonKind =
+  | "stroller"
+  | "lady"
+  | "tourist"
+  | "robbed"
+  | "snacker"
+  | "waffleEater"
+  | "iceCreamEater"
+  | "friesEater"
+  | "cornSeller"
+  | "emptySeller";
 
 /** What falls or is taken from their hands. */
 export const SNACKS: Partial<Record<PersonKind, MealKind>> = {
@@ -41,6 +51,7 @@ export const SNACKS: Partial<Record<PersonKind, MealKind>> = {
   waffleEater: "waffle",
   iceCreamEater: "iceCream",
   friesEater: "fries",
+  cornSeller: "corn",
 };
 
 /** Where somebody holds the snack, relative to the feet. */
@@ -112,6 +123,35 @@ const fries = () => [
     return limb([x * 0.7, 0.03, z * 0.7], [x * 1.3, 0.14 + (i % 3) * 0.02, z * 1.3], 0.011, i % 2 === 0 ? "#f7cf57" : "#f1bd3c", 4);
   }),
 ];
+
+/** Cob standing on a stick, with its leaves folded down. */
+const cob = () => [
+  limb([0, -0.09, 0], [0, 0.04, 0], 0.012, "#c79a5b", 5),
+  ball(0.05, "#ffc928", [0, 0.13, 0], [0.92, 2.1, 0.92]),
+  ...[0.05, 0.09, 0.13, 0.17, 0.205].map((height, i) => ring([0.041, 0.047, 0.049, 0.045, 0.036][i], 0.006, "#eda51c", 10).rotateX(Math.PI / 2).translate(0, height, 0)),
+  ...[0, 1, 2].map((i) => ball(0.04, "#7dbb48", [Math.cos(i * 2.1) * 0.04, 0.03, Math.sin(i * 2.1) * 0.04], [0.6, 1.15, 0.6])),
+];
+
+const TRAY: Vector = [0, 0.86, -0.36];
+
+/** Tray that hangs from the neck, full of cobs. */
+function cornTray(): BufferGeometry[] {
+  const [x, y, z] = TRAY;
+
+  const cobs = Array.from({ length: 6 }, (_, i) => {
+    const at: Vector = [x + ((i % 3) - 1) * 0.125 - 0.02, y + 0.12, z + (i < 3 ? -0.06 : 0.06)];
+
+    return ball(0.047, i % 2 === 0 ? "#ffc928" : "#ffd75a", at, [0.95, 1.7, 0.95]);
+  });
+
+  return [
+    box([0.43, 0.13, 0.29], "#e4574c", TRAY),
+    box([0.45, 0.03, 0.31], "#fffaf0", [x, y + 0.13, z]),
+    box([0.36, 0.05, 0.02], "#fffaf0", [x, y + 0.04, z - 0.15]),
+    ...cobs,
+    ...[-1, 1].map((side) => limb([side * 0.1, SHOULDER + 0.1, -0.02], [side * 0.19, y + 0.14, z + 0.1], 0.016, "#fffaf0", 5)),
+  ].map((part) => tag(part, BODY));
+}
 
 /** Somebody in a cap with a snack in one hand. */
 const eater = (snack: BufferGeometry[]) => [
@@ -217,6 +257,19 @@ const MODELS: Record<PersonKind, () => BufferGeometry[]> = {
   waffleEater: () => [...eater(waffle()), ...cap()],
   iceCreamEater: () => [...eater(iceCream()), ...cap()],
   friesEater: () => [...eater(fries()), ...cap()],
+
+  cornSeller: () => [
+    torso(SHIRT_PROFILE, SHIRT),
+    ...legs(TROUSERS, 0.088),
+    ...arm(-1),
+    ...snackingArm(cob()),
+    ...head(),
+    ...shortHair(),
+    ...strawHat(),
+    ...cornTray(),
+  ],
+
+  emptySeller: () => [torso(SHIRT_PROFILE, SHIRT), ...legs(TROUSERS, 0.088), ...arm(-1), ...arm(1), ...head(), ...shortHair(), ...strawHat(), ...cornTray()],
 
   robbed: () => [
     torso(SHIRT_PROFILE, SHIRT),

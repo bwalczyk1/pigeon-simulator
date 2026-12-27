@@ -95,13 +95,13 @@ describe("people in Sopot", () => {
 describe("stolen food", () => {
   it("counts in a row with everything else", () => {
     const score = new Score();
-    const first = score.steal();
+    const first = score.steal("waffle");
     const hit = score.hit("person", 0);
-    const second = score.steal();
+    const second = score.steal("waffle");
 
     expect(hit.multiplier).toBe(2);
     expect(second).toEqual({ points: first.points * 3, multiplier: 3 });
     score.step(COMBO_TIME + 1);
-    expect(score.steal()).toEqual(first);
+    expect(score.steal("waffle")).toEqual(first);
   });
 });

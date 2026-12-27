@@ -44,7 +44,8 @@ export class Person {
   splat = 0;
   /** Seconds until the next pigeon passing by counts again. */
   calm = 0;
-  private readonly pace: number;
+  /** Metres per second when nothing is the matter. */
+  protected pace: number;
   private readonly random: () => number;
   private spot: Spot = { x: 0, y: 0, z: 0, sunny: true };
   private way: Spot[] = [];
@@ -180,6 +181,12 @@ export class Person {
     }
   }
 
+  /** Stands still for a moment and goes on afterwards. */
+  halt(seconds: number): void {
+    this.mood = "standing";
+    this.timer = seconds;
+  }
+
   nudge(x: number, z: number): void {
     this.nudgeX = MathUtils.clamp(this.nudgeX + x, -LARGEST_NUDGE, LARGEST_NUDGE);
     this.nudgeZ = MathUtils.clamp(this.nudgeZ + z, -LARGEST_NUDGE, LARGEST_NUDGE);
@@ -247,7 +254,7 @@ export class Person {
   /** Walks the given distance along the way and looks for a new one at its end. */
   private follow(ground: Ground, distance: number): void {
     if (this.way.length === 0) {
-      this.findWay(ground);
+      this.way = this.chooseWay(ground) ?? [];
 
       return;
     }
@@ -276,7 +283,7 @@ export class Person {
   }
 
   /** Tries a few directions, at first roughly ahead and then all around. */
-  private findWay(ground: Ground): void {
+  protected chooseWay(ground: Ground): Spot[] | null {
     for (let attempt = 0; attempt < 3; attempt++) {
       const spread = attempt === 0 ? 0.8 : Math.PI * 2;
       const heading = this.yaw + (this.random() - 0.5) * spread;
@@ -284,11 +291,11 @@ export class Person {
       const way = ground.way(this.spot, this.spot.x - Math.sin(heading) * length, this.spot.z - Math.cos(heading) * length);
 
       if (way) {
-        this.way = way;
-
-        return;
+        return way;
       }
     }
+
+    return null;
   }
 
   private moveTo(x: number, y: number, z: number): void {

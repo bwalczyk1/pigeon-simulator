@@ -126,6 +126,20 @@ function createFries(): BufferGeometry {
   return join([paper, ...chips]);
 }
 
+/** Cob in the sand with its leaves behind it. */
+function createCorn(): BufferGeometry {
+  const kernels = [-0.075, -0.04, -0.005, 0.03, 0.065, 0.095].map((at, i) =>
+    ring([0.044, 0.05, 0.052, 0.051, 0.046, 0.036][i], 0.0065, "#eda51c", 12).rotateY(Math.PI / 2).translate(at, 0.05, 0),
+  );
+
+  return join([
+    ball(0.052, "#ffc928", [0.01, 0.05, 0], [2.4, 0.95, 0.95]),
+    ...kernels,
+    ...[-1, 0, 1].map((side) => ball(0.045, side === 0 ? "#8cc957" : "#6fae3d", [-0.13, 0.035, side * 0.045], [1.7, 0.45, 0.6])),
+    limb([-0.13, 0.04, 0], [-0.23, 0.03, 0], 0.012, "#c79a5b", 5),
+  ]);
+}
+
 export const FOOD_MODELS: Record<MealKind, () => BufferGeometry> = {
   crumbs: createCrumbs,
   pretzel: createPretzel,
@@ -133,4 +147,5 @@ export const FOOD_MODELS: Record<MealKind, () => BufferGeometry> = {
   waffle: createWaffle,
   iceCream: createIceCream,
   fries: createFries,
+  corn: createCorn,
 };

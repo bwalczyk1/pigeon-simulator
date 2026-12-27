@@ -30,7 +30,15 @@ export interface Pedestrian extends Person {
   letGo(): MealKind | null;
 }
 
-class Walker extends Person implements Pedestrian {
+/** The colours that everybody has their own of. */
+export interface Dressed {
+  readonly shirt: Color;
+  readonly trousers: Color;
+  readonly hair: Color;
+  readonly skin: Color;
+}
+
+class Walker extends Person implements Pedestrian, Dressed {
   kind: PersonKind;
   /** What somebody is before being robbed. */
   private readonly own: PersonKind;
@@ -68,7 +76,7 @@ class Walker extends Person implements Pedestrian {
   }
 }
 
-const LOOK: ActorLook<Walker> = {
+export const PERSON_LOOK: ActorLook<Person & Dressed> = {
   deformation: PERSON_DEFORMATION,
 
   tints: {
@@ -90,6 +98,8 @@ const LOOK: ActorLook<Walker> = {
 export class Crowd {
   readonly group = new Group();
   readonly people: Walker[] = [];
+  /** Those with a way of their own, who are not drawn here but belong to the crowd in everything else. */
+  guests: readonly Pedestrian[] = [];
   private readonly meshes = new Map<PersonKind, ActorMesh<Walker>>();
   private readonly ground: Ground;
   private readonly kinds: readonly PersonKind[];
@@ -107,10 +117,14 @@ export class Crowd {
     this.random = random;
 
     for (const kind of [...kinds, "robbed"] as const) {
-      const mesh = new ActorMesh(createPerson(kind), LOOK, capacity);
+      const mesh = new ActorMesh<Walker>(createPerson(kind), PERSON_LOOK, capacity);
       this.meshes.set(kind, mesh);
       this.group.add(mesh.group);
     }
+  }
+
+  get everybody(): Pedestrian[] {
+    return [...this.people, ...this.guests];
   }
 
   step(center: { x: number; z: number }, wanted: number, dt: number): void {
@@ -147,11 +161,11 @@ export class Crowd {
   }
 
   /** The person whose body contains a point, if any. */
-  at({ x, y, z }: { x: number; y: number; z: number }, margin = 0): Walker | null {
+  at({ x, y, z }: { x: number; y: number; z: number }, margin = 0): Pedestrian | null {
     const reach = PERSON_RADIUS + margin;
 
     return (
-      this.people.find(
+      this.everybody.find(
         (person) =>
           y > person.y - margin &&
           y < person.y + person.height + margin &&
@@ -206,7 +220,7 @@ export class Crowd {
   }
 
   private keepApart(dt: number): void {
-    const { people } = this;
+    const people = this.everybody;
 
     for (const [i, a] of people.entries()) {
       for (let j = i + 1; j < people.length; j++) {

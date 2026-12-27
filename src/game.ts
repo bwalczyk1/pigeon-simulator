@@ -39,6 +39,8 @@ const SHORT_OF_DROPPINGS = 2;
 const FOOD_IN_REACH = 2;
 const RING_IN_REACH = 8;
 const LAJKONIK_IN_REACH = 12;
+/** His calls would cover it from here on. */
+const CORN_IN_REACH = 28;
 /** A course shows where it begins from this distance on. */
 const COURSE_NEARBY = 170;
 
@@ -569,6 +571,17 @@ export class Game {
 
       if (lajkonik) {
         return lajkonik;
+      }
+    }
+
+    const { seller } = life;
+
+    if (life.isThief && seller?.isOut && !seller.isSoldOut) {
+      const { x, y, z, height } = seller;
+      const corn = at("🌽", new Vector3(x, y + height + 1.6, z), CORN_IN_REACH);
+
+      if (corn) {
+        return corn;
       }
     }
 

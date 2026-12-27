@@ -29,7 +29,7 @@ export interface Landmark {
 }
 
 /** Who and what can only be met on some maps. */
-export type Attraction = "bugler" | "procession" | "carriages" | "skateboard" | "surfboard" | "christmasMarket";
+export type Attraction = "bugler" | "procession" | "carriages" | "skateboard" | "surfboard" | "cornSeller" | "christmasMarket";
 
 /** What would be out of place on any other map. */
 export interface LocalWords {
