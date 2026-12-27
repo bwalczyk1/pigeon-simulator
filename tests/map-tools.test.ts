@@ -76,6 +76,20 @@ describe("parseObj", () => {
   });
 });
 
+describe("parseObj with a material that is named more than once", () => {
+  it("puts everything with the same picture into one group", () => {
+    const faces = ["usemtl a", "f 1/1 2/1 3/1", "usemtl b", "f 2/1 3/1 4/1", "usemtl a", "f 3/1 4/1 1/1"];
+    const mesh = parseObj(encode(["v 0 0 0", "v 1 0 0", "v 1 1 0", "v 0 1 0", "vt 0 0", ...faces].join("\n")), { e: 0, n: 0, h: 0 });
+
+    expect(mesh.groups).toEqual([
+      { material: "a", start: 0, count: 6 },
+      { material: "b", start: 6, count: 3 },
+    ]);
+
+    expect([...mesh.cornerPositions]).toEqual([0, 1, 2, 2, 3, 0, 1, 2, 3]);
+  });
+});
+
 describe("parseMtl", () => {
   it("maps materials to textures", () => {
     const textures = parseMtl("newmtl tex-0\nKd 1 1 1\nmap_Kd a-0.jpg\nnewmtl tex-1\nmap_Kd a-1.jpg\n");
