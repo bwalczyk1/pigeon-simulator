@@ -1,13 +1,11 @@
 import { Color, Group, type Scene, Vector3 } from "three";
 import type { Pigeon } from "../pigeon/pigeon.ts";
 import { directionOf, type PigeonBody, type PigeonControls } from "../pigeon/pigeon-body.ts";
-import { TUNING } from "../pigeon/tuning.ts";
 import type { QualityLevel } from "../settings.ts";
 import type { SurfaceHit } from "../world/collider.ts";
 import type { PropLayout } from "../world/prop-layout.ts";
 import { isWinter } from "../world/season.ts";
 import type { World } from "../world/world.ts";
-import { BIRD_HEIGHT } from "./bird.ts";
 import { Bugler, BuglerStage } from "./bugler.ts";
 import { Carriages } from "./carriages.ts";
 import { Chase } from "./chase.ts";
@@ -121,11 +119,11 @@ export class Life {
     this.bugler = world.plan.attractions.includes("bugler") ? new Bugler() : null;
     this.ground = new Ground(world.collider);
     this.crowd = new Crowd(this.ground, MOST_PEOPLE);
-    this.flock = new Flock(this.ground, MOST_BIRDS);
+    this.flock = new Flock(this.ground, MOST_BIRDS, world.plan.species);
     this.chase = new Chase(this.ground);
     this.snowballs = new Snowballs(world.collider);
     this.stage = new BuglerStage(world.collider);
-    this.droppings = new Droppings(world.collider, (point) => this.somebodyAt(point));
+    this.droppings = new Droppings(world.collider, (point) => this.somebodyAt(point), world.plan.species.tuning.radius);
     this.group.add(this.crowd.group, this.flock.group, this.stage.group, this.rings.group, this.droppings.group);
     this.group.add(this.snowballs.group, this.parade.group, this.shadows.mesh);
     scene.add(this.group);
@@ -252,7 +250,7 @@ export class Life {
   mealFor({ body }: Pigeon): Meal | null {
     const { x, y, z } = body.position;
 
-    return body.mode === "grounded" ? (this.meals?.within(x, y - TUNING.radius, z, REACH) ?? null) : null;
+    return body.mode === "grounded" ? (this.meals?.within(x, y - body.radius, z, REACH) ?? null) : null;
   }
 
   private act(pigeon: Pigeon, { dropping }: Actions, events: LifeEvent[], dt: number): void {
@@ -406,9 +404,9 @@ export class Life {
         continue;
       }
 
-      const reach = PERSON_RADIUS * person.size + TUNING.radius;
+      const reach = PERSON_RADIUS * person.size + body.radius;
 
-      if (distance < reach && above < person.height + TUNING.radius) {
+      if (distance < reach && above < person.height + body.radius) {
         const into = pushAway(body, person, reach);
 
         if (into > POKE) {
@@ -454,7 +452,7 @@ export class Life {
     }
 
     const { position } = body;
-    const reach = bugler.radius + TUNING.radius;
+    const reach = bugler.radius + body.radius;
     const above = position.y - bugler.y;
 
     if (!bugler.isOutside || above < 0 || above > bugler.height || Math.hypot(position.x - bugler.x, position.z - bugler.z) > reach) {
@@ -479,7 +477,7 @@ export class Life {
 
     const { isOut, leader } = this.procession;
     const { position } = body;
-    const reach = leader.radius + TUNING.radius;
+    const reach = leader.radius + body.radius;
     const above = position.y - leader.y;
 
     if (!isOut || leader.scale < 0.5 || above < 0 || above > leader.height || Math.hypot(position.x - leader.x, position.z - leader.z) > reach) {
@@ -618,8 +616,8 @@ export class Life {
       // Birds in the air are too high for a shadow that would help anybody.
       if (!bird.isAirborne && bird.position.distanceTo(viewpoint) < BIRD_SHADOW_RANGE) {
         const position = bird.position.clone();
-        position.y -= BIRD_HEIGHT;
-        this.shadows.set(count++, { position, radius: 0.17, color: SHADOW });
+        position.y -= bird.height;
+        this.shadows.set(count++, { position, radius: 0.17 * bird.size, color: SHADOW });
       }
     }
 

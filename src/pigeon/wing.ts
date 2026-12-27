@@ -1,12 +1,10 @@
-import { BufferAttribute, BufferGeometry, type Color, DynamicDrawUsage, MathUtils } from "three";
-import { PALETTE } from "./palette.ts";
+import { BufferAttribute, BufferGeometry, DynamicDrawUsage, MathUtils } from "three";
 import { torsoHalfWidth } from "./shapes.ts";
+import type { BirdLook } from "./species.ts";
 
 const SPAN_STEPS = 40;
 const CHORD_STEPS = 16;
-const LENGTH = 0.31;
 const THICKNESS = 0.011;
-const FEATHERS = 7;
 
 /** Height of the shoulders above the centre of the torso. */
 export const MOUNT_HEIGHT = 0.022;
@@ -30,26 +28,15 @@ function leadingEdge(s: number): number {
 }
 
 /** Rounded feather tips along the trailing edge, deeper towards the wing tip. */
-function scallop(s: number): number {
-  return 0.84 + 0.16 * Math.abs(Math.sin(s * Math.PI * FEATHERS)) ** 0.6 * lerp(0.6, 1.3, s);
-}
-
-function chord(s: number): number {
-  return 0.155 * (1 - smoothstep(s, 0.55, 1) * 0.62) * scallop(s);
-}
-
-function colorAt(s: number, c: number): Color {
-  if (s < 0.72 && ((c > 0.38 && c < 0.5) || (c > 0.62 && c < 0.74))) {
-    return PALETTE.bar;
-  }
-
-  return s > 0.86 || c > 0.88 ? PALETTE.wingEdge : PALETTE.wing;
+function scallop(s: number, feathers: number): number {
+  return 0.84 + 0.16 * Math.abs(Math.sin(s * Math.PI * feathers)) ** 0.6 * lerp(0.6, 1.3, s);
 }
 
 /** A closed, bendable wing whose vertices are posed on the CPU every frame. */
 export class Wing {
   readonly geometry = new BufferGeometry();
   private readonly side: number;
+  private readonly look: BirdLook;
   private readonly positions: BufferAttribute;
   /** Resting place of every vertex when the wing is folded, for the right side. */
   private readonly folded: Float32Array;
@@ -57,8 +44,9 @@ export class Wing {
   private readonly rows = CHORD_STEPS + 1;
 
   /** `side` is 1 for the right wing and -1 for the left one. */
-  constructor(side: number) {
+  constructor(side: number, look: BirdLook) {
     this.side = side;
+    this.look = look;
     const sheet = this.columns * this.rows;
     const colors = new Float32Array(sheet * 2 * 3);
     this.positions = new BufferAttribute(new Float32Array(sheet * 2 * 3), 3).setUsage(DynamicDrawUsage);
@@ -68,7 +56,7 @@ export class Wing {
         for (let j = 0; j < this.rows; j++) {
           const s = i / SPAN_STEPS;
           // Undoing the feather scallops keeps the dark bars straight.
-          colorAt(s, (j / CHORD_STEPS) * scallop(s)).toArray(colors, this.vertex(layer, i, j) * 3);
+          look.wing.colorAt(s, (j / CHORD_STEPS) * scallop(s, look.wing.feathers)).toArray(colors, this.vertex(layer, i, j) * 3);
         }
       }
     }
@@ -81,7 +69,7 @@ export class Wing {
   }
 
   pose(pose: WingPose): void {
-    const step = LENGTH / SPAN_STEPS;
+    const step = this.look.wing.length / SPAN_STEPS;
     const array = this.positions.array;
     let x = 0;
     let y = 0;
@@ -90,7 +78,7 @@ export class Wing {
       const s = i / SPAN_STEPS;
       const angle = pose.shoulder + pose.bend * s;
       const front = leadingEdge(s) + pose.sweep * s * s * 0.16;
-      const depth = chord(s);
+      const depth = this.chord(s);
       const twist = pose.twist * (0.3 + 0.7 * s);
 
       for (let j = 0; j < this.rows; j++) {
@@ -126,6 +114,12 @@ export class Wing {
     this.geometry.computeVertexNormals();
   }
 
+  private chord(s: number): number {
+    const { chord, taper, feathers } = this.look.wing;
+
+    return chord * (1 - smoothstep(s, 0.55, 1) * taper) * scallop(s, feathers);
+  }
+
   /** The span runs along the flank and the chord hangs down from the back, resting on the torso. */
   private createFoldedPose(): Float32Array {
     const folded = new Float32Array(this.columns * this.rows * 3);
@@ -137,9 +131,9 @@ export class Wing {
       for (let j = 0; j < this.rows; j++) {
         const c = j / CHORD_STEPS;
         const y = 0.046 - s * 0.02 - c * drop;
-        const z = -0.075 + (0.86 * s + 0.14 * c) * 0.265;
+        const z = -0.075 + (0.86 * s + 0.14 * c) * this.look.wing.folded;
         // Tips reach past the body, where they meet above the tail.
-        const x = Math.max(torsoHalfWidth(y, z), 0.014 + 0.016 * (1 - s)) + 0.006;
+        const x = Math.max(torsoHalfWidth(this.look.torso, y, z), 0.014 + 0.016 * (1 - s)) + 0.006;
         folded.set([x, y - MOUNT_HEIGHT, z], (i * this.rows + j) * 3);
       }
     }

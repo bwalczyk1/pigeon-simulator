@@ -1,6 +1,6 @@
 import { MathUtils, Vector3 } from "three";
 import type { Collider, MovingPart, Pose } from "../world/collider.ts";
-import { TUNING } from "./tuning.ts";
+import { TUNING, type Tuning } from "./tuning.ts";
 
 export interface PigeonControls {
   /** Where the player looks; yaw 0 faces north (-z). */
@@ -36,6 +36,9 @@ export interface FlightArea {
   maxZ: number;
 }
 
+/** How fast the air rises at a place, in metres per second. */
+export type Wind = (position: Vector3) => number;
+
 /** Seconds without control after being knocked out of the air, in which the pigeon rolls over once. */
 const LIMP_TIME = 0.9;
 
@@ -44,7 +47,6 @@ export type PigeonMode = "flying" | "grounded" | "held" | "riding";
 export type PigeonEvent = { type: "landed" | "tookOff" } | { type: "bumped"; impact: number };
 
 const UP = new Vector3(0, 1, 0);
-const { flight, dive, brake, landing, takeoff, ground, bounds, gravity, radius } = TUNING;
 
 export function directionOf(yaw: number, pitch: number, target = new Vector3()): Vector3 {
   return target.set(-Math.sin(yaw) * Math.cos(pitch), Math.sin(pitch), -Math.cos(yaw) * Math.cos(pitch));
@@ -73,19 +75,29 @@ export class PigeonBody {
 
   private turnSpeed = 0;
   /** Seconds since take-off; the wings beat on their own for the first moment. */
-  private airTime = takeoff.boostTime;
+  private airTime: number;
   private stun = 0;
   private limp = 0;
   /** Direction in which it rolls over while it falls. */
   private spin = 1;
   /** What the pigeon stands on when that moves, with the place where it was during the last step. */
   private carrier: { part: MovingPart; pose: Pose } | null = null;
+  /** Carries the bird up without any effort. */
+  wind: Wind | null = null;
+  readonly tuning: Tuning;
   private readonly collider: Collider;
   private readonly area: FlightArea;
 
-  constructor(collider: Collider, area: FlightArea) {
+  constructor(collider: Collider, area: FlightArea, tuning: Tuning = TUNING) {
     this.collider = collider;
     this.area = area;
+    this.tuning = tuning;
+    this.airTime = tuning.takeoff.boostTime;
+  }
+
+  /** Of the sphere around the body, whose lowest point are the feet. */
+  get radius(): number {
+    return this.tuning.radius;
   }
 
   get speed(): number {
@@ -111,7 +123,7 @@ export class PigeonBody {
     this.stun = 0;
     this.limp = 0;
     this.turnSpeed = 0;
-    this.airTime = takeoff.boostTime;
+    this.airTime = this.tuning.takeoff.boostTime;
     this.carrier = null;
     this.mode = mode;
   }
@@ -175,6 +187,7 @@ export class PigeonBody {
 
   /** The pigeon flies up out of the hands that held it. */
   release(direction: Vector3): void {
+    const { takeoff } = this.tuning;
     this.mode = "flying";
     this.airTime = 0;
     this.pitch = 0.6;
@@ -189,7 +202,7 @@ export class PigeonBody {
 
     // Right above it, every direction is as good as any other.
     if (Math.hypot(dx, dz) > 0.08) {
-      this.yaw += angleTo(this.yaw, Math.atan2(-dx, -dz)) * (1 - Math.exp(-ground.turnRate * dt));
+      this.yaw += angleTo(this.yaw, Math.atan2(-dx, -dz)) * (1 - Math.exp(-this.tuning.ground.turnRate * dt));
     }
   }
 
@@ -198,7 +211,7 @@ export class PigeonBody {
     const { velocity } = this;
     this.limp = Math.max(0, this.limp - dt);
     this.lift = 0;
-    velocity.y -= gravity * dt;
+    velocity.y -= this.tuning.gravity * dt;
     velocity.x = MathUtils.damp(velocity.x, 0, 0.7, dt);
     velocity.z = MathUtils.damp(velocity.z, 0, 0.7, dt);
     this.pitch = MathUtils.damp(this.pitch, -0.5, 3, dt);
@@ -213,6 +226,7 @@ export class PigeonBody {
   }
 
   private fly(controls: PigeonControls, dt: number): void {
+    const { flight, dive, takeoff } = this.tuning;
     this.airTime += dt;
 
     if (this.isLimp) {
@@ -233,6 +247,7 @@ export class PigeonBody {
   }
 
   private steer(controls: PigeonControls, flapping: boolean, dt: number): void {
+    const { flight } = this.tuning;
     // Slow birds pivot faster, fast ones carve wide turns.
     const agility = MathUtils.clamp(1.4 - this.speed / 40, 0.7, 1.4);
     const maxTurn = flight.turnRate * agility;
@@ -251,6 +266,7 @@ export class PigeonBody {
   }
 
   private applyForces(controls: PigeonControls, flapping: boolean, diving: boolean, dt: number): void {
+    const { flight, dive, brake, gravity } = this.tuning;
     const { velocity } = this;
     const forward = directionOf(this.yaw, this.pitch);
     const speed = velocity.length();
@@ -295,6 +311,7 @@ export class PigeonBody {
 
   /** Wind that gently carries the pigeon back from the edge of the map. */
   private stayInside(dt: number): void {
+    const { bounds } = this.tuning;
     const { position, velocity, area } = this;
 
     const pressure = (value: number, min: number, max: number) =>
@@ -311,7 +328,10 @@ export class PigeonBody {
   }
 
   private moveAndCollide(dt: number): void {
-    const touched = this.collider.moveSphere(this.position, this.velocity.clone().multiplyScalar(dt), radius);
+    const { landing, takeoff, radius } = this.tuning;
+    const movement = this.velocity.clone();
+    movement.y += this.wind?.(this.position) ?? 0;
+    const touched = this.collider.moveSphere(this.position, movement.multiplyScalar(dt), radius);
 
     if (touched.length === 0) {
       return;
@@ -351,6 +371,7 @@ export class PigeonBody {
 
   /** Whether there is something to stand on, and not just an edge that was brushed. */
   private hasFooting(): boolean {
+    const { ground, radius } = this.tuning;
     return this.collider.groundBelow(this.position, radius + ground.dropHeight) !== null;
   }
 
@@ -365,13 +386,14 @@ export class PigeonBody {
 
     if (this.isLimp) {
       this.limp = 0;
-      this.stun = landing.stunTime;
+      this.stun = this.tuning.landing.stunTime;
     }
 
     this.events.push({ type: "landed" });
   }
 
   private walk(controls: PigeonControls, dt: number): void {
+    const { ground } = this.tuning;
     this.ride();
 
     if (controls.takeoff && !this.stunned) {
@@ -409,6 +431,7 @@ export class PigeonBody {
   }
 
   private followGround(dt: number): void {
+    const { ground, landing, takeoff, radius } = this.tuning;
     const { position, velocity } = this;
     const before = position.clone();
 
@@ -440,6 +463,7 @@ export class PigeonBody {
   }
 
   private takeOff(controls: PigeonControls): void {
+    const { takeoff } = this.tuning;
     this.mode = "flying";
     this.airTime = 0;
     this.pitch = 0.5;

@@ -56,8 +56,11 @@ export class Droppings<T> {
   private splatCount = 0;
   private readonly collider: Collider;
   private readonly personAt: (point: Vector3) => T | null;
+  private readonly bellyDepth: number;
 
-  constructor(collider: Collider, personAt: (point: Vector3) => T | null) {
+  /** `bellyDepth` is how far below its middle a bird drops something. */
+  constructor(collider: Collider, personAt: (point: Vector3) => T | null, bellyDepth = TUNING.radius) {
+    this.bellyDepth = bellyDepth;
     this.collider = collider;
     this.personAt = personAt;
     const blob = createDropping();
@@ -79,7 +82,7 @@ export class Droppings<T> {
     }
 
     const start = position.clone();
-    start.y -= TUNING.radius;
+    start.y -= this.bellyDepth;
 
     this.falling.push({
       position: start,
@@ -131,7 +134,7 @@ export class Droppings<T> {
   /** Where something released now would land; follows the same arc as `step`. */
   predict(position: Vector3, velocity: Vector3): SurfaceHit | null {
     const from = position.clone();
-    from.y -= TUNING.radius;
+    from.y -= this.bellyDepth;
     const speed = initialVelocity(velocity);
     const direction = new Vector3();
 

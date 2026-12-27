@@ -14,7 +14,6 @@ import { PhotoCamera } from "./photo/photo-camera.ts";
 import { PhotoPanel } from "./photo/photo-panel.ts";
 import { deliver, develop } from "./photo/picture.ts";
 import { Pigeon } from "./pigeon/pigeon.ts";
-import { TUNING } from "./pigeon/tuning.ts";
 import { Records } from "./records.ts";
 import { Round, type RoundKind } from "./round.ts";
 import { Settings } from "./settings.ts";
@@ -90,7 +89,7 @@ export class Game {
     this.input = new Input(canvas);
     this.freeCamera = new FreeCamera(this.camera);
     this.view = new PigeonCamera(this.camera, world.collider);
-    this.pigeon = new Pigeon(scene, world.collider, world.area);
+    this.pigeon = new Pigeon(scene, world.collider, world.area, world.plan.species);
     this.life = new Life(scene, world);
     this.hud = new Hud(ui);
     this.buttons = new TouchButtons(ui, this.input);
@@ -413,7 +412,7 @@ export class Game {
     view.turn(input, dt);
 
     if (pigeon.body.mode === "flying" || pigeon.body.mode === "riding") {
-      view.yaw -= input.axis("KeyA", "KeyD") * TUNING.flight.steerRate * dt;
+      view.yaw -= input.axis("KeyA", "KeyD") * pigeon.body.tuning.flight.steerRate * dt;
     }
 
     const controls = Pigeon.controlsFrom(input, view.yaw, view.pitch);

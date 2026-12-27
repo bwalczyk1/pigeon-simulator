@@ -53,3 +53,6 @@ export const TUNING = {
 
   bounds: { margin: 45, ceiling: 170, push: 14 },
 };
+
+/** The same for any other bird. */
+export type Tuning = typeof TUNING;

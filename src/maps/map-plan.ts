@@ -1,6 +1,7 @@
 import type { Object3D, Vector3 } from "three";
 import type { CourseSpot } from "../life/courses.ts";
 import type { FoodPlace, MealKind } from "../life/meals.ts";
+import type { Species } from "../pigeon/species.ts";
 import type { Instance } from "../props/prop-set.ts";
 import type { PropModel } from "../props/prop-model.ts";
 import type { Collider } from "../world/collider.ts";
@@ -32,6 +33,8 @@ export interface MapPlan {
   icon: string;
   /** Short name for the choice in the menu. */
   title: string;
+  /** Who the player is, and the birds around. */
+  species: Species;
   start: { position: Vector3; yaw: number };
   /** Everything the scan closed although one can go through it. */
   openings: readonly Opening[];

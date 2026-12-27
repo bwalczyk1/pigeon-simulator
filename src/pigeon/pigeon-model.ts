@@ -3,6 +3,7 @@ import { isWinter } from "../world/season.ts";
 import { createOutlineMaterial, createToonMaterial } from "../world/toon.ts";
 import { SantaHat } from "./santa-hat.ts";
 import { createEye, createHead, createLeg, createNeck, createTailFeather, createTorso } from "./shapes.ts";
+import type { BirdLook } from "./species.ts";
 import { MOUNT_HEIGHT, Wing, type WingPose } from "./wing.ts";
 
 export interface PigeonPose {
@@ -26,7 +27,7 @@ const STRIDE_LENGTH = 0.13;
 /** On a skateboard the head looks ahead while the body stands sideways. */
 const SIDEWAYS = 1.15;
 
-/** Cartoon pigeon built from simple shapes. Its front faces -z, its feet are at y = -0.12. */
+/** Cartoon bird built from simple shapes. Its front faces -z, its feet are at y = -0.12. */
 export class PigeonModel {
   readonly object = new Group();
   private readonly torso = new Group();
@@ -37,7 +38,7 @@ export class PigeonModel {
   private readonly legs: Group[] = [];
   private readonly tail = new Group();
   private readonly tailFeathers: Group[] = [];
-  private readonly wings = [new Wing(1), new Wing(-1)];
+  private readonly wings: Wing[];
   private readonly wingMounts: Group[] = [];
   private readonly wingPose: WingPose = { shoulder: 0, bend: 0, twist: 0, fold: 1, sweep: 0 };
   private readonly toon = createToonMaterial("none", 0.42);
@@ -61,16 +62,17 @@ export class PigeonModel {
   /** 0 to 1: how much the wings keep the balance when the skateboard jumps. */
   private balance = 0;
 
-  constructor() {
-    this.torsoParts = this.addPart(this.torso, createTorso());
+  constructor(look: BirdLook) {
+    this.wings = [new Wing(1, look), new Wing(-1, look)];
+    this.torsoParts = this.addPart(this.torso, createTorso(look));
     this.object.add(this.torso);
 
     this.neck.position.set(0, 0.025, -0.062);
-    this.addPart(this.neck, createNeck());
+    this.addPart(this.neck, createNeck(look));
     this.torso.add(this.neck);
 
     this.head.position.set(0, 0.095, 0);
-    this.addPart(this.head, createHead());
+    this.addPart(this.head, createHead(look));
     this.head.add(this.hat.object);
     this.neck.add(this.head);
 
@@ -78,18 +80,18 @@ export class PigeonModel {
       const eye = new Group();
       eye.position.set(side * 0.04, 0.014, -0.032);
       eye.rotation.set(0.05, side * -0.78, 0);
-      this.addPart(eye, createEye(), false);
+      this.addPart(eye, createEye(look), false);
       this.eyes.push(eye);
       this.head.add(eye);
 
       const leg = new Group();
       leg.position.set(side * 0.036, -0.056, 0.012);
-      this.addPart(leg, createLeg());
+      this.addPart(leg, createLeg(look));
       this.legs.push(leg);
       this.torso.add(leg);
     }
 
-    const feather = createTailFeather();
+    const feather = createTailFeather(look);
     this.tail.position.set(0, 0.022, 0.115);
     this.torso.add(this.tail);
 

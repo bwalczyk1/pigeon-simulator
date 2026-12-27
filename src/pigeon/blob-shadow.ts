@@ -16,7 +16,8 @@ export class BlobShadow {
   static readonly RANGE = 40;
   readonly object: Mesh<CircleGeometry, MeshBasicMaterial>;
 
-  constructor() {
+  /** `size` of the bird compared with the pigeon. */
+  constructor(size = 1) {
     const material = new MeshBasicMaterial({
       // Not marked as transparent, because those are drawn last and the shadow must come before the pigeon.
       blending: MultiplyBlending,
@@ -53,7 +54,7 @@ export class BlobShadow {
         );
     };
 
-    this.object = new Mesh(new CircleGeometry(RADIUS, 40).rotateX(-Math.PI / 2), material);
+    this.object = new Mesh(new CircleGeometry(RADIUS * size, 40).rotateX(-Math.PI / 2), material);
     this.object.renderOrder = RENDER_ORDER;
   }
 

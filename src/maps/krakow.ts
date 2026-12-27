@@ -1,6 +1,7 @@
 import { Vector3 } from "three";
 import type { CourseSpot } from "../life/courses.ts";
 import type { FoodPlace, MealKind } from "../life/meals.ts";
+import { PIGEON } from "../pigeon/species.ts";
 import { CLOTH_HALL_FOOD, CLOTH_HALL_OPENINGS, ClothHall } from "../props/cloth-hall.ts";
 import { PASSAGE_OPENINGS, Passages } from "../props/passages.ts";
 import { createRepairs, isRealCar } from "../props/szczepanski-square.ts";
@@ -35,6 +36,7 @@ export const KRAKOW: MapPlan = {
   id: "krakow-rynek",
   icon: "🥨",
   title: "Kraków",
+  species: PIGEON,
   // East side of the square, looking west at the Cloth Hall.
   start: { position: new Vector3(75, 14, 25), yaw: 1.25 },
   openings: [...CLOTH_HALL_OPENINGS, ...PASSAGE_OPENINGS],

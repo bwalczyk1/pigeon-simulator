@@ -1,8 +1,9 @@
 import { Color, Group, MathUtils, type Vector3 } from "three";
+import { PIGEON, type Species } from "../pigeon/species.ts";
 import { daylight } from "../world/shade.ts";
 import { ActorMesh, type ActorLook } from "./actor-mesh.ts";
 import { Bird } from "./bird.ts";
-import { BIRD_DEFORMATION, createBird } from "./bird-model.ts";
+import { birdDeformation, createBird } from "./bird-model.ts";
 import type { Ground, Spot } from "./ground.ts";
 import type { Meals } from "./meals.ts";
 
@@ -17,7 +18,11 @@ const PERSON_DISTANCE = 0.75;
 /** Steps between looking out for people. */
 const LOOKOUT = 12;
 
-const TINTS = ["#ffffff", "#ffffff", "#d6dae6", "#b9bccb", "#e6cdbb", "#a5a9b8", "#ffffff", "#c9d8d2"].map((tint) => new Color(tint));
+/** Young gulls are brown. */
+const TINTS: Record<Species["id"], Color[]> = {
+  pigeon: ["#ffffff", "#ffffff", "#d6dae6", "#b9bccb", "#e6cdbb", "#a5a9b8", "#ffffff", "#c9d8d2"].map((tint) => new Color(tint)),
+  gull: ["#ffffff", "#ffffff", "#ffffff", "#f2f2f2", "#ffffff", "#c4b19c"].map((tint) => new Color(tint)),
+};
 
 /** Something that may scare the birds. */
 export interface Threat {
@@ -29,14 +34,13 @@ export interface Threat {
 class Member extends Bird {
   readonly tint: Color;
 
-  constructor(random: () => number) {
-    super(random);
-    this.tint = TINTS[Math.floor(random() * TINTS.length)];
+  constructor(random: () => number, { id, size }: Species) {
+    super(random, size);
+    this.tint = TINTS[id][Math.floor(random() * TINTS[id].length)];
   }
 }
 
-const LOOK: ActorLook<Member> = {
-  deformation: BIRD_DEFORMATION,
+const LOOK: Omit<ActorLook<Member>, "deformation"> = {
   tints: {},
 
   pose(bird, matrix, motion, light) {
@@ -52,19 +56,21 @@ interface Company {
   birds: Member[];
 }
 
-/** Groups of pigeons that peck around, compete for food and scatter when somebody rushes in. */
+/** Groups of birds that peck around, compete for food and scatter when somebody rushes in. */
 export class Flock {
   readonly group = new Group();
   readonly companies: Company[] = [];
   private readonly mesh: ActorMesh<Member>;
   private readonly ground: Ground;
+  private readonly species: Species;
   private readonly random: () => number;
   private clock = 0;
 
-  constructor(ground: Ground, capacity: number, random: () => number = Math.random) {
+  constructor(ground: Ground, capacity: number, species: Species = PIGEON, random: () => number = Math.random) {
     this.ground = ground;
+    this.species = species;
     this.random = random;
-    this.mesh = new ActorMesh(createBird(), LOOK, capacity);
+    this.mesh = new ActorMesh(createBird(species.look), { ...LOOK, deformation: birdDeformation(species.look) }, capacity);
     this.group.add(this.mesh.group);
   }
 
@@ -163,7 +169,7 @@ export class Flock {
     }
 
     if (this.companies.length < wanted) {
-      const company = { home: { x: 0, y: 0, z: 0, sunny: true }, birds: Array.from({ length: GROUP_SIZE }, () => new Member(this.random)) };
+      const company = { home: { x: 0, y: 0, z: 0, sunny: true }, birds: Array.from({ length: GROUP_SIZE }, () => new Member(this.random, this.species)) };
 
       // At the start of the flight nobody notices groups appearing near by.
       if (this.arrive(company, center, meals)) {
