@@ -177,7 +177,7 @@ export const SOPOT_CHECKS: Record<string, (layout: PropLayout) => string | Promi
     const yaw = Math.atan2(-(bx - ax), -(bz - az));
     const length = Math.hypot(bx - ax, bz - az);
     const [dx, dz] = [(bx - ax) / length, (bz - az) / length];
-    start(ax + dx * 60, 1.5, az + dz * 60, yaw, 12);
+    start(ax + dx * 60, 1.9, az + dz * 60, yaw, 12);
     view.pitch = 0.04;
     let lowest = Infinity;
 
@@ -185,7 +185,8 @@ export const SOPOT_CHECKS: Record<string, (layout: PropLayout) => string | Promi
       // Back to the middle of the way whenever the gull has left it.
       const aside = (body.position.z - az) * dx - (body.position.x - ax) * dz;
       view.yaw = yaw + Math.max(-0.15, Math.min(0.15, aside * 0.15));
-      view.pitch = Math.max(-0.15, Math.min(0.15, (1.4 - body.position.y) * 0.25));
+      // In the middle between the highest waves and the beams.
+      view.pitch = Math.max(-0.15, Math.min(0.15, (1.9 - body.position.y) * 0.25));
       game.simulate(0.05, "KeyW");
       lowest = Math.min(lowest, body.speed);
     }

@@ -5,7 +5,7 @@ import type { ShoreInfo } from "./tile-format.ts";
  * Waves rolling towards the beach. Metres and seconds; `from` and `full` are the distances from the coastline between
  * which they rise, `fade` and `to` those between which they vanish out at sea.
  */
-export const SWELL = { height: 0.9, length: 18, speed: 2.5, from: 2, full: 11, fade: 36, to: 68 };
+export const SWELL = { height: 1.2, length: 20, speed: 2.7, from: 2, full: 11, fade: 36, to: 68 };
 
 /** Height of the water at a place right now. */
 export type Waves = (x: number, z: number) => number;
