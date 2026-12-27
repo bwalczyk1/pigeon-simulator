@@ -37,6 +37,13 @@ export const sopotMolo: MapConfig = {
   origin: { e: 6537100, n: 6035300, h: 0 },
   osmBounds: { south: 54.4424, west: 18.5634, north: 54.4508, east: 18.5802 },
 
+  carFree: [
+    // The squares between the hotels and the pier.
+    [[-172, -20], [-20, -20], [-20, 128], [-100, 128], [-172, 90]],
+    // Both ramps of the tunnel below the main street, and the square above it.
+    [[-250, 20], [-212, 20], [-196, 108], [-150, 230], [-200, 230], [-262, 225], [-268, 130]],
+  ],
+
   // Ten times as many triangles as in Kraków, and photographs cut into tiny pieces.
   detail: {
     textured: [{ share: 0, maxError: 0.1, pictureWeight: 100 }, { share: 0.05, maxError: 0.25, pictureWeight: 50 }],

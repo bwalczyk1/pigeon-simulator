@@ -53,7 +53,7 @@ const EDGE = new Color("#35adc6");
 /** Long pointed board whose nose points to -z, floating with its middle at the surface. */
 function createBoard(): BufferGeometry {
   const { length, width, height } = BOARD;
-  const shell = new SphereGeometry(1, 28, 12);
+  const shell = new SphereGeometry(1, 48, 24).rotateX(Math.PI / 2);
   const { position } = shell.attributes;
 
   for (let i = 0; i < position.count; i++) {
@@ -64,17 +64,21 @@ function createBoard(): BufferGeometry {
   }
 
   shell.computeVertexNormals();
-  const { normal } = shell.attributes;
-  let vertex = 0;
+  const faces = shell.toNonIndexed();
+  const corners = faces.attributes.position;
+  let corner = 0;
 
-  const painted = paint(shell, ({ x, z }) => {
-    const isAbove = normal.getY(vertex++) > 0.25;
+  // One colour for every triangle, by its middle, keeps the stripes sharp.
+  const painted = paint(faces, () => {
+    const first = Math.floor(corner++ / 3) * 3;
+    const middle = (axis: "getX" | "getY" | "getZ") => (corners[axis](first) + corners[axis](first + 1) + corners[axis](first + 2)) / 3;
+    const [x, y, z] = [middle("getX"), middle("getY"), middle("getZ")];
 
-    if (!isAbove) {
+    if (y - (z < 0 ? (z / (length / 2)) ** 4 * 0.13 : 0) < height * 0.12) {
       return EDGE;
     }
 
-    return Math.abs(x) < 0.028 || Math.abs(z - 0.42) < 0.05 || Math.abs(z - 0.55) < 0.025 ? STRIPE : DECK;
+    return Math.abs(x) < 0.035 || (z > 0.4 && z < 0.52) || (z > 0.58 && z < 0.63) ? STRIPE : DECK;
   });
 
   return join([painted, box([0.02, 0.16, 0.14], "#2d2f3a", [0, -0.19, length * 0.36])]);

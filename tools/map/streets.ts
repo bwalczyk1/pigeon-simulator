@@ -304,7 +304,9 @@ export async function buildStreets(
   // A car a little inside of a wall was in fact something leaning against it.
   const isFree = (car: FoundCar) => cornersOf(car).every(([x, z]) => space.inside.sample(x, z) > -WALL_TOLERANCE);
 
-  const cars = findCars(clutter.heights, streetFinder(osm)).filter(isFree).flatMap((car) => {
+  const mayPark = ({ x, z }: FoundCar) => !config.carFree?.some((outline) => isInside([x, z], outline));
+
+  const cars = findCars(clutter.heights, streetFinder(osm)).filter((car) => isFree(car) && mayPark(car)).flatMap((car) => {
     const cell = view.high.indexAt(car.x, car.z);
     const color = [0, 1, 2].map((channel) => view.colors[cell * 3 + channel]) as [number, number, number];
 

@@ -167,9 +167,10 @@ export async function buildTile(config: MapConfig, sheet: string): Promise<TileI
   let minY = Infinity;
   let maxY = -Infinity;
 
-  for (let i = 1; i < bare.positions.length; i += 3) {
-    minY = Math.min(minY, bare.positions[i]);
-    maxY = Math.max(maxY, bare.positions[i]);
+  // What was cut off is still among the positions, but no triangle uses it.
+  for (const point of bare.indices) {
+    minY = Math.min(minY, bare.positions[point * 3 + 1]);
+    maxY = Math.max(maxY, bare.positions[point * 3 + 1]);
   }
 
   return {

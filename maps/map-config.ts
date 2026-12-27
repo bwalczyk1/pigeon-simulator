@@ -16,6 +16,8 @@ export interface MapConfig {
   osmBounds: { south: number; west: number; north: number; east: number };
   square?: SquareConfig;
   sea?: SeaConfig;
+  /** Outlines within which nothing is a parked car, although hedges and walls there have the size of one. */
+  carFree?: [x: number, z: number][][];
   detail: DetailConfig;
 }
 

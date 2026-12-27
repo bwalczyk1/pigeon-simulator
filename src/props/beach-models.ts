@@ -1,5 +1,6 @@
-import type { BufferGeometry } from "three";
-import { ball, box, column, join, limb, lump, randomFrom, ring, turnedShape } from "./parts.ts";
+import { type BufferGeometry, Color, CylinderGeometry } from "three";
+import { paint } from "../engine/paint.ts";
+import { ball, box, column, facet, join, limb, lump, randomFrom, ring, turnedShape } from "./parts.ts";
 import type { PropModel } from "./prop-model.ts";
 
 const WHITE = "#fbf8f0";
@@ -96,20 +97,15 @@ export function createParasol(seed: number, [main, second]: [string, string]): P
   const fields = 8;
 
   const canopy = Array.from({ length: fields }, (_, i) => {
-    const color = i % 2 === 0 ? main : second;
-    const [from, to] = [i, i + 1].map((k) => (k / fields) * Math.PI * 2);
-    const middle = (from + to) / 2;
-    const [x, z] = [Math.cos(middle) * radius * 0.5, Math.sin(middle) * radius * 0.5];
+    const angle = (Math.PI * 2) / fields;
+    // Closed wedges, which have a lower side, too.
+    const lower = new CylinderGeometry(radius * 0.52, radius, 0.24, 2, 1, false, i * angle, angle).translate(0, 0.12, 0);
+    const upper = new CylinderGeometry(0.02, radius * 0.52, 0.13, 2, 1, false, i * angle, angle).translate(0, 0.305, 0);
 
-    return ball(radius * 0.52, color, [x, 0, z], [1, 0.3, 1]);
-  });
+    return [lower, upper].map((part) => paint(facet(part), new Color(i % 2 === 0 ? main : second)));
+  }).flat();
 
-  const top = join([
-    turnedShape([[0.02, 0.36], [radius * 0.55, 0.26], [radius, 0], [radius * 0.98, -0.03], [radius * 0.5, 0.2], [0.02, 0.3]], main, 16),
-    ...canopy.filter((_, i) => i % 2 === 1).map((part) => part.scale(0.9, 0.35, 0.9).translate(0, 0.13, 0)),
-    ball(0.045, WHITE, [0, 0.38, 0]),
-  ]);
-
+  const top = join([...canopy, ball(0.045, WHITE, [0, 0.39, 0])]);
   const pole = column({ bottom: 0.025, height: height + 0.3, sides: 8 }, POLE);
   const towel = box([0.85, 0.025, 1.75], second, [0.95 + random() * 0.2, 0.02, 0.1]).rotateY(random() * 0.5 - 0.25);
   const stripe = box([0.87, 0.01, 0.2], WHITE, [1, 0.045, 0.55]);
