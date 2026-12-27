@@ -20,7 +20,7 @@ import {
 } from "./open-space.ts";
 import { isInside, loadOsm, middle, type OsmObject, type Point } from "./osm.ts";
 import { findStreetProps, type StreetLayout } from "./props.ts";
-import { clearedBy, findSea, isOnPier, type Sea, showsGround, slopeIntoSea } from "./sea.ts";
+import { clearedBy, findSea, findWaterline, isOnPier, type Sea, showsGround, slopeIntoSea } from "./sea.ts";
 import { sheetBounds, tileBounds, tileKey } from "./sheets.ts";
 
 /** Roads whose surroundings are cleaned, up to the next wall. Paths in parks are left alone. */
@@ -135,6 +135,11 @@ export function findStreets(
   ]);
 
   let inside = shape.map((_, i) => {
+    if (sea && sea.offshore.data[i] > 0) {
+      // Ways of a harbour are no streets; it stays as scanned.
+      return -NOTHING_NEAR;
+    }
+
     const street = Math.max(STREET_REACH - reach.data[i], open.data[i]);
     const x = shape.x(i % shape.width);
     const z = shape.z(Math.floor(i / shape.width));
@@ -226,8 +231,12 @@ const WALL_TOLERANCE = 0.25;
 const SKY_REACH = 60;
 
 /** Direction of the nearest street, or null where nobody parks. */
-function streetFinder(osm: OsmObject[]): (x: number, z: number) => number | null {
-  const roads = osm.filter(({ tags, points }) => STREETS.test(tags.highway) && tags.area !== "yes" && points.length > 1);
+function streetFinder(osm: OsmObject[], amongPedestrians: boolean): (x: number, z: number) => number | null {
+  const roads = osm.filter(
+    ({ tags, points }) =>
+      STREETS.test(tags.highway) && tags.area !== "yes" && points.length > 1 && (amongPedestrians || tags.highway !== "pedestrian"),
+  );
+
   const lots = osm.filter(({ tags, points }) => tags.amenity === "parking" && points.length > 3);
   const markets = osm.filter(({ tags, points }) => (tags.place === "square" || tags.area === "yes") && points.length > 3);
 
@@ -297,6 +306,7 @@ export async function buildStreets(
 
   if (sea) {
     await saveField(config, "streets", "offshore", sea.offshore);
+    await saveField(config, "streets", "waterline", findWaterline(view.high, view.colors, sea.level));
   }
 
   await writeFile(join(directory, "clutter.f32"), new Uint8Array(clutter.heights.data.buffer));
@@ -304,9 +314,10 @@ export async function buildStreets(
   // A car a little inside of a wall was in fact something leaning against it.
   const isFree = (car: FoundCar) => cornersOf(car).every(([x, z]) => space.inside.sample(x, z) > -WALL_TOLERANCE);
 
-  const mayPark = ({ x, z }: FoundCar) => !config.carFree?.some((outline) => isInside([x, z], outline));
+  const carFree = [...(config.carFree ?? []), ...osm.filter(({ tags }) => tags.natural === "beach").map(({ points }) => points)];
+  const mayPark = ({ x, z }: FoundCar) => !carFree.some((outline) => isInside([x, z], outline));
 
-  const cars = findCars(clutter.heights, streetFinder(osm)).filter((car) => isFree(car) && mayPark(car)).flatMap((car) => {
+  const cars = findCars(clutter.heights, streetFinder(osm, config.carsAmongPedestrians)).filter((car) => isFree(car) && mayPark(car)).flatMap((car) => {
     const cell = view.high.indexAt(car.x, car.z);
     const color = [0, 1, 2].map((channel) => view.colors[cell * 3 + channel]) as [number, number, number];
 

@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { Grid } from "../tools/map/grid.ts";
 import type { ObjMesh } from "../tools/map/obj.ts";
 import type { OsmObject, Point } from "../tools/map/osm.ts";
-import { clearedBy, cutWater, findSea, isOnPier, showsGround, slopeIntoSea } from "../tools/map/sea.ts";
+import { clearedBy, cutWater, findSea, findWaterline, isOnPier, showsGround, slopeIntoSea } from "../tools/map/sea.ts";
 import { findStreets } from "../tools/map/streets.ts";
 
 const shape = Grid.covering({ minX: -40, maxX: 40, minZ: -20, maxZ: 20 }, 0.5);
@@ -92,19 +92,36 @@ describe("boats", () => {
 
   const heights = ({ positions, cornerPositions }: ObjMesh) => [...cornerPositions].map((point) => positions[point * 3 + 1]);
 
+  const waterline = shape.map(() => 0.2);
+
   it("rise from the water of the game", () => {
-    const boat = cutWater(plate(30, 4, 1.5, -0.4), sea.offshore, 0);
+    const boat = cutWater(plate(30, 4, 1.5, -0.4), sea.offshore, waterline, 0);
 
     expect(Math.max(...heights(boat))).toBe(1.5);
     // The hull is cut just above the surface and goes straight on below it.
     expect(Math.min(...heights(boat))).toBeCloseTo(-0.4, 5);
-    expect(heights(boat).some((y) => Math.abs(y - 0.12) < 1e-6)).toBe(true);
+    expect(heights(boat).some((y) => Math.abs(y - 0.2) < 1e-6)).toBe(true);
   });
 
   it("are not made of waves", () => {
-    expect(cutWater(plate(30, 4, -0.1), sea.offshore, 0).groups).toEqual([]);
-    expect(cutWater(plate(30, 4, 0.3), sea.offshore, 0).groups).toEqual([]);
-    expect(cutWater(plate(-30, 4, 0.3), sea.offshore, 0).cornerPositions).toHaveLength(6);
+    expect(cutWater(plate(30, 4, -0.1), sea.offshore, waterline, 0).groups).toEqual([]);
+    expect(cutWater(plate(30, 4, 0.3), sea.offshore, waterline, 0).groups).toEqual([]);
+    expect(cutWater(plate(-30, 4, 0.3), sea.offshore, waterline, 0).cornerPositions).toHaveLength(6);
+  });
+
+  it("are told from water that was scanned too high by their colours", () => {
+    const high = shape.map(() => 0.8);
+    const colors = new Float32Array(high.data.length * 3);
+
+    for (let i = 0; i < high.data.length; i++) {
+      colors.set(shape.x(i % shape.width) > 0 ? [45, 80, 78] : [210, 215, 220], i * 3);
+    }
+
+    const found = findWaterline(high, colors, 0);
+    expect(found.sample(20, 0)).toBeGreaterThan(1);
+    expect(found.sample(-20, 0)).toBeCloseTo(0.2, 5);
+    // A deck this dark, but higher than any wave
+    expect(findWaterline(high.map(() => 2), colors, 0).sample(20, 0)).toBeCloseTo(0.2, 5);
   });
 });
 

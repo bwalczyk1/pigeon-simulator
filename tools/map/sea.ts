@@ -1,7 +1,7 @@
 import type { SeaConfig } from "../../maps/map-config.ts";
 import type { ShoreInfo } from "../../src/world/tile-format.ts";
 import { cutMesh } from "./cut.ts";
-import { Grid } from "./grid.ts";
+import { blur, Grid } from "./grid.ts";
 import type { ObjMesh } from "./obj.ts";
 import { distanceField, distanceToLines } from "./open-space.ts";
 import { isInside, type OsmObject, type Point } from "./osm.ts";
@@ -18,11 +18,11 @@ const SLOPE = 0.07;
 export const DEEPEST = 1.4;
 /** Railings and lamps stick out of the outline of a pier. */
 const PIER_MARGIN = 0.8;
-/** Waves may be scanned this much higher than the water. */
-const WAVES = 0.12;
+/** Waves may be scanned this much higher than the water, and up to the second height where they look like water. */
+const WAVES = { anywhere: 0.2, seen: 1.3 };
 const KEEL = 0.4;
 /** Whatever does not rise higher than this out of the water is spray. */
-const SPRAY = 0.55;
+const SPRAY = 0.4;
 
 export interface Sea {
   level: number;
@@ -83,13 +83,30 @@ export function slopeIntoSea(ground: Grid, { level, offshore }: Sea): Grid {
   });
 }
 
-/** Cuts the scanned water off, so that boats and harbours rise from that of the game. */
-export function cutWater(mesh: ObjMesh, offshore: Grid, level: number): ObjMesh {
+/** Dark, and rather green or blue than red; sRGB from 0 to 255. */
+const looksWet = (red: number, green: number, blue: number) => red < 78 && green > red + 6 && green < 118 && blue < 118;
+
+/** Height up to which the scan shows water. Between boats it is scanned far too high in places, but it keeps its colour. */
+export function findWaterline(high: Grid, colors: Float32Array, level: number): Grid {
+  const wet = high.map((height, i) => {
+    const [red, green, blue] = colors.subarray(i * 3, i * 3 + 3);
+
+    return height < level + WAVES.seen && looksWet(red, green, blue) ? 1 : 0;
+  });
+
+  // Single dark spots belong to boats, single light ones are foam.
+  const calm = blur(wet, 2).map((share) => (share > 0.5 ? 1 : 0));
+
+  return blur(calm, 1).map((share) => level + WAVES.anywhere + (WAVES.seen - WAVES.anywhere) * share);
+}
+
+/** Cuts the scanned water off below the waterline, so that boats and harbours rise from that of the game. */
+export function cutWater(mesh: ObjMesh, offshore: Grid, waterline: Grid, level: number): ObjMesh {
   const isWater = (x: number, z: number) => offshore.sample(x, z) > SHALLOWS / 2;
 
   const dry = cutMesh(
     mesh,
-    (x, y, z) => (isWater(x, z) ? level + WAVES - y : -Infinity),
+    (x, y, z) => (isWater(x, z) ? waterline.sample(x, z) - y : -Infinity),
     // Hulls and walls go on below the surface.
     (x, _, z) => (isWater(x, z) ? level - KEEL : null),
   );

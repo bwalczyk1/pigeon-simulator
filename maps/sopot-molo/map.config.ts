@@ -37,6 +37,8 @@ export const sopotMolo: MapConfig = {
   origin: { e: 6537100, n: 6035300, h: 0 },
   osmBounds: { south: 54.4424, west: 18.5634, north: 54.4508, east: 18.5802 },
 
+  carsAmongPedestrians: false,
+
   carFree: [
     // The squares between the hotels and the pier.
     [[-172, -20], [-20, -20], [-20, 128], [-100, 128], [-172, 90]],
