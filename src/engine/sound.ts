@@ -210,6 +210,19 @@ export class Sound {
     this.tone({ type: "sawtooth", from: 262, to: 233, time: 1.1, gain: 0.22, delay: 1.08, vibrato: [11, 5.5], filter });
   }
 
+  /** Shutter of a camera, which clicks even while everything else is paused. */
+  async shutter(): Promise<void> {
+    await this.context?.resume().catch(() => {});
+    this.hiss({ from: 3800, to: 2200, time: 0.035, gain: 0.3 });
+    this.hiss({ from: 2600, to: 1500, time: 0.05, gain: 0.22, delay: 0.07 });
+
+    setTimeout(() => {
+      if (this.isPaused) {
+        this.pause();
+      }
+    }, 250);
+  }
+
   tick(): void {
     this.tone({ type: "square", from: 880, to: 880, time: 0.04, gain: 0.05 });
   }

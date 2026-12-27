@@ -36,6 +36,9 @@ export interface FlightArea {
   maxZ: number;
 }
 
+/** Seconds without control after being knocked out of the air, in which the pigeon rolls over once. */
+const LIMP_TIME = 0.9;
+
 /** "held" in somebody's hands, who decides where the pigeon is. */
 export type PigeonMode = "flying" | "grounded" | "held";
 export type PigeonEvent = { type: "landed" | "tookOff" } | { type: "bumped"; impact: number };
@@ -72,6 +75,9 @@ export class PigeonBody {
   /** Seconds since take-off; the wings beat on their own for the first moment. */
   private airTime = takeoff.boostTime;
   private stun = 0;
+  private limp = 0;
+  /** Direction in which it rolls over while it falls. */
+  private spin = 1;
   /** What the pigeon stands on when that moves, with the place where it was during the last step. */
   private carrier: { part: MovingPart; pose: Pose } | null = null;
   private readonly collider: Collider;
@@ -87,7 +93,12 @@ export class PigeonBody {
   }
 
   get stunned(): boolean {
-    return this.stun > 0;
+    return this.stun > 0 || this.isLimp;
+  }
+
+  /** Falls without being able to do anything about it. */
+  get isLimp(): boolean {
+    return this.limp > 0;
   }
 
   place(position: Vector3, yaw: number, mode: PigeonMode = "flying"): void {
@@ -98,10 +109,24 @@ export class PigeonBody {
     this.pitch = 0;
     this.roll = 0;
     this.stun = 0;
+    this.limp = 0;
     this.turnSpeed = 0;
     this.airTime = takeoff.boostTime;
     this.carrier = null;
     this.mode = mode;
+  }
+
+  /** Something hit the pigeon in the air, which now falls for a moment. */
+  knock(push: Vector3): void {
+    if (this.mode !== "flying") {
+      return;
+    }
+
+    const side = push.x * Math.cos(this.yaw) - push.z * Math.sin(this.yaw);
+    this.spin = side > 0 ? -1 : 1;
+    this.limp = LIMP_TIME;
+    this.turnSpeed = 0;
+    this.velocity.multiplyScalar(0.45).add(push);
   }
 
   step(controls: PigeonControls, dt: number): void {
@@ -145,8 +170,34 @@ export class PigeonBody {
     }
   }
 
+  /** Nothing but gravity, while the wings hang loose. */
+  private fall(dt: number): void {
+    const { velocity } = this;
+    this.limp = Math.max(0, this.limp - dt);
+    this.lift = 0;
+    velocity.y -= gravity * dt;
+    velocity.x = MathUtils.damp(velocity.x, 0, 0.7, dt);
+    velocity.z = MathUtils.damp(velocity.z, 0, 0.7, dt);
+    this.pitch = MathUtils.damp(this.pitch, -0.5, 3, dt);
+    this.roll += ((this.spin * Math.PI * 2) / LIMP_TIME) * dt;
+
+    if (this.limp === 0) {
+      this.roll = angleTo(0, this.roll);
+    }
+
+    this.stayInside(dt);
+    this.moveAndCollide(dt);
+  }
+
   private fly(controls: PigeonControls, dt: number): void {
     this.airTime += dt;
+
+    if (this.isLimp) {
+      this.fall(dt);
+
+      return;
+    }
+
     const flapping = (controls.flap || this.airTime < takeoff.boostTime) && !this.stunned;
     const diving = controls.dive && !controls.brake;
     const speed = this.speed;
@@ -287,6 +338,13 @@ export class PigeonBody {
     this.velocity.multiplyScalar(0.25).setY(0);
     this.turnSpeed = 0;
     this.lift = 0;
+    this.roll = angleTo(0, this.roll);
+
+    if (this.isLimp) {
+      this.limp = 0;
+      this.stun = landing.stunTime;
+    }
+
     this.events.push({ type: "landed" });
   }
 

@@ -39,6 +39,10 @@ export const COURSE_FAILED = "Za późno! Kółka zniknęły";
 
 export const NEAR_MISS_LABEL = "O włos!";
 
+/** What the pigeon thinks of snowballs, and of those that missed. */
+export const SNOWBALL_LABELS = ["Bęc!", "Brr!", "Śnieżka!", "Zimne!"];
+export const DODGED_LABEL = "Unik!";
+
 export function pick(choices: string[]): string {
   return choices[Math.floor(Math.random() * choices.length)];
 }

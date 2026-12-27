@@ -4,7 +4,18 @@ import { CALL } from "./life/bugler.ts";
 import type { LifeEvent } from "./life/life.ts";
 import type { Pigeon } from "./pigeon/pigeon.ts";
 import type { Hud } from "./ui/hud.ts";
-import { BUGLER_COMPLAINTS, COMPLAINTS, COURSE_FAILED, COURSE_LABELS, HIT_LABELS, NEAR_MISS_LABEL, pick, PRETZEL_COMPLAINTS } from "./ui/texts.ts";
+import {
+  BUGLER_COMPLAINTS,
+  COMPLAINTS,
+  COURSE_FAILED,
+  COURSE_LABELS,
+  DODGED_LABEL,
+  HIT_LABELS,
+  NEAR_MISS_LABEL,
+  pick,
+  PRETZEL_COMPLAINTS,
+  SNOWBALL_LABELS,
+} from "./ui/texts.ts";
 
 const POINTS_COLOR = "#ffe27a";
 /** Birds of one group leave at once; hearing a few of them is enough. */
@@ -90,6 +101,16 @@ export class Feedback {
       case "nearMiss":
         sound.whoosh();
         hud.popup(`${NEAR_MISS_LABEL} +${event.award.points}`, above(event.position, 0.3), "small", POINTS_COLOR);
+        break;
+
+      case "snowball":
+        sound.snowball(event.position);
+        hud.popup(pick(SNOWBALL_LABELS), above(event.position, 0.4), "speech");
+        break;
+
+      case "dodged":
+        sound.whoosh();
+        hud.popup(`${DODGED_LABEL} +${event.award.points}`, above(event.position, 0.3), "small", POINTS_COLOR);
         break;
 
       case "bumpedPerson":

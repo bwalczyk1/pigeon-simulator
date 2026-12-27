@@ -9,6 +9,7 @@
 import { Vector3 } from "three";
 import type { Game } from "../src/game.ts";
 import type { Meal } from "../src/life/meals.ts";
+import { CHILD_SIZE } from "../src/life/person.ts";
 import { passageWays } from "../src/props/passages.ts";
 import { ROUND_TIME } from "../src/round.ts";
 import type { PropLayout } from "../src/world/prop-layout.ts";
@@ -563,6 +564,50 @@ const CHECKS: Record<string, (layout: PropLayout) => string | Promise<string>> =
     expect(flying === company!.birds.length, `${flying} fly`);
 
     return `${flying} of ${company!.birds.length}`;
+  },
+
+  "6h children throw snowballs in winter, and a hit makes the pigeon fall"() {
+    const { settings } = game;
+    const wasWinter = settings.get("christmas");
+
+    /** Hovers in front of one child after the other; returns how many balls flew and how far the pigeon fell. */
+    const hover = (isWinter: boolean) => {
+      settings.set("christmas", isWinter);
+      start(75, 5, 25);
+      game.simulate(0.1);
+      let thrown = 0;
+      let drop = 0;
+
+      for (let step = 0; step < 60 * 40 && drop === 0; step++) {
+        const before = life.snowballs.balls.length;
+        const children = life.crowd.people.filter(({ size }) => size < CHILD_SIZE);
+        const child = children[Math.floor(step / 240) % children.length];
+
+        if (!body.isLimp) {
+          body.velocity.set(0, 0, 0);
+          body.position.set(child.x - Math.sin(child.yaw) * 5, child.y + 4, child.z - Math.cos(child.yaw) * 5);
+        }
+
+        game.simulate(1 / 60);
+        thrown += Number(life.snowballs.balls.length > before);
+
+        if (body.isLimp) {
+          const from = body.position.y;
+          game.simulate(0.7, "KeyW");
+          drop = from - body.position.y;
+        }
+      }
+
+      return { thrown, drop };
+    };
+
+    const winter = hover(true);
+    const day = hover(false);
+    settings.set("christmas", wasWinter);
+    expect(winter.thrown > 0 && winter.drop > 1.2, `${winter.thrown} thrown, fell ${winter.drop.toFixed(1)} m`);
+    expect(day.thrown === 0 && day.drop === 0, `${day.thrown} thrown by day`);
+
+    return `hit by ball ${winter.thrown}, fell ${winter.drop.toFixed(1)} m; none by day`;
   },
 
   "6g the Christmas market is there in winter only"() {

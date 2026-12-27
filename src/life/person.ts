@@ -22,7 +22,7 @@ const LARGEST_NUDGE = 0.7;
 /** Metres that get people out of the way of a carriage. */
 const STEP_ASIDE = 2.6;
 
-type Mood = "walking" | "standing" | "shocked" | "fleeing" | "chasing" | "holding";
+type Mood = "walking" | "standing" | "shocked" | "fleeing" | "chasing" | "holding" | "throwing";
 
 const { damp, lerp } = MathUtils;
 
@@ -74,6 +74,10 @@ export class Person {
 
   get isChasing(): boolean {
     return this.mood === "chasing";
+  }
+
+  get isThrowing(): boolean {
+    return this.mood === "throwing";
   }
 
   /** The place on the paving from which ways start. */
@@ -139,6 +143,14 @@ export class Person {
     this.yaw += angleTo(this.yaw, Math.atan2(this.x - x, this.z - z)) * 0.2;
   }
 
+  /** Stands still with something to throw above the head. */
+  aimAt({ x, z }: { x: number; z: number }): void {
+    this.mood = "throwing";
+    this.timer = Infinity;
+    this.way = [];
+    this.yaw += angleTo(this.yaw, Math.atan2(this.x - x, this.z - z)) * 0.3;
+  }
+
   /** Runs with outstretched arms. */
   runAlong(way: Spot[]): void {
     this.mood = "chasing";
@@ -159,9 +171,9 @@ export class Person {
     return true;
   }
 
-  /** Ends a chase. */
+  /** Ends a chase or a throw. */
   rest(): void {
-    if (this.mood === "chasing" || this.mood === "holding") {
+    if (this.mood === "chasing" || this.mood === "holding" || this.mood === "throwing") {
       this.mood = "standing";
       this.timer = 1.5 + this.random() * 2;
       this.way = [];
@@ -189,9 +201,9 @@ export class Person {
       this.follow(ground, speed * dt);
     }
 
-    const alarmed = this.mood === "shocked" || this.mood === "fleeing" || this.ducking > 0;
+    const armsUp = this.mood === "shocked" || this.mood === "fleeing" || this.mood === "throwing" || this.ducking > 0;
     const reaching = this.mood === "chasing" || this.mood === "holding";
-    this.panic = damp(this.panic, alarmed ? 1 : reaching ? REACHING : 0, alarmed || reaching ? 14 : 4, dt);
+    this.panic = damp(this.panic, armsUp ? 1 : reaching ? REACHING : 0, armsUp || reaching ? 14 : 4, dt);
     this.splat = damp(this.splat, this.dirty > 0 ? 1 : 0, this.dirty > 0 ? 9 : 0.8, dt);
     this.walk = damp(this.walk, speed > 0 && this.way.length > 0 ? Math.min(1.5, speed / 1.1) : 0, 8, dt);
     this.stride += (Math.max(speed, 0.2) / (STEP_LENGTH * this.size)) * Math.PI * dt;

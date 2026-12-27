@@ -2,7 +2,7 @@ import { MathUtils, Quaternion, type Scene, Vector3 } from "three";
 import { CLICK, type Input, TOUCH } from "../engine/input.ts";
 import type { Collider } from "../world/collider.ts";
 import { BlobShadow } from "./blob-shadow.ts";
-import { type FlightArea, IDLE_CONTROLS, PigeonBody, type PigeonControls } from "./pigeon-body.ts";
+import { angleTo, type FlightArea, IDLE_CONTROLS, PigeonBody, type PigeonControls } from "./pigeon-body.ts";
 import { PigeonModel } from "./pigeon-model.ts";
 import { TUNING } from "./tuning.ts";
 
@@ -49,9 +49,11 @@ export class Pigeon {
     return this.model.beats;
   }
 
-  /** Bank angle as drawn. */
+  /** Bank angle as drawn; nobody wants to look at the world while it turns over. */
   get roll(): number {
-    return this.model.object.rotation.z;
+    const { z } = this.model.object.rotation;
+
+    return this.body.isLimp ? Math.sin(z) : z;
   }
 
   place(position: Vector3, yaw: number): void {
@@ -115,7 +117,8 @@ export class Pigeon {
     model.object.rotation.set(
       MathUtils.lerp(previous.pitch, body.pitch, alpha),
       MathUtils.lerp(previous.yaw, body.yaw, alpha),
-      MathUtils.lerp(previous.roll, body.roll, alpha),
+      // Rolling over ends where it began.
+      previous.roll + angleTo(previous.roll, body.roll) * alpha,
     );
 
     if (grounded) {
@@ -127,8 +130,8 @@ export class Pigeon {
       {
         grounded,
         flapping: (this.controls.flap && !body.stunned) || body.mode === "held",
-        diving: this.controls.dive && !this.controls.brake,
-        braking: this.controls.brake,
+        diving: (this.controls.dive && !this.controls.brake) || body.isLimp,
+        braking: this.controls.brake && !body.isLimp,
         takingOff: this.sinceTakeoff < TAKEOFF_POSE_TIME,
         speed: body.speed,
         pitch: body.pitch,

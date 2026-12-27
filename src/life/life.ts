@@ -23,6 +23,7 @@ import { litterAt, type Meal, Meals, mealSources, REACH } from "./meals.ts";
 import { PERSON_RADIUS } from "./person.ts";
 import { PRETZEL } from "./person-model.ts";
 import { type Award, COURSE, ESCAPE, MEAL, NEAR_MISS, Score, type Target } from "./score.ts";
+import { Snowballs } from "./snowballs.ts";
 import { Stamina } from "./stamina.ts";
 
 const MOST_PEOPLE = 160;
@@ -56,6 +57,8 @@ export type LifeEvent =
   | { type: "nearMiss"; position: Vector3; award: Award }
   | { type: "bumpedPerson"; position: Vector3 }
   | { type: "caught"; position: Vector3 }
+  | { type: "snowball"; position: Vector3 }
+  | { type: "dodged"; position: Vector3; award: Award }
   | { type: "lostPretzel"; position: Vector3; person: Pedestrian }
   | { type: "birdLeft"; position: Vector3 }
   | { type: "callStarted"; position: Vector3 }
@@ -76,6 +79,7 @@ export class Life {
   readonly flock: Flock;
   readonly bugler = new Bugler();
   readonly chase: Chase;
+  readonly snowballs: Snowballs;
   readonly droppings: Droppings<Pedestrian | Bugler>;
   readonly score = new Score();
   readonly stamina = new Stamina();
@@ -102,9 +106,11 @@ export class Life {
     this.crowd = new Crowd(this.ground, MOST_PEOPLE);
     this.flock = new Flock(this.ground, MOST_BIRDS);
     this.chase = new Chase(this.ground);
+    this.snowballs = new Snowballs(world.collider);
     this.stage = new BuglerStage(world.collider);
     this.droppings = new Droppings(world.collider, (point) => this.somebodyAt(point));
-    this.group.add(this.crowd.group, this.flock.group, this.stage.group, this.rings.group, this.droppings.group, this.shadows.mesh);
+    this.group.add(this.crowd.group, this.flock.group, this.stage.group, this.rings.group, this.droppings.group);
+    this.group.add(this.snowballs.group, this.shadows.mesh);
     scene.add(this.group);
 
     void world.square?.layout.then((layout) => {
@@ -122,6 +128,7 @@ export class Life {
     this.droppings.clear();
     this.bugler.reset();
     this.chase.reset();
+    this.snowballs.reset();
     this.courses?.reset();
     this.untilDrop = 0;
   }
@@ -129,6 +136,7 @@ export class Life {
   /** Lets everybody find a new place, because something else stands on the square now. */
   resettle(): void {
     this.started = false;
+    this.snowballs.reset();
   }
 
   /** `actions` is null while the player is not playing. */
@@ -177,6 +185,7 @@ export class Life {
       this.act(pigeon, actions, events, dt);
       this.meetPeople(pigeon, events);
       this.meetChild(pigeon, actions.tugging, events, dt);
+      this.dodge(pigeon, events, dt);
       this.meetBugler(pigeon, events);
 
       this.flyCourse(position, events, dt);
@@ -204,6 +213,7 @@ export class Life {
     this.carriages?.render(viewpoint, level.contourDistance);
     this.aimAt = aiming && body.mode === "flying" && this.stamina.droppings > 0 ? this.aim(pigeon) : null;
     this.droppings.render(alpha, this.aimAt);
+    this.snowballs.render(alpha);
     this.drawShadows(viewpoint);
   }
 
@@ -381,6 +391,17 @@ export class Life {
       events.push({ type: "caught", position });
     } else if (event === "escaped") {
       events.push({ type: "nearMiss", position, award: this.score.add(ESCAPE) });
+    }
+  }
+
+  /** Where there is snow, children make balls of it. */
+  private dodge({ body }: Pigeon, events: LifeEvent[], dt: number): void {
+    if (!isWinter()) {
+      return;
+    }
+
+    for (const { type, position } of this.snowballs.step(body, this.crowd.people, dt)) {
+      events.push(type === "hit" ? { type: "snowball", position } : { type, position, award: this.score.add(NEAR_MISS) });
     }
   }
 
