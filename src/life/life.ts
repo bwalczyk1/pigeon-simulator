@@ -1,6 +1,6 @@
 import { Color, Group, type Scene, Vector3 } from "three";
 import type { Pigeon } from "../pigeon/pigeon.ts";
-import { directionOf, type PigeonBody } from "../pigeon/pigeon-body.ts";
+import { directionOf, type PigeonBody, type PigeonControls } from "../pigeon/pigeon-body.ts";
 import { TUNING } from "../pigeon/tuning.ts";
 import { CLOTH_HALL_FOOD } from "../props/cloth-hall.ts";
 import type { QualityLevel } from "../settings.ts";
@@ -22,7 +22,8 @@ import { Ground } from "./ground.ts";
 import { litterAt, type Meal, Meals, mealSources, REACH } from "./meals.ts";
 import { PERSON_RADIUS } from "./person.ts";
 import { PRETZEL } from "./person-model.ts";
-import { type Award, COURSE, ESCAPE, MEAL, NEAR_MISS, Score, type Target } from "./score.ts";
+import { type Award, COURSE, ESCAPE, MEAL, NEAR_MISS, Score, type Target, TRICK } from "./score.ts";
+import { type SkateEvent, Skateboard, type Trick } from "./skateboard.ts";
 import { Snowballs } from "./snowballs.ts";
 import { Stamina } from "./stamina.ts";
 
@@ -60,6 +61,8 @@ export type LifeEvent =
   | { type: "snowball"; position: Vector3 }
   | { type: "dodged"; position: Vector3; award: Award }
   | { type: "lostPretzel"; position: Vector3; person: Pedestrian }
+  | { type: "trick"; trick: Trick; position: Vector3; award: Award }
+  | Exclude<SkateEvent, { type: "trick" }>
   | { type: "birdLeft"; position: Vector3 }
   | { type: "callStarted"; position: Vector3 }
   | { type: "ringPassed"; index: number; position: Vector3; award: Award }
@@ -71,6 +74,8 @@ export interface Actions {
   dropping: boolean;
   /** Trying to get out of somebody's hands. */
   tugging: boolean;
+  /** For a skateboard, if there is one below the feet. */
+  controls: PigeonControls;
 }
 
 /** Everything alive around the player, and what the player does with it. */
@@ -88,6 +93,8 @@ export class Life {
   courses: Courses | null = null;
   private readonly rings = new CourseRings();
   carriages: Carriages | null = null;
+  /** Known as soon as the ground below it is, and not there in winter. */
+  skateboard: Skateboard | null = null;
   private readonly group = new Group();
   private readonly stage: BuglerStage;
   private readonly shadows = new Decals("shadow", MOST_PEOPLE + MOST_BIRDS + 8);
@@ -129,6 +136,7 @@ export class Life {
     this.bugler.reset();
     this.chase.reset();
     this.snowballs.reset();
+    this.skateboard?.reset();
     this.courses?.reset();
     this.untilDrop = 0;
   }
@@ -152,6 +160,12 @@ export class Life {
     if (!this.carriages) {
       this.carriages = new Carriages(this.world.collider, this.ground);
       this.group.add(this.carriages.group);
+    }
+
+    if (!this.skateboard) {
+      this.skateboard = new Skateboard(this.world.collider);
+      this.skateboard.reset();
+      this.group.add(this.skateboard.group);
     }
 
     if (!this.started) {
@@ -186,6 +200,7 @@ export class Life {
       this.meetPeople(pigeon, events);
       this.meetChild(pigeon, actions.tugging, events, dt);
       this.dodge(pigeon, events, dt);
+      this.skate(pigeon, actions.controls, events, dt);
       this.meetBugler(pigeon, events);
 
       this.flyCourse(position, events, dt);
@@ -214,6 +229,7 @@ export class Life {
     this.aimAt = aiming && body.mode === "flying" && this.stamina.droppings > 0 ? this.aim(pigeon) : null;
     this.droppings.render(alpha, this.aimAt);
     this.snowballs.render(alpha);
+    this.skateboard?.render(alpha, !isWinter());
     this.drawShadows(viewpoint);
   }
 
@@ -392,6 +408,22 @@ export class Life {
     } else if (event === "escaped") {
       events.push({ type: "nearMiss", position, award: this.score.add(ESCAPE) });
     }
+  }
+
+  private skate(pigeon: Pigeon, controls: PigeonControls, events: LifeEvent[], dt: number): void {
+    const board = this.skateboard!;
+
+    if (isWinter()) {
+      board.abandon(pigeon.body);
+
+      return;
+    }
+
+    for (const event of board.step(pigeon.body, controls, dt)) {
+      events.push(event.type === "trick" ? { ...event, award: this.score.add(TRICK) } : event);
+    }
+
+    pigeon.skating = board.isRidden ? { pushing: board.isPushing, airborne: board.isAirborne } : null;
   }
 
   /** Where there is snow, children make balls of it. */

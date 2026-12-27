@@ -1,4 +1,5 @@
 import type { Target } from "../life/score.ts";
+import type { Trick } from "../life/skateboard.ts";
 
 /** What appears above something that was hit. */
 export const HIT_LABELS: Record<Target, string[]> = {
@@ -42,6 +43,11 @@ export const NEAR_MISS_LABEL = "O włos!";
 /** What the pigeon thinks of snowballs, and of those that missed. */
 export const SNOWBALL_LABELS = ["Bęc!", "Brr!", "Śnieżka!", "Zimne!"];
 export const DODGED_LABEL = "Unik!";
+
+/** On the skateboard */
+export const MOUNTED_LABEL = "Deskorolka!";
+export const TRICK_LABELS: Record<Trick, string[]> = { bench: ["Ławka zaliczona!", "Ollie!", "Stylowo!"], fountain: ["Plusk!", "Skok do fontanny!"] };
+export const CRASH_LABELS = ["Gleba!", "Auć!"];
 
 export function pick(choices: string[]): string {
   return choices[Math.floor(Math.random() * choices.length)];

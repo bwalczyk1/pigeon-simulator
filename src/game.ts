@@ -302,7 +302,10 @@ export class Game {
     world.update(camera.position, renderer.domElement.height, isPhoto ? 0 : Math.min(frameDt, 0.1));
     this.life.render(camera.position, pigeon, playing, share, level, lifeDt);
     renderer.render(this.scene, camera);
-    this.sound.update(camera.position, view.yaw, playing ? body.speed : 0, camera.position.y);
+    const { skateboard } = this.life;
+    const isRolling = playing && skateboard !== null && body.mode === "riding" && !skateboard.isAirborne;
+    this.sound.update(camera.position, view.yaw, playing && body.mode !== "riding" ? body.speed : 0, camera.position.y);
+    this.sound.roll(isRolling ? skateboard.speed : 0);
     this.updateInterface(frameDt);
 
     if (playing && this.settings.get("quality") === "auto" && world.isSolid && this.resolution.update(frameDt)) {
@@ -412,16 +415,17 @@ export class Game {
 
     view.turn(input, dt);
 
-    if (pigeon.body.mode === "flying") {
+    if (pigeon.body.mode === "flying" || pigeon.body.mode === "riding") {
       view.yaw -= input.axis("KeyA", "KeyD") * TUNING.flight.steerRate * dt;
     }
 
-    pigeon.step(Pigeon.controlsFrom(input, view.yaw, view.pitch), this.life.mealFor(pigeon), dt);
+    const controls = Pigeon.controlsFrom(input, view.yaw, view.pitch);
+    pigeon.step(controls, this.life.mealFor(pigeon), dt);
 
     // A quick tap may begin and end between two steps.
     const dropping = input.isHeld(...DROP_KEYS) || input.wasPressed(...DROP_KEYS);
 
-    return { dropping, tugging: input.wasPressed("Space", CLICK) };
+    return { dropping, tugging: input.wasPressed("Space", CLICK), controls };
   }
 
   private count(dt: number): void {
@@ -475,7 +479,7 @@ export class Game {
     }
 
     this.menu.setProgress(Math.min(1, this.world.collisionTiles / TILES_TO_START));
-    this.buttons.update(playing && input.usesTouch, mode === "grounded");
+    this.buttons.update(playing && input.usesTouch, mode);
 
     if (playing) {
       this.hud.update(this.hudState(eating, frameDt), this.camera, frameDt);

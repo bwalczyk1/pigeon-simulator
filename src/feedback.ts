@@ -9,12 +9,15 @@ import {
   COMPLAINTS,
   COURSE_FAILED,
   COURSE_LABELS,
+  CRASH_LABELS,
   DODGED_LABEL,
   HIT_LABELS,
+  MOUNTED_LABEL,
   NEAR_MISS_LABEL,
   pick,
   PRETZEL_COMPLAINTS,
   SNOWBALL_LABELS,
+  TRICK_LABELS,
 } from "./ui/texts.ts";
 
 const POINTS_COLOR = "#ffe27a";
@@ -111,6 +114,34 @@ export class Feedback {
       case "dodged":
         sound.whoosh();
         hud.popup(`${DODGED_LABEL} +${event.award.points}`, above(event.position, 0.3), "small", POINTS_COLOR);
+        break;
+
+      case "mounted":
+        sound.clack();
+        hud.popup(MOUNTED_LABEL, above(event.position, 0.4), "speech");
+        break;
+
+      case "ollie":
+      case "rolled":
+        sound.clack();
+        break;
+
+      case "trick":
+        if (event.trick === "fountain") {
+          sound.splash();
+        } else {
+          sound.clack();
+        }
+
+        hud.popup(`+${event.award.points} ${pick(TRICK_LABELS[event.trick])}`, above(event.position, 0.5), "points", POINTS_COLOR);
+        break;
+
+      case "crashed":
+        sound.bump();
+        hud.popup(pick(CRASH_LABELS), above(event.position, 0.4), "speech");
+        break;
+
+      case "left":
         break;
 
       case "bumpedPerson":

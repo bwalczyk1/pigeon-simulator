@@ -39,8 +39,8 @@ export interface FlightArea {
 /** Seconds without control after being knocked out of the air, in which the pigeon rolls over once. */
 const LIMP_TIME = 0.9;
 
-/** "held" in somebody's hands, who decides where the pigeon is. */
-export type PigeonMode = "flying" | "grounded" | "held";
+/** "held" in somebody's hands and "riding" on a skateboard, which decide where the pigeon is. */
+export type PigeonMode = "flying" | "grounded" | "held" | "riding";
 export type PigeonEvent = { type: "landed" | "tookOff" } | { type: "bumped"; impact: number };
 
 const UP = new Vector3(0, 1, 0);
@@ -148,6 +148,29 @@ export class PigeonBody {
     this.turnSpeed = 0;
     this.pitch = 0;
     this.roll = 0;
+  }
+
+  /** A skateboard carries the pigeon to a place. */
+  standOnBoard(position: Vector3, yaw: number, velocity: Vector3): void {
+    this.mode = "riding";
+    this.position.copy(position);
+    this.velocity.copy(velocity);
+    this.yaw = yaw;
+    this.turnSpeed = 0;
+    this.pitch = 0;
+    this.roll = 0;
+    this.lift = 0;
+    this.surfaceNormal.copy(UP);
+  }
+
+  /** Gets off something and into the air. */
+  leap(velocity: Vector3): void {
+    this.mode = "flying";
+    this.airTime = 0;
+    this.yaw = Math.atan2(-velocity.x, -velocity.z);
+    this.pitch = 0.4;
+    this.velocity.copy(velocity);
+    this.events.push({ type: "tookOff" });
   }
 
   /** The pigeon flies up out of the hands that held it. */

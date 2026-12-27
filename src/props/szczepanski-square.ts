@@ -13,6 +13,9 @@ const WATER = "#5fb0c6";
 const SHALLOW = "#7cc3d2";
 const BASIN = { radius: 4.5, rim: 0.45, height: 0.46, water: 0.34 };
 
+/** Where the basin is, and how far its water reaches. */
+export const BASIN_PLACE = { x: -151.6, z: -258.6, radius: BASIN.radius - BASIN.rim };
+
 /** Low round basin with a nozzle in the middle and smaller ones around it. */
 function createBasin(): PropModel {
   const { radius, rim, height, water } = BASIN;
@@ -58,6 +61,6 @@ function createHedge(): PropModel {
 
 /** Our own models that repair the square. */
 export const createRepairs = (): { model: PropModel; at: Turned }[] => [
-  { model: createBasin(), at: { x: -151.6, y: 0.2, z: -258.6, yaw: 0 } },
+  { model: createBasin(), at: { x: BASIN_PLACE.x, y: 0.2, z: BASIN_PLACE.z, yaw: 0 } },
   { model: createHedge(), at: { x: -148.5, y: 0.2, z: -264.9, yaw: 0.74 } },
 ];

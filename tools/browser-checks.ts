@@ -11,6 +11,7 @@ import type { Game } from "../src/game.ts";
 import type { Meal } from "../src/life/meals.ts";
 import { CHILD_SIZE } from "../src/life/person.ts";
 import { passageWays } from "../src/props/passages.ts";
+import { BASIN_PLACE } from "../src/props/szczepanski-square.ts";
 import { ROUND_TIME } from "../src/round.ts";
 import type { PropLayout } from "../src/world/prop-layout.ts";
 
@@ -631,6 +632,71 @@ const CHECKS: Record<string, (layout: PropLayout) => string | Promise<string>> =
       return `${market.stalls.length} stalls, landed on one, ${won} points for the tree, gone by day`;
     } finally {
       settings.set("christmas", chosen);
+    }
+  },
+
+  "6j the skateboard gets into the fountain, out of it and onto a bench"(layout) {
+    const { settings } = game;
+    const wasWinter = settings.get("christmas");
+    settings.set("christmas", false);
+
+    try {
+      start(-143, 3, -262);
+      game.simulate(0.1);
+      const board = life.skateboard!;
+      body.place(board.position.clone().setY(board.position.y + 0.12), 0, "grounded");
+      game.simulate(0.05);
+      expect(body.mode === "riding", `${body.mode} on the board`);
+      const { points } = life.score;
+
+      /** Rides towards a place until something is true. */
+      const ride = (x: number, z: number, isThere: () => boolean, seconds = 12) => {
+        for (let time = 0; time < seconds && !isThere(); time += 1 / 60) {
+          view.yaw = Math.atan2(board.position.x - x, board.position.z - z);
+          game.simulate(1 / 60, "KeyW");
+        }
+
+        expect(isThere(), `stuck at ${board.position.x.toFixed(1)}, ${board.position.z.toFixed(1)} on the way to ${x}, ${z}, ${body.mode}`);
+      };
+
+      const fromMiddle = () => Math.hypot(board.position.x - BASIN_PLACE.x, board.position.z - BASIN_PLACE.z);
+      const isAt = (x: number, z: number, near = 0.8) => () => Math.hypot(board.position.x - x, board.position.z - z) < near;
+      const isRolling = () => !board.isAirborne;
+      const { y } = board.position;
+
+      ride(-140, -257.5, isAt(-140, -257.5));
+      ride(-151, -256.8, () => fromMiddle() < 5.3);
+      game.simulate(1 / 60, "KeyW", "Space");
+      ride(-160, -257.6, isRolling);
+      const depth = board.position.y - y;
+      expect(fromMiddle() < BASIN_PLACE.radius && depth > 0.2, `${fromMiddle().toFixed(1)} m from the middle, ${depth.toFixed(2)} m high`);
+      ride(-164, -258.4, () => board.position.x < BASIN_PLACE.x - 2.4);
+      game.simulate(1 / 60, "KeyW", "Space");
+      ride(-164, -258.4, isRolling);
+      expect(fromMiddle() > 4.4 && body.mode === "riding", `${fromMiddle().toFixed(1)} m from the middle after the second jump`);
+
+      const [bench] = layout.benches.filter(({ x, z }) => Math.hypot(x + 157.9, z + 239.4) < 0.5);
+      ride(-146, bench.z, isAt(-146, bench.z));
+      ride(bench.x + 3, bench.z, () => board.position.x < bench.x + 5.5);
+      ride(bench.x - 20, bench.z, () => board.position.x < bench.x + 2.4);
+      game.simulate(1 / 60, "KeyW", "Space");
+      ride(bench.x - 20, bench.z, isRolling);
+      const height = board.position.y - bench.y;
+      expect(height > 0.4 && height < 0.55, `${height.toFixed(2)} m high beside the bench`);
+      const won = life.score.points - points;
+
+      game.simulate(1 / 60, "Space");
+      game.simulate(0.1);
+      game.simulate(1 / 60, "Space");
+      expect((body.mode as string) === "flying", body.mode);
+      settings.set("christmas", true);
+      game.simulate(0.1);
+      game.render(1, 1 / 60);
+      expect(!board.group.visible, "there in winter");
+
+      return `in and out of the fountain, onto a bench, ${won} points, flew away; not there in winter`;
+    } finally {
+      settings.set("christmas", wasWinter);
     }
   },
 

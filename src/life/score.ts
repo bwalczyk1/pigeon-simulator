@@ -23,6 +23,8 @@ export const NEAR_MISS = 15;
 /** For taking off right in front of the hands of a child. */
 export const ESCAPE = 30;
 export const MEAL = 5;
+/** For jumping onto something with the skateboard. */
+export const TRICK = 40;
 
 export interface Award {
   points: number;

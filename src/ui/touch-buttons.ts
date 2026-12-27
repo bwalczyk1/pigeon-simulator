@@ -1,4 +1,5 @@
 import type { Input } from "../engine/input.ts";
+import type { PigeonMode } from "../pigeon/pigeon-body.ts";
 import { element } from "./elements.ts";
 
 interface TouchButton {
@@ -9,13 +10,15 @@ interface TouchButton {
 }
 
 /** Shown while flying, on the ground or always. */
-const BUTTONS: Record<"flying" | "grounded" | "always" | "corner", TouchButton[]> = {
+const BUTTONS: Record<"flying" | "grounded" | "riding" | "always" | "corner", TouchButton[]> = {
   flying: [
     { code: "KeyS", label: "Ląduj", icon: "🛬", className: "brake" },
     { code: "ShiftLeft", label: "Nurkuj", icon: "⤵", className: "dive" },
   ],
 
   grounded: [{ code: "ShiftLeft", label: "Biegnij", icon: "💨", className: "run" }],
+
+  riding: [{ code: "KeyS", label: "Hamuj", icon: "🛑", className: "brake" }],
 
   always: [{ code: "KeyQ", label: "Bomba", icon: "💩", className: "drop" }],
 
@@ -46,10 +49,11 @@ export class TouchButtons {
     parent.append(this.root);
   }
 
-  update(visible: boolean, grounded: boolean): void {
+  update(visible: boolean, mode: PigeonMode): void {
     this.toggle(this.root, visible);
-    this.toggle(this.groups.get("flying")!, visible && !grounded);
-    this.toggle(this.groups.get("grounded")!, visible && grounded);
+    this.toggle(this.groups.get("flying")!, visible && (mode === "flying" || mode === "held"));
+    this.toggle(this.groups.get("grounded")!, visible && mode === "grounded");
+    this.toggle(this.groups.get("riding")!, visible && mode === "riding");
   }
 
   private create({ code, label, icon, className }: TouchButton): HTMLElement {

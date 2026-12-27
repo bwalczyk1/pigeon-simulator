@@ -41,6 +41,7 @@ export class Sound {
   private master!: GainNode;
   private noise!: AudioBuffer;
   private wind!: { gain: GainNode; filter: BiquadFilterNode };
+  private wheels!: { gain: GainNode; filter: BiquadFilterNode };
   private crowd!: GainNode;
   private trumpet!: Trumpet;
   /** Where the trumpet is played. */
@@ -162,6 +163,25 @@ export class Sound {
     this.tone({ type: "sine", from: 260, to: 70, time: 0.13, gain: 0.35 }, at);
   }
 
+  /** Wood and wheels on stone. */
+  clack(): void {
+    this.tone({ type: "triangle", from: 420, to: 190, time: 0.05, gain: 0.24 });
+    this.hiss({ from: 2100, to: 900, time: 0.05, gain: 0.2 });
+  }
+
+  splash(): void {
+    this.hiss({ from: 700, to: 2600, time: 0.3, gain: 0.4, q: 0.8 });
+    this.tone({ type: "sine", from: 300, to: 120, time: 0.16, gain: 0.2 });
+  }
+
+  /** Call once per frame: wheels on paving, silent at 0. */
+  roll(speed: number): void {
+    if (this.context) {
+      this.wheels.gain.gain.setTargetAtTime(Math.min(1, Math.abs(speed) / 7) * 0.2, this.context.currentTime, 0.05);
+      this.wheels.filter.frequency.setTargetAtTime(180 + Math.abs(speed) * 60, this.context.currentTime, 0.05);
+    }
+  }
+
   /** A dull thud of snow. */
   snowball(at: Vector3): void {
     this.hiss({ from: 1100, to: 300, time: 0.14, gain: 0.5, type: "lowpass" }, at);
@@ -278,6 +298,7 @@ export class Sound {
     };
 
     this.wind = loop("bandpass", 300, 0.6);
+    this.wheels = loop("lowpass", 200, 1.2);
     // Voices of many people melt into something like this.
     const murmur = loop("bandpass", 420, 1.1);
     this.crowd = murmur.gain;

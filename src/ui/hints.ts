@@ -13,6 +13,8 @@ export interface Situation {
 const IDLE_TIME = 4;
 /** Seconds of flapping after which the player knows how to fly. */
 const LEARNING_TIME = 3;
+/** Seconds on the skateboard in which it is explained. */
+const SKATING_TIME = 9;
 
 /** Finds a text for the lower edge of the screen that helps right now. */
 export class Hints {
@@ -22,6 +24,7 @@ export class Hints {
   private wasGrounded = false;
   /** Seconds on the ground without doing anything useful there. */
   private waiting = 0;
+  private skated = 0;
 
   /** Call once per frame. Returns an empty text when everything is clear. */
   choose({ body, stamina, eating, flapping, usesTouch }: Situation, dt: number): string {
@@ -35,6 +38,18 @@ export class Hints {
 
     if (body.mode === "held") {
       return usesTouch ? "Złapane! Stukaj w ekran, aby się wyrwać" : "Złapane! Wciskaj spację lub klikaj, aby się wyrwać";
+    }
+
+    if (body.mode === "riding") {
+      this.skated += dt;
+
+      if (this.skated > SKATING_TIME) {
+        return "";
+      }
+
+      return usesTouch
+        ? "Przytrzymaj: odpychanie. Dotknij: podskok, a w powietrzu: odlot"
+        : "W: odpychanie, S: hamulec, spacja: podskok, a w powietrzu: odlot";
     }
 
     if (this.waiting > IDLE_TIME) {

@@ -16,11 +16,15 @@ export interface PigeonPose {
   /** Climb angle of the body, compensated by the neck. */
   pitch: number;
   pecking: boolean;
+  /** Set while it stands sideways on a skateboard. */
+  skating: { pushing: boolean; airborne: boolean } | null;
 }
 
 const { damp, clamp } = MathUtils;
 const TAIL_FEATHERS = 5;
 const STRIDE_LENGTH = 0.13;
+/** On a skateboard the head looks ahead while the body stands sideways. */
+const SIDEWAYS = 1.15;
 
 /** Cartoon pigeon built from simple shapes. Its front faces -z, its feet are at y = -0.12. */
 export class PigeonModel {
@@ -54,6 +58,9 @@ export class PigeonModel {
   private nextBlink = 2;
   private glance = 0;
   private nextGlance = 1;
+  /** 0 to 1: how much one foot pushes, and how much the wings keep the balance. */
+  private kick = 0;
+  private balance = 0;
 
   constructor() {
     this.torsoParts = this.addPart(this.torso, createTorso());
@@ -178,12 +185,13 @@ export class PigeonModel {
     const glide = pose.diving ? 0.32 : 0.2 + wobble;
     const mix = this.flapAmount;
 
-    wing.shoulder = glide * (1 - mix) + (beat * 0.85 + 0.12) * mix;
+    this.balance = damp(this.balance, pose.skating ? (pose.skating.airborne ? 1 : 0.35) : 0, 10, dt);
+    wing.shoulder = glide * (1 - mix) + (beat * 0.85 + 0.12) * mix + this.balance * (0.35 + Math.sin(this.time * 9) * 0.06);
     // The tips trail behind the arm, which is what makes the wing look soft.
     wing.bend = -0.12 * (1 - mix) + -downstroke * 0.95 * mix;
     wing.twist = downstroke * -0.35 * mix + (pose.braking ? -0.45 : 0);
     wing.sweep = damp(wing.sweep, pose.diving ? 1.5 : clamp(pose.speed / 40, 0, 0.4), 8, dt);
-    wing.fold = damp(wing.fold, pose.grounded ? 1 : pose.diving ? 0.42 : 0, 13, dt);
+    wing.fold = damp(wing.fold, pose.skating ? 1 - this.balance * 0.75 : pose.grounded ? 1 : pose.diving ? 0.42 : 0, 13, dt);
 
     for (const item of this.wings) {
       item.pose(wing);
@@ -204,10 +212,19 @@ export class PigeonModel {
     }
 
     this.torso.rotation.z = Math.sin(this.stride) * 0.09 * this.walkAmount;
+
+    // The foot at the back reaches down to the street and pushes.
+    this.kick = damp(this.kick, Number(pose.skating?.pushing ?? false), 8, dt);
+    const [, back] = this.legs;
+    const swing = Math.sin(this.time * 7);
+    back.rotation.z = this.kick * swing * 0.75;
+    back.position.y -= this.kick * Math.max(0, Math.cos(this.time * 7)) * 0.03;
   }
 
   private updateHead(pose: PigeonPose, dt: number): void {
-    if (this.time > this.nextGlance) {
+    if (pose.skating) {
+      this.glance = SIDEWAYS;
+    } else if (this.time > this.nextGlance || this.glance === SIDEWAYS) {
       this.nextGlance = this.time + 0.7 + Math.random() * 2.2;
       this.glance = pose.grounded && this.walkAmount < 0.3 ? (Math.random() - 0.5) * 1.7 : 0;
     }

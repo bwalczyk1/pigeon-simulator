@@ -217,6 +217,15 @@ button {
   transform: translateX(-50%);
 }
 
+/* Above the strength, where there is no room beside it. */
+@media (max-width: 960px) {
+  .hint {
+    bottom: calc(var(--bottom) + 72px);
+    max-width: min(460px, calc(100% - 36px));
+    width: max-content;
+  }
+}
+
 .marker {
   position: absolute;
   top: 0;
@@ -356,6 +365,7 @@ button {
 }
 
 .group.flying,
+.group.riding,
 .group.grounded {
   position: absolute;
   right: var(--right);
@@ -870,6 +880,7 @@ button {
   }
 
   .group.flying,
+  .group.riding,
   .group.grounded {
     right: calc(var(--right) + 102px);
     bottom: var(--bottom);

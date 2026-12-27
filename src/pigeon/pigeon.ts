@@ -3,7 +3,7 @@ import { CLICK, type Input, TOUCH } from "../engine/input.ts";
 import type { Collider } from "../world/collider.ts";
 import { BlobShadow } from "./blob-shadow.ts";
 import { angleTo, type FlightArea, IDLE_CONTROLS, PigeonBody, type PigeonControls } from "./pigeon-body.ts";
-import { PigeonModel } from "./pigeon-model.ts";
+import { PigeonModel, type PigeonPose } from "./pigeon-model.ts";
 import { TUNING } from "./tuning.ts";
 
 const UP = new Vector3(0, 1, 0);
@@ -22,6 +22,8 @@ export class Pigeon {
   private controls: PigeonControls = IDLE_CONTROLS;
   private sinceTakeoff = Infinity;
   private pecking = false;
+  /** What the pigeon does on a skateboard. */
+  skating: PigeonPose["skating"] = null;
 
   constructor(scene: Scene, collider: Collider, area: FlightArea) {
     this.collider = collider;
@@ -110,13 +112,14 @@ export class Pigeon {
 
   render(alpha: number, dt: number): void {
     const { body, previous, model } = this;
-    const grounded = body.mode === "grounded";
+    const riding = body.mode === "riding";
+    const grounded = body.mode === "grounded" || riding;
     this.position.lerpVectors(previous.position, body.position, alpha);
     model.object.position.copy(this.position);
 
     model.object.rotation.set(
       MathUtils.lerp(previous.pitch, body.pitch, alpha),
-      MathUtils.lerp(previous.yaw, body.yaw, alpha),
+      previous.yaw + angleTo(previous.yaw, body.yaw) * alpha,
       // Rolling over ends where it began.
       previous.roll + angleTo(previous.roll, body.roll) * alpha,
     );
@@ -133,9 +136,10 @@ export class Pigeon {
         diving: (this.controls.dive && !this.controls.brake) || body.isLimp,
         braking: this.controls.brake && !body.isLimp,
         takingOff: this.sinceTakeoff < TAKEOFF_POSE_TIME,
-        speed: body.speed,
+        speed: riding ? 0 : body.speed,
         pitch: body.pitch,
         pecking: this.pecking,
+        skating: riding ? this.skating : null,
       },
       dt,
     );
