@@ -65,7 +65,8 @@ the pigeon, and flocks take off. In winter, children throw snowballs that are ai
 
 Horse-drawn carriages circle the square on a path that was searched for between everything that stands there. They are
 solid while they move: people step aside, and the pigeon can land on one and ride along. Above the Planty park, rings
-make obstacle courses; their heights are measured from the scanned trees when the game starts. Somewhere off the square
+make obstacle courses; their heights are measured from the scanned trees when the game starts. Every few minutes Lajkonik,
+the rider with a hobby horse whom Kraków celebrates in June, dances across the square with his retinue and a band. Somewhere off the square
 lies a skateboard with a little physics of its own:
 
 ![The pigeon jumping onto a bench with a skateboard](docs/images/skateboard.jpg)
