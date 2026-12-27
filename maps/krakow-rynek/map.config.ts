@@ -19,6 +19,12 @@ export const krakowRynek: MapConfig = {
   origin: { e: 7423920, n: 5547810, h: 210 },
   osmBounds: { south: 50.0572, west: 19.933, north: 50.065, east: 19.9445 },
 
+  detail: {
+    textured: [{ share: 0, maxError: 0.02 }, { share: 0.3, maxError: 0.25 }],
+    colored: { share: 0.25, maxError: 0.5 },
+    collision: { share: 0, maxError: 0.05 },
+  },
+
   square: {
     bounds: { minX: -146, maxX: 142, minZ: -146, maxZ: 150 },
     // The Main Square and St. Mary's Square.

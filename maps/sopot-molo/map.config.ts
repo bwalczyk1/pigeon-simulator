@@ -37,6 +37,13 @@ export const sopotMolo: MapConfig = {
   origin: { e: 6537100, n: 6035300, h: 0 },
   osmBounds: { south: 54.4424, west: 18.5634, north: 54.4508, east: 18.5802 },
 
+  // Ten times as many triangles as in Kraków, and photographs cut into tiny pieces.
+  detail: {
+    textured: [{ share: 0, maxError: 0.1, pictureWeight: 100 }, { share: 0.05, maxError: 0.25, pictureWeight: 50 }],
+    colored: { share: 0.05, maxError: 0.22 },
+    collision: { share: 0, maxError: 0.12 },
+  },
+
   sea: {
     level: 0.05,
     coast: [4342914, 4342915],

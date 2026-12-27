@@ -15,6 +15,7 @@ import {
   encodeTextured,
   groupByMaterial,
   simplify,
+  simplifyTextured,
   surface,
   weld,
 } from "./geometry.ts";
@@ -30,15 +31,6 @@ import { mapBounds } from "./streets.ts";
 import { encode, textureName } from "./textures.ts";
 import { renderTopView } from "./top-view.ts";
 import { sampleVertexColors } from "./vertex-colors.ts";
-
-/** Share of the source triangles and the largest allowed surface error in metres. */
-const TEXTURED_LEVELS = [
-  { share: 0, maxError: 0.02 },
-  { share: 0.3, maxError: 0.25 },
-];
-
-const COLORED_LEVEL = { share: 0.25, maxError: 0.5 };
-const COLLISION_LEVEL = { share: 0, maxError: 0.05 };
 
 /** Removes the parts of a sheet that are replaced by the smooth surfaces of the square and the streets. */
 function cutOpenSpaces(mesh: ObjMesh, spaces: OpenSpace[]): ObjMesh {
@@ -90,7 +82,7 @@ async function buildStreet(config: MapConfig, key: string, target: string, map: 
     return null;
   }
 
-  const surface = encodeTextured(mesh, simplify(mesh, 0, SURFACE_ERROR));
+  const surface = encodeTextured(mesh, simplify(mesh, { share: 0, maxError: SURFACE_ERROR }));
   await writeFile(join(target, "street.bin"), surface.bytes);
 
   const directory = workDirectory(config, "streets");
@@ -141,7 +133,7 @@ export async function buildTile(config: MapConfig, sheet: string): Promise<TileI
   const textureFiles = new Map(textures.map(({ material, file }) => [material, file]));
   const straight = flattenWalls(await loadSheet(config, sheet));
   const streets = await loadOpenSpace(config, "streets", mapBounds(config));
-  const { square, sea } = config;
+  const { square, sea, detail } = config;
   const land = cutOpenSpaces(straight, square ? [await loadOpenSpace(config, "square", square.bounds), streets] : [streets]);
   const mesh = sea ? cutWater(land, await loadField(config, "streets", "offshore", mapBounds(config)), sea.level) : land;
   const street = await buildStreet(config, key, target, streets);
@@ -155,8 +147,8 @@ export async function buildTile(config: MapConfig, sheet: string): Promise<TileI
   const bare = surface(mesh, center);
   const textured: TexturedLevel[] = [];
 
-  for (const [level, { share, maxError }] of TEXTURED_LEVELS.entries()) {
-    const { indices, groups } = groupByMaterial(simplify(welded, share, maxError), welded.materials);
+  for (const [level, simplification] of detail.textured.entries()) {
+    const { indices, groups } = groupByMaterial(simplifyTextured(welded, simplification), welded.materials);
     const info = await save(`g${level}.bin`, encodeTextured(welded, indices));
 
     textured.push({
@@ -170,8 +162,8 @@ export async function buildTile(config: MapConfig, sheet: string): Promise<TileI
   }
 
   const colors = await sampleVertexColors(mesh, textureFiles);
-  const coloredIndices = simplify(bare, COLORED_LEVEL.share, COLORED_LEVEL.maxError);
-  const collisionIndices = simplify(bare, COLLISION_LEVEL.share, COLLISION_LEVEL.maxError);
+  const coloredIndices = simplify(bare, detail.colored);
+  const collisionIndices = simplify(bare, detail.collision);
   let minY = Infinity;
   let maxY = -Infinity;
 

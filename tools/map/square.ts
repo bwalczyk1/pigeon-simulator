@@ -80,7 +80,7 @@ export async function buildSquare(
   await mkdir(directory(config), { recursive: true });
 
   const mesh = weld(buildSurface(bounds, space), center);
-  const surface = encodeTextured(mesh, simplify(mesh, 0, SURFACE_ERROR), SQUARE_STEPS);
+  const surface = encodeTextured(mesh, simplify(mesh, { share: 0, maxError: SURFACE_ERROR }), SQUARE_STEPS);
   await writeFile(join(directory(config), "surface.bin"), surface.bytes);
 
   const { width, height } = view.heights;

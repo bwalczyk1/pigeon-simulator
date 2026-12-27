@@ -1,5 +1,6 @@
 import { MeshoptEncoder, MeshoptSimplifier } from "meshoptimizer";
 import { COLLISION_STRIDE, POSITION_STEP, type PositionSteps, VERTEX_STRIDE } from "../../src/world/tile-format.ts";
+import type { Simplification } from "../../maps/map-config.ts";
 import type { ObjMesh } from "./obj.ts";
 
 await Promise.all([MeshoptEncoder.ready, MeshoptSimplifier.ready]);
@@ -90,16 +91,36 @@ export function surface(mesh: ObjMesh, center: { x: number; z: number }): Positi
   return { positions: tilePositions(mesh, center), indices: mesh.cornerPositions };
 }
 
-/** Reduces triangles to the target share unless that would move the surface by more than `maxError` metres. */
-export function simplify(mesh: PositionMesh, share: number, maxError: number): Uint32Array {
-  const target = Math.floor((mesh.indices.length * share) / 3) * 3;
+const targetOf = ({ indices }: PositionMesh, share: number) => Math.floor((indices.length * share) / 3) * 3;
 
-  const [indices] = MeshoptSimplifier.simplify(mesh.indices, mesh.positions, 3, target, maxError, [
+/** Joins triangles as long as the surface stays close to where it was. */
+export function simplify(mesh: PositionMesh, { share, maxError }: Simplification): Uint32Array {
+  const [indices] = MeshoptSimplifier.simplify(mesh.indices, mesh.positions, 3, targetOf(mesh, share), maxError, [
     "LockBorder",
     "ErrorAbsolute",
   ]);
 
   return indices;
+}
+
+/** The same for a mesh with a picture, which may be shifted a little where the map allows it. */
+export function simplifyTextured(mesh: WeldedMesh, simplification: Simplification): Uint32Array {
+  const { share, maxError, pictureWeight } = simplification;
+
+  if (pictureWeight === undefined) {
+    return simplify(mesh, simplification);
+  }
+
+  const { indices, positions, uvs } = mesh;
+  const weights = [pictureWeight, pictureWeight];
+
+  const [simplified] = MeshoptSimplifier.simplifyWithAttributes(indices, positions, 3, uvs, 2, weights, null, targetOf(mesh, share), maxError, [
+    "LockBorder",
+    "ErrorAbsolute",
+    "Permissive",
+  ]);
+
+  return simplified;
 }
 
 /** Groups triangles by material, returning the reordered indices and the range of every material. */

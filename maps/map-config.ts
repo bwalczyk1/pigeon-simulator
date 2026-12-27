@@ -14,6 +14,25 @@ export interface MapConfig {
   osmBounds: { south: number; west: number; north: number; east: number };
   square?: SquareConfig;
   sea?: SeaConfig;
+  detail: DetailConfig;
+}
+
+/** How far triangles are joined: down to a share of them, unless that would move the surface by more metres than allowed. */
+export interface Simplification {
+  share: number;
+  maxError: number;
+  /**
+   * Lets triangles be joined across the seams of the photographs, too, where a shift of the picture by its whole width
+   * counts like this many metres. Without it, seams stay as they are.
+   */
+  pictureWeight?: number;
+}
+
+/** Sheets that are made of more triangles need more simplification. */
+export interface DetailConfig {
+  textured: [near: Simplification, half: Simplification];
+  colored: Simplification;
+  collision: Simplification;
 }
 
 /**
