@@ -4,8 +4,8 @@ import { cpus } from "node:os";
 import { join } from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
 import sharp from "sharp";
-import { krakowRynek } from "../../maps/krakow-rynek/map.config.ts";
 import type { MapConfig } from "../../maps/map-config.ts";
+import { wantedMaps } from "../../maps/maps.ts";
 import { TEXTURE_MIPMAPS } from "../../src/world/tile-format.ts";
 import { archivePath, outputDirectory, run, sheetTextures, tileCenter, tileKey, unpackSheet } from "./sheets.ts";
 
@@ -127,5 +127,7 @@ export async function buildTextures(config: MapConfig): Promise<void> {
 }
 
 if (import.meta.main) {
-  await buildTextures(krakowRynek);
+  for (const config of wantedMaps(process.argv)) {
+    await buildTextures(config);
+  }
 }

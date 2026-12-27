@@ -1,7 +1,8 @@
 import sharp from "sharp";
 import type { MapConfig } from "../../maps/map-config.ts";
 import { Grid } from "./grid.ts";
-import { loadSheet, sheetTextures, tileCenter, tileKey, unpackSheet } from "./sheets.ts";
+import type { Bounds } from "./open-space.ts";
+import { loadSheet, sheetBounds, sheetTextures, unpackSheet } from "./sheets.ts";
 
 /** Below every surface of the map. */
 export const NOTHING = -1000;
@@ -16,21 +17,21 @@ export interface TopView {
 /** Looks at the scanned city straight from above, like an aerial photograph without perspective. */
 export async function renderTopView(
   config: MapConfig,
-  bounds: { minX: number; maxX: number; minZ: number; maxZ: number },
+  bounds: Bounds,
   step: number,
+  sheets = config.sheets,
 ): Promise<TopView> {
   const heights = Grid.covering(bounds, step);
   heights.data.fill(NOTHING);
   const colors = new Uint8Array(heights.data.length * 3);
-  const half = config.sheetSize / 2;
 
-  const sheets = config.sheets.filter((sheet) => {
-    const { x, z } = tileCenter(config, tileKey(sheet));
+  const near = sheets.filter((sheet) => {
+    const { minX, maxX, minZ, maxZ } = sheetBounds(config, sheet);
 
-    return x + half > bounds.minX && x - half < bounds.maxX && z + half > bounds.minZ && z - half < bounds.maxZ;
+    return maxX > bounds.minX && minX < bounds.maxX && maxZ > bounds.minZ && minZ < bounds.maxZ;
   });
 
-  for (const sheet of sheets) {
+  for (const sheet of near) {
     await drawSheet(config, sheet, heights, colors);
   }
 

@@ -30,8 +30,8 @@ const OVERLAP_DEPTH = 0.04;
 
 const directory = (config: MapConfig) => join(outputDirectory(config), "square");
 
-/** Smooth ground of an open space within some bounds; the texture covers exactly these. */
-export function buildSurface(bounds: Bounds, { inside, ground }: OpenSpace): ObjMesh {
+/** Smooth ground of an open space within some bounds, as far as it is above `lowest`; the texture covers exactly these. */
+export function buildSurface(bounds: Bounds, { inside, ground }: OpenSpace, lowest = -Infinity): ObjMesh {
   const columns = Math.round((bounds.maxX - bounds.minX) / SURFACE_STEP) + 1;
   const rows = Math.round((bounds.maxZ - bounds.minZ) / SURFACE_STEP) + 1;
   const positions = new Float64Array(columns * rows * 3);
@@ -55,7 +55,7 @@ export function buildSurface(bounds: Bounds, { inside, ground }: OpenSpace): Obj
   const cornerPositions = Uint32Array.from(corners);
   const groups = [{ material: "square", start: 0, count: corners.length }];
   const sheet: ObjMesh = { positions, uvs, cornerPositions, cornerUvs: cornerPositions, groups };
-  const mesh = cutMesh(sheet, (x, _, z) => -OVERLAP - inside.sample(x, z));
+  const mesh = cutMesh(sheet, (x, y, z) => Math.max(-OVERLAP - inside.sample(x, z), lowest - y));
 
   // Close to the edge the surface dives below the scan, which has its own picture of the ground there.
   for (let i = 0; i < mesh.positions.length; i += 3) {

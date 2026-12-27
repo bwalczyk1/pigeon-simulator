@@ -1,18 +1,18 @@
 import { mkdir, writeFile } from "node:fs/promises";
 import { join } from "node:path";
-import { krakowRynek } from "../../maps/krakow-rynek/map.config.ts";
 import type { MapConfig } from "../../maps/map-config.ts";
+import { mapNamed } from "../../maps/maps.ts";
 import { Grid } from "./grid.ts";
 import { FIELD_STEP, workDirectory } from "./open-space.ts";
-import { tileBounds, tileKey } from "./sheets.ts";
+import { sheetBounds, tileKey } from "./sheets.ts";
 import { NOTHING, renderTopView } from "./top-view.ts";
 
 const RATIO = 2;
 
 /** Writes the lowest and highest surface and the average colour of every cell of a sheet, seen from above. */
 export async function reduceSheet(config: MapConfig, sheet: string): Promise<void> {
-  const bounds = tileBounds(config, tileKey(sheet));
-  const { heights, colors } = await renderTopView(config, bounds, FIELD_STEP / RATIO);
+  const bounds = sheetBounds(config, sheet);
+  const { heights, colors } = await renderTopView(config, bounds, FIELD_STEP / RATIO, [sheet]);
   const low = Grid.covering(bounds, FIELD_STEP);
   low.data.fill(Infinity);
   const high = low.map(() => -Infinity);
@@ -45,5 +45,5 @@ export async function reduceSheet(config: MapConfig, sheet: string): Promise<voi
 
 // Runs as a child process of build.ts, so that several sheets are read at once.
 if (import.meta.main) {
-  await reduceSheet(krakowRynek, process.argv[2]);
+  await reduceSheet(mapNamed(process.argv[2]), process.argv[3]);
 }

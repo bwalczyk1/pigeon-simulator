@@ -5,13 +5,40 @@ export interface MapConfig {
   /** Archive ids of the GUGiK 3D mesh sheets, e.g. "7125_74238_55478". */
   sheets: string[];
   sheetBaseUrl: string;
-  /** Side of one sheet in metres. */
-  sheetSize: number;
+  grid: SheetGrid;
+  /** Zone of the PL-2000 coordinate system the sheets use. */
+  zone: 5 | 6 | 7 | 8;
   /** World origin in the source coordinate system (easting, northing, height). */
   origin: { e: number; n: number; h: number };
   /** Area queried for street furniture, WGS84. */
   osmBounds: { south: number; west: number; north: number; east: number };
   square?: SquareConfig;
+  sea?: SeaConfig;
+}
+
+/**
+ * How the sheets lie next to each other. The ids of all sheets contain a column and a row; the south-western corner of a
+ * sheet is that many steps away from the start.
+ */
+export interface SheetGrid {
+  start: { e: number; n: number };
+  step: { e: number; n: number };
+  /** Sides of one sheet in metres. */
+  size: { e: number; n: number };
+  /** Metres by which a sheet may stick out of its place. */
+  overhang: number;
+}
+
+/** Water, whose scanned waves are cut out together with everything that stands in it. */
+export interface SeaConfig {
+  /** Height of its surface in game space. */
+  level: number;
+  /** OpenStreetMap ways with the coastline, one after the other, with the water on their right side. */
+  coast: number[];
+  /** Points far out at sea that close the coastline to an outline, from its end back to its beginning. */
+  offshore: [x: number, z: number][];
+  /** OpenStreetMap ways of piers, which are cut out over the beach, too. */
+  piers: number[];
 }
 
 /** Open space whose scanned clutter is cut out and replaced by a smooth surface and our own models. */

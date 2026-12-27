@@ -2,6 +2,7 @@ import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { basename, join } from "node:path";
 import sharp from "sharp";
 import type { MapConfig } from "../../maps/map-config.ts";
+import { mapNamed } from "../../maps/maps.ts";
 import { SUN_DIRECTION } from "../../src/world/sun.ts";
 import type { GeometryInfo, TexturedLevel, TileInfo } from "../../src/world/tile-format.ts";
 import { cornersOf, type FoundCar } from "./cars.ts";
@@ -22,6 +23,7 @@ import type { ObjMesh } from "./obj.ts";
 import { cutValue, FIELD_STEP, loadOpenSpace, type OpenSpace, wallFoot, workDirectory } from "./open-space.ts";
 import type { Point } from "./osm.ts";
 import { cleanPhoto, drawShadow, hull } from "./photo.ts";
+import { DEEPEST } from "./sea.ts";
 import { loadSheet, outputDirectory, sheetTextures, tileBounds, tileCenter, tileKey, unpackSheet } from "./sheets.ts";
 import { buildSurface, SURFACE_ERROR } from "./square.ts";
 import { mapBounds } from "./streets.ts";
@@ -81,7 +83,8 @@ async function buildStreet(config: MapConfig, key: string, target: string, map: 
   };
 
   const space = { inside: map.inside.crop(around), ground: map.ground.crop(around) };
-  const mesh = weld(buildSurface(bounds, space), { x, z });
+  const lowest = config.sea ? config.sea.level - DEEPEST : -Infinity;
+  const mesh = weld(buildSurface(bounds, space, lowest), { x, z });
 
   if (mesh.indices.length === 0) {
     return null;
@@ -184,8 +187,7 @@ export async function buildTile(config: MapConfig, sheet: string): Promise<TileI
 
 // Runs as a child process of build.ts, so that several tiles are built at once.
 if (import.meta.main) {
-  const { krakowRynek } = await import("../../maps/krakow-rynek/map.config.ts");
-  const sheet = process.argv[2];
-  const info = await buildTile(krakowRynek, sheet);
-  await writeFile(join(outputDirectory(krakowRynek), basename(info.key), "tile.json"), JSON.stringify(info, null, 2));
+  const config = mapNamed(process.argv[2]);
+  const info = await buildTile(config, process.argv[3]);
+  await writeFile(join(outputDirectory(config), basename(info.key), "tile.json"), JSON.stringify(info, null, 2));
 }

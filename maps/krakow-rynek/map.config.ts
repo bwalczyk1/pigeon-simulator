@@ -13,7 +13,9 @@ export const krakowRynek: MapConfig = {
     "7463_74242_55474", "7295_74242_55476", "7127_74242_55478", "6959_74242_55480",
   ],
 
-  sheetSize: 200,
+  // The ids are eastings and northings in hundreds of metres.
+  grid: { start: { e: 0, n: 0 }, step: { e: 100, n: 100 }, size: { e: 200, n: 200 }, overhang: 0 },
+  zone: 7,
   origin: { e: 7423920, n: 5547810, h: 210 },
   osmBounds: { south: 50.0572, west: 19.933, north: 50.065, east: 19.9445 },
 

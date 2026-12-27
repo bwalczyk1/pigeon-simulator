@@ -1,18 +1,18 @@
 import { describe, expect, it } from "vitest";
-import { PL2000_ZONE_7, project } from "../tools/map/coordinates.ts";
+import { pl2000, project } from "../tools/map/coordinates.ts";
 import { parseMtl, parseObj } from "../tools/map/obj.ts";
 
 const encode = (text: string) => new TextEncoder().encode(text);
 
 describe("project", () => {
   it("places the central meridian at the false easting", () => {
-    const { e } = project(50, 21, PL2000_ZONE_7);
+    const { e } = project(50, 21, pl2000(7));
 
     expect(e).toBeCloseTo(7500000, 6);
   });
 
   it("puts the Town Hall Tower inside its mesh sheet", () => {
-    const { e, n } = project(50.0614744, 19.9364146, PL2000_ZONE_7);
+    const { e, n } = project(50.0614744, 19.9364146, pl2000(7));
 
     expect(Math.floor(e / 200) * 2).toBe(74238);
     expect(n).toBeGreaterThan(5547780);
@@ -20,8 +20,8 @@ describe("project", () => {
   });
 
   it("measures one arc minute of latitude as about 1853 m", () => {
-    const south = project(50, 20, PL2000_ZONE_7);
-    const north = project(50 + 1 / 60, 20, PL2000_ZONE_7);
+    const south = project(50, 20, pl2000(7));
+    const north = project(50 + 1 / 60, 20, pl2000(7));
 
     expect(north.n - south.n).toBeGreaterThan(1850);
     expect(north.n - south.n).toBeLessThan(1857);
