@@ -111,7 +111,8 @@ export const GULL: Species = {
 
   look: {
     colors: {
-      back: new Color("#eef2f6"),
+      // The grey of the wings goes on over the back.
+      back: GULL_WING.mantle,
       belly: WHITE,
       head: WHITE,
       wingEdge: new Color("#f3f6f9"),

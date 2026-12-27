@@ -5,7 +5,7 @@ import type { ShoreInfo } from "./tile-format.ts";
  * Waves rolling towards the beach. Metres and seconds; `from` and `full` are the distances from the coastline between
  * which they rise, `fade` and `to` those between which they vanish out at sea.
  */
-export const SWELL = { height: 0.46, length: 16, speed: 2.3, from: 2, full: 11, fade: 36, to: 68 };
+export const SWELL = { height: 0.62, length: 16, speed: 2.3, from: 2, full: 11, fade: 36, to: 68 };
 
 /** The wind from the sea has to rise above the beach. Metres per second, and distances from the coastline. */
 const UPDRAFT = { speed: 2.9, inland: 62, offshore: 26, bottom: 1.5, top: 46, ceiling: 64 };
@@ -57,8 +57,8 @@ export class Shore {
     const distance = this.offshoreAt(x, z);
     const { height, length, speed, from, full, fade, to } = SWELL;
     const envelope = smoothstep(distance, from, full) * (1 - smoothstep(distance, fade, to));
-    const phase = (distance + speed * time) / length + 0.16 * Math.sin(x * 0.043 + z * 0.031);
-    const strength = 0.62 + 0.38 * Math.sin(x * 0.021 - z * 0.017 + time * 0.13);
+    const phase = (distance + speed * time) / length + 0.2 * Math.sin(x * 0.043 + z * 0.031) + 0.08 * Math.sin(x * 0.13 - z * 0.09);
+    const strength = 0.58 + 0.27 * Math.sin(x * 0.021 - z * 0.017 + time * 0.13) + 0.15 * Math.sin(x * 0.071 + z * 0.083 - time * 0.21);
 
     return this.level + height * envelope * strength * (0.5 + 0.5 * Math.cos(phase * Math.PI * 2)) ** 3;
   }
@@ -85,8 +85,8 @@ export class Shore {
 export const SWELL_FUNCTION = /* glsl */ `
   float swellAt(vec2 at, float distance, float time) {
     float envelope = smoothstep(${SWELL.from.toFixed(1)}, ${SWELL.full.toFixed(1)}, distance) * (1.0 - smoothstep(${SWELL.fade.toFixed(1)}, ${SWELL.to.toFixed(1)}, distance));
-    float phase = (distance + ${SWELL.speed.toFixed(2)} * time) / ${SWELL.length.toFixed(1)} + 0.16 * sin(at.x * 0.043 + at.y * 0.031);
-    float strength = 0.62 + 0.38 * sin(at.x * 0.021 - at.y * 0.017 + time * 0.13);
+    float phase = (distance + ${SWELL.speed.toFixed(2)} * time) / ${SWELL.length.toFixed(1)} + 0.2 * sin(at.x * 0.043 + at.y * 0.031) + 0.08 * sin(at.x * 0.13 - at.y * 0.09);
+    float strength = 0.58 + 0.27 * sin(at.x * 0.021 - at.y * 0.017 + time * 0.13) + 0.15 * sin(at.x * 0.071 + at.y * 0.083 - time * 0.21);
 
     return ${SWELL.height.toFixed(2)} * envelope * strength * pow(0.5 + 0.5 * cos(phase * 6.2831853), 3.0);
   }

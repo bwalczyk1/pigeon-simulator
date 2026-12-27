@@ -202,7 +202,7 @@ function createMaterial(distances: DataTexture, area: Vector4, isSurf: boolean):
         #ifdef SURF
           // Foam on the crests and where the water licks the sand.
           float ragged = noise(place.xz * 1.6 + time * 0.3) * 0.6 + noise(place.xz * 4.3 - time * 0.2) * 0.4;
-          float crest = smoothstep(0.17, 0.2, lift * (0.62 + ragged * 0.7));
+          float crest = smoothstep(0.17, 0.2, lift * (0.35 + ragged * 1.15));
           float lick = 1.1 + 0.9 * sin(time * 0.75 + noise(place.xz * 0.12) * 7.0);
           float edge = smoothstep(0.32, 0.38, ragged + 0.55 - abs(distance - lick + 1.2) * 0.62);
           color = mix(color, color * 1.18, smoothstep(0.03, 0.2, lift));

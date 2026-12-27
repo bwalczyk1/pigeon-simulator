@@ -92,7 +92,7 @@ describe("the surfboard", () => {
     // Along the coast, where the waves are, until one comes that is high enough.
     ride(45, () => {
       const { x, y, z } = board.position;
-      const isCrest = y - shore.level > 0.24 && board.speed > 4.4 && !board.isAirborne && !tricks().includes("spin");
+      const isCrest = y - shore.level > 0.2 && board.speed > 4.4 && !board.isAirborne && !tricks().includes("spin");
 
       return { aimYaw: shore.offshoreAt(x, z) > 24 ? 2.9 : -2.5, walkForward: 1, takeoff: isCrest };
     });

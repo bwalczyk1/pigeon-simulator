@@ -29,9 +29,6 @@ import { TouchButtons } from "./ui/touch-buttons.ts";
 import { SEASON } from "./world/season.ts";
 import { World } from "./world/world.ts";
 
-/** Collision tiles needed before the pigeon can be let loose; the rest keeps loading. */
-const TILES_TO_START = 6;
-
 const DROP_KEYS = ["KeyQ", "Mouse2"];
 
 /** Seconds at the end of a round that can be heard. */
@@ -141,7 +138,7 @@ export class Game {
   }
 
   get ready(): boolean {
-    return this.world.collisionTiles >= TILES_TO_START;
+    return this.world.collisionTiles >= this.world.plan.tilesToStart;
   }
 
   get playing(): boolean {
@@ -505,7 +502,7 @@ export class Game {
       document.body.classList.toggle("touch", input.usesTouch);
     }
 
-    this.menu.setProgress(Math.min(1, this.world.collisionTiles / TILES_TO_START));
+    this.menu.setProgress(Math.min(1, this.world.collisionTiles / this.world.plan.tilesToStart));
     this.buttons.update(playing && input.usesTouch, mode);
 
     if (playing) {

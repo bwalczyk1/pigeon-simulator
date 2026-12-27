@@ -25,6 +25,9 @@ const KIOSKS: KioskPlace[] = [
 ];
 const DECK = 3.1;
 
+/** People stroll all along the pier, and some of them stop at a booth. */
+const STROLL = Array.from({ length: 24 }, (_, i) => ({ x: 14 + i * 12, z: -5 - i * 7.32 }));
+
 /** The pier and the beach of Sopot, where a gull belongs. */
 export const SOPOT: MapPlan = {
   id: "sopot-molo",
@@ -33,6 +36,8 @@ export const SOPOT: MapPlan = {
   species: GULL,
   // Above the square in front of the pier, looking along it at the sea.
   start: { position: new Vector3(-75, 17, 62), yaw: -1.02 },
+  // These are half as long and wide as those of Kraków.
+  tilesToStart: 16,
   openings: [],
   attractions: ["surfboard"],
   people: ["waffleEater", "lady", "iceCreamEater", "tourist", "friesEater", "stroller"],
@@ -41,7 +46,7 @@ export const SOPOT: MapPlan = {
   courses: COURSES,
   // A good way out at sea, where no tiles are.
   area: { minX: -498, maxX: 640, minZ: -520, maxZ: 404 },
-  meetingPoints: KIOSKS,
+  meetingPoints: [...STROLL, ...KIOSKS],
   food: kioskFood(KIOSKS, DECK),
   litterAt: () => "crumbs",
 

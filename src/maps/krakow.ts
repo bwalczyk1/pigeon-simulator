@@ -39,6 +39,7 @@ export const KRAKOW: MapPlan = {
   species: PIGEON,
   // East side of the square, looking west at the Cloth Hall.
   start: { position: new Vector3(75, 14, 25), yaw: 1.25 },
+  tilesToStart: 6,
   openings: [...CLOTH_HALL_OPENINGS, ...PASSAGE_OPENINGS],
   attractions: ["bugler", "procession", "carriages", "skateboard", "christmasMarket"],
   people: ["stroller", "lady", "tourist", "snacker"],

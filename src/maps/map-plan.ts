@@ -41,6 +41,8 @@ export interface MapPlan {
   /** Who the player is, and the birds around. */
   species: Species;
   start: { position: Vector3; yaw: number };
+  /** Collision tiles needed before the bird can be let loose, the nearest ones first; the rest keeps loading. */
+  tilesToStart: number;
   /** Everything the scan closed although one can go through it. */
   openings: readonly Opening[];
   attractions: readonly Attraction[];
