@@ -1,21 +1,23 @@
 import { describe, expect, it } from "vitest";
 import { Grid } from "../tools/map/grid.ts";
+import type { ObjMesh } from "../tools/map/obj.ts";
 import type { OsmObject, Point } from "../tools/map/osm.ts";
-import { clearedBy, findSea, isOnPier, showsGround, slopeIntoSea } from "../tools/map/sea.ts";
+import { clearedBy, cutWater, findSea, isOnPier, showsGround, slopeIntoSea } from "../tools/map/sea.ts";
 import { findStreets } from "../tools/map/streets.ts";
 
 const shape = Grid.covering({ minX: -40, maxX: 40, minZ: -20, maxZ: 20 }, 0.5);
 const way = (id: number, tags: Record<string, string>, points: Point[]): OsmObject => ({ id, tags, points });
 
+const PIER: Point[] = [[-12, -3], [30, -3], [30, 3], [-12, 3]];
+
 /** Water in the east and a beach in the west, with a pier leading from one to the other. */
 const osm = [
   way(1, { natural: "coastline" }, [[0, 100], [0, 0]]),
   way(2, { natural: "coastline" }, [[0, 0], [0, -100]]),
-  way(3, { man_made: "pier" }, [[-12, -3], [30, -3], [30, 3], [-12, 3], [-12, -3]]),
-  way(4, { natural: "beach" }, [[-30, -100], [2, -100], [2, 100], [-30, 100], [-30, -100]]),
+  way(3, { natural: "beach" }, [[-30, -100], [2, -100], [2, 100], [-30, 100], [-30, -100]]),
 ];
 
-const sea = findSea(shape, osm, { level: 0, coast: [1, 2], offshore: [[500, -100], [500, 100]], piers: [{ way: 3, deck: 4 }] });
+const sea = findSea(shape, osm, { level: 0, coast: [1, 2], offshore: [[500, -100], [500, 100]], piers: [{ outline: PIER, deck: 4 }] });
 const at = (x: number, z: number) => shape.indexAt(x, z);
 
 describe("the sea", () => {
@@ -75,6 +77,34 @@ describe("beaches", () => {
     expect(clutter.heights.data[at(-15, 10)]).toBeCloseTo(0.6, 1);
     expect(clutter.heights.data[at(20, 0)]).toBe(0);
     expect(clutter.heights.data[at(20, 15)]).toBe(0);
+  });
+});
+
+describe("boats", () => {
+  /** A square of the given size at a height, and the way down to `foot` along one side. */
+  const plate = (x: number, size: number, y: number, foot = y): ObjMesh => ({
+    positions: Float64Array.from([x, y, 0, x + size, y, 0, x + size, y, size, x, y, size, x, foot, 0, x + size, foot, 0]),
+    uvs: new Float32Array(12),
+    cornerPositions: Uint32Array.from([0, 2, 1, 0, 3, 2, ...(foot < y ? [0, 1, 5, 0, 5, 4] : [])]),
+    cornerUvs: Uint32Array.from([0, 2, 1, 0, 3, 2, ...(foot < y ? [0, 1, 5, 0, 5, 4] : [])]),
+    groups: [{ material: "m", start: 0, count: foot < y ? 12 : 6 }],
+  });
+
+  const heights = ({ positions, cornerPositions }: ObjMesh) => [...cornerPositions].map((point) => positions[point * 3 + 1]);
+
+  it("rise from the water of the game", () => {
+    const boat = cutWater(plate(30, 4, 1.5, -0.4), sea.offshore, 0);
+
+    expect(Math.max(...heights(boat))).toBe(1.5);
+    // The hull is cut just above the surface and goes straight on below it.
+    expect(Math.min(...heights(boat))).toBeCloseTo(-0.4, 5);
+    expect(heights(boat).some((y) => Math.abs(y - 0.12) < 1e-6)).toBe(true);
+  });
+
+  it("are not made of waves", () => {
+    expect(cutWater(plate(30, 4, -0.1), sea.offshore, 0).groups).toEqual([]);
+    expect(cutWater(plate(30, 4, 0.3), sea.offshore, 0).groups).toEqual([]);
+    expect(cutWater(plate(-30, 4, 0.3), sea.offshore, 0).cornerPositions).toHaveLength(6);
   });
 });
 

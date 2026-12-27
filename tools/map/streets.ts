@@ -14,6 +14,7 @@ import {
   FIELD_STEP,
   findGround,
   type OpenSpace,
+  saveField,
   saveOpenSpace,
   workDirectory,
 } from "./open-space.ts";
@@ -293,6 +294,11 @@ export async function buildStreets(
   const { space, clutter } = findStreets(osm, view, square, config.square?.keep, sea);
   const directory = workDirectory(config, "streets");
   await saveOpenSpace(config, "streets", space);
+
+  if (sea) {
+    await saveField(config, "streets", "offshore", sea.offshore);
+  }
+
   await writeFile(join(directory, "clutter.f32"), new Uint8Array(clutter.heights.data.buffer));
 
   // A car a little inside of a wall was in fact something leaning against it.

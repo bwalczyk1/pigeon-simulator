@@ -27,7 +27,7 @@ interface RawElement {
 
 function buildQuery({ osmBounds, square, sea }: MapConfig): string {
   const { south, west, north, east } = osmBounds;
-  const wanted = [...(square ? [...square.outlines, square.fountain] : []), ...(sea ? [...sea.coast, ...sea.piers.map(({ way }) => way)] : [])];
+  const wanted = [...(square ? [...square.outlines, square.fountain] : []), ...(sea?.coast ?? [])];
   // These may reach beyond the map or begin outside of it.
   const outlines = wanted.map((id) => `way(${id})(-90,-180,90,180);`).join("");
 

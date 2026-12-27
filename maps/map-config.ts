@@ -29,16 +29,16 @@ export interface SheetGrid {
   overhang: number;
 }
 
-/** Water, whose scanned waves are cut out together with everything that stands in it. */
+/** Water, whose scanned waves are cut out. What rises from it far from the beach, like a harbour, stays as scanned. */
 export interface SeaConfig {
-  /** Height of its surface in game space. */
+  /** Height of its surface in game space, a little above the scanned one. */
   level: number;
   /** OpenStreetMap ways with the coastline, one after the other, with the water on their right side. */
   coast: number[];
   /** Points far out at sea that close the coastline to an outline, from its end back to its beginning. */
   offshore: [x: number, z: number][];
-  /** OpenStreetMap ways of piers, which are cut out over the beach, too, with the height of their planks. */
-  piers: { way: number; deck: number }[];
+  /** Outlines of piers that the game builds anew, with the height of their planks. They are cut out completely. */
+  piers: { outline: [x: number, z: number][]; deck: number }[];
 }
 
 /** Open space whose scanned clutter is cut out and replaced by a smooth surface and our own models. */

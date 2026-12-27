@@ -20,10 +20,10 @@ import {
 } from "./geometry.ts";
 import { Grid } from "./grid.ts";
 import type { ObjMesh } from "./obj.ts";
-import { cutValue, FIELD_STEP, loadOpenSpace, type OpenSpace, wallFoot, workDirectory } from "./open-space.ts";
+import { cutValue, FIELD_STEP, loadField, loadOpenSpace, type OpenSpace, wallFoot, workDirectory } from "./open-space.ts";
 import type { Point } from "./osm.ts";
 import { cleanPhoto, drawShadow, hull } from "./photo.ts";
-import { DEEPEST } from "./sea.ts";
+import { cutWater, DEEPEST } from "./sea.ts";
 import { loadSheet, outputDirectory, sheetTextures, tileBounds, tileCenter, tileKey, unpackSheet } from "./sheets.ts";
 import { buildSurface, SURFACE_ERROR } from "./square.ts";
 import { mapBounds } from "./streets.ts";
@@ -141,8 +141,9 @@ export async function buildTile(config: MapConfig, sheet: string): Promise<TileI
   const textureFiles = new Map(textures.map(({ material, file }) => [material, file]));
   const straight = flattenWalls(await loadSheet(config, sheet));
   const streets = await loadOpenSpace(config, "streets", mapBounds(config));
-  const { square } = config;
-  const mesh = cutOpenSpaces(straight, square ? [await loadOpenSpace(config, "square", square.bounds), streets] : [streets]);
+  const { square, sea } = config;
+  const land = cutOpenSpaces(straight, square ? [await loadOpenSpace(config, "square", square.bounds), streets] : [streets]);
+  const mesh = sea ? cutWater(land, await loadField(config, "streets", "offshore", mapBounds(config)), sea.level) : land;
   const street = await buildStreet(config, key, target, streets);
 
   if (mesh.cornerPositions.length === 0) {
