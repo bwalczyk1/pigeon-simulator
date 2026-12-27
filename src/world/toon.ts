@@ -10,7 +10,7 @@ import {
   UniformsUtils,
   type WebGLProgramParametersWithUniforms,
 } from "three";
-import { IS_GLOWING, SEASON_FUNCTIONS, seasonUniforms, type SnowCover } from "./season.ts";
+import { FIR, IS_GLOWING, SEASON_FUNCTIONS, seasonUniforms, type SnowCover } from "./season.ts";
 
 const TONES = [130, 200, 255];
 
@@ -34,6 +34,18 @@ const SNOW_FRAGMENTS: Record<SnowCover, string> = {
     float isLeaf = step(diffuseColor.r * 0.9, diffuseColor.g);
     diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.05, 0.085, 0.09), isLeaf);
     diffuseColor.rgb = mix(diffuseColor.rgb, SNOW, smoothstep(-0.12, 0.3, up + ragged * 0.9) * isLeaf);
+  `,
+
+  // The same share of every layer, no matter how steep it is, so that the lights stand out from dark green.
+  fir: /* glsl */ `
+    float isLeaf = step(diffuseColor.r, diffuseColor.g * 0.8) * (1.0 - seasonGlow);
+    float layer = fract((seasonHeight - ${FIR.bottom.toFixed(3)}) / ${FIR.layer.toFixed(3)});
+    float tips = 0.2 + ragged * 0.34;
+    float snow = 1.0 - smoothstep(tips - 0.04, tips + 0.04, layer);
+    snow = max(snow, smoothstep(0.8, 0.86, seasonNoise(seasonPlace.xz * 5.0 + seasonPlace.y * 4.0)) * 0.75);
+    diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * 0.55, isLeaf);
+    diffuseColor.rgb = mix(diffuseColor.rgb, SNOW * 0.92, snow * step(-0.5, up) * isLeaf);
+    diffuseColor.rgb = mix(diffuseColor.rgb, SNOW, smoothstep(0.45, 0.6, up + ragged * 0.35) * (1.0 - isLeaf) * (1.0 - seasonGlow));
   `,
 };
 

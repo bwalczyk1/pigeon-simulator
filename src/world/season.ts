@@ -30,9 +30,12 @@ const vector = (color: string) => `vec3(${new Color(color).toArray().map((part) 
 
 /**
  * Where snow lies: nowhere, on everything that looks up, on roofs only (what is lower stands below them), or on trees,
- * where it reaches further down and what is left of the leaves is dark.
+ * where it reaches further down and what is left of the leaves is dark. On a fir it lies on the tips of the branches.
  */
-export type SnowCover = "none" | "tops" | "roofs" | "trees";
+export type SnowCover = "none" | "tops" | "roofs" | "trees" | "fir";
+
+/** Layers of branches of the Christmas tree: the lowest one, and the metres from one to the next. */
+export const FIR = { bottom: 1, layer: 1.378 };
 
 /** Buildings that are lit up in the evening: the ends of a line through them, the reach of the light and its strength. */
 const FLOODLIT: [fromX: number, fromZ: number, toX: number, toZ: number, reach: number, strength: number][] = [

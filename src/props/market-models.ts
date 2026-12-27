@@ -1,6 +1,6 @@
 import { BufferAttribute, BufferGeometry, Color } from "three";
 import { paint } from "../engine/paint.ts";
-import { LANTERN_GLASS } from "../world/season.ts";
+import { FIR, LANTERN_GLASS } from "../world/season.ts";
 import { ball, box, column, hull, join, limb, lump, randomFrom, ring, turnedShape, type Vector } from "./parts.ts";
 import type { PropModel } from "./prop-model.ts";
 
@@ -139,22 +139,27 @@ export function createChristmasTree(): PropModel {
 
   const radiusAt = (height: number) => 3.35 * (1 - (height - 1) / (TREE_HEIGHT - 1.2)) ** 0.9;
 
-  const branches = Array.from({ length: tiers }, (_, i) => {
-    const bottom = 1 + (i * (TREE_HEIGHT - 2.6)) / tiers;
-    const height = 2.7 - i * 0.12;
+  // Every layer is a cone that ends inside of the next one.
+  const NARROW = 0.28;
+  const coneHeight = (tier: number) => 2.7 - tier * 0.12;
 
-    return column({ bottom: radiusAt(bottom), top: radiusAt(bottom) * 0.28, height, sides: 14 }, i % 2 === 0 ? "#2c5a40" : "#346a4a", [0, bottom, 0]).rotateY(i * 0.4);
+  const branches = Array.from({ length: tiers }, (_, i) => {
+    const bottom = FIR.bottom + i * FIR.layer;
+
+    return column({ bottom: radiusAt(bottom), top: radiusAt(bottom) * NARROW, height: coneHeight(i), sides: 14 }, i % 2 === 0 ? "#2c5a40" : "#346a4a", [0, bottom, 0]).rotateY(i * 0.4);
   });
 
   const lights = Array.from({ length: 330 }, (_, i) => {
-    const height = 1.15 + ((i + random()) / 330) ** 1.25 * (TREE_HEIGHT - 2.6);
+    let height = 1.15 + ((i + random()) / 330) ** 1.25 * (TREE_HEIGHT - 2.6);
     const angle = i * 2.39996;
-    const tier = (TREE_HEIGHT - 2.6) / tiers;
-    // On the sloping side of the tier that reaches out the furthest here.
-    const within = ((height - 1) % tier) / tier;
-    const radius = radiusAt(height - within * tier) * (1 - within * 0.34) + 0.03;
+    // On the sloping side of the tier that reaches out the furthest here, above the snow on its tips.
+    const tier = Math.min(tiers - 1, Math.floor((height - FIR.bottom) / FIR.layer));
+    const within = 0.3 + 0.62 * (((height - FIR.bottom) % FIR.layer) / FIR.layer);
+    height = FIR.bottom + (tier + within) * FIR.layer;
+    const slope = ((1 - NARROW) * FIR.layer) / coneHeight(tier);
+    const radius = radiusAt(FIR.bottom + tier * FIR.layer) * (1 - within * slope) + 0.04;
 
-    return bulb([Math.cos(angle) * radius, height, Math.sin(angle) * radius], 0.055 + random() * 0.03);
+    return bulb([Math.cos(angle) * radius, height, Math.sin(angle) * radius], 0.065 + random() * 0.03);
   });
 
   const star = Array.from({ length: 5 }, (_, i) =>

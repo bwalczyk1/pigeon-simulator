@@ -97,7 +97,7 @@ export class ChristmasMarket extends PropSet {
     const nativity = stand(NATIVITY_AT, Math.PI - ANGLE);
     const angels = ANGELS.map((at) => stand(at, facing(-1)));
     this.carouselAt = stand(CAROUSEL_AT, 0);
-    this.add(createChristmasTree(), [{ at: this.tree }]);
+    this.add(createChristmasTree(), [{ at: this.tree }], "prop", "fir");
     this.add(createNativity(), [{ at: nativity, yaw: nativity.yaw }], "prop", "roofs");
     this.add(createLightAngel(), angels.map((at) => ({ at, yaw: at.yaw })));
     this.add(createCarouselRoof(), [{ at: this.carouselAt }], "prop", "roofs");
