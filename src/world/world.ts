@@ -3,6 +3,7 @@ import type { Target } from "../life/score.ts";
 import type { Landmark, MapPlan } from "../maps/map-plan.ts";
 import { WoodenPier } from "../props/pier.ts";
 import type { Settings } from "../settings.ts";
+import { Breeze } from "./breeze.ts";
 import { Collider } from "./collider.ts";
 import { Furniture } from "./furniture.ts";
 import { GeometryPool } from "./geometry-pool.ts";
@@ -39,6 +40,7 @@ export class World {
   readonly furniture: Furniture;
   readonly shore: Shore | null;
   private readonly water: Water | null;
+  private readonly breeze: Breeze | null;
   private readonly landmarks: Landmark[];
   readonly manifest: MapManifest;
   collisionTiles = 0;
@@ -76,6 +78,7 @@ export class World {
     this.streets = new Streets(manifest, this.pool, this.textures, plan.paving);
     this.shore = manifest.shore ? new Shore(manifest.shore) : null;
     this.water = this.shore && new Water(this.shore);
+    this.breeze = this.shore && new Breeze(this.shore);
     this.landmarks = plan.createLandmarks(manifest, this.shore);
     this.snowfall = new Snowfall(this.landmarks.flatMap(({ roofs = [] }) => roofs));
     this.sky = new Sky(scene);
@@ -84,8 +87,8 @@ export class World {
     scene.add(this.sun, this.skylight, this.snowfall.points);
     this.winter = settings.get("christmas");
 
-    if (this.water) {
-      scene.add(this.water.group);
+    if (this.water && this.breeze) {
+      scene.add(this.water.group, this.breeze.mesh);
     }
 
     if (this.square) {
@@ -202,6 +205,7 @@ export class World {
     const { level } = this.settings;
     SEASON.time.value = (SEASON.time.value + dt) % 3600;
     this.snowfall.update(viewpoint, level.flakes, pictureHeight);
+    this.breeze?.update(viewpoint, dt);
     this.lod.distances = level.tileDistances;
     this.streets.reach = level.streetDistance;
     this.textures.update();

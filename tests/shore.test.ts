@@ -8,6 +8,8 @@ import { SOPOT } from "../src/maps/sopot.ts";
 import { IDLE_CONTROLS, PigeonBody } from "../src/pigeon/pigeon-body.ts";
 import { GULL } from "../src/pigeon/species.ts";
 import { isWithin, WoodenPier } from "../src/props/pier.ts";
+import { randomFrom } from "../src/props/parts.ts";
+import { Breeze } from "../src/world/breeze.ts";
 import { Collider } from "../src/world/collider.ts";
 import { Shore, SWELL } from "../src/world/shore.ts";
 import { Water } from "../src/world/water.ts";
@@ -55,6 +57,22 @@ describe("Shore", () => {
     expect(shore.updraftAt({ x: -150, y: 15, z: 400 })).toBe(0);
     expect(shore.updraftAt({ x: -12, y: 80, z: 400 })).toBe(0);
     expect(shore.updraftAt({ x: -12, y: 0.5, z: 400 })).toBe(0);
+  });
+});
+
+describe("the breeze", () => {
+  it("is only seen where it carries birds, and drifts inland", () => {
+    const breeze = new Breeze(shore, randomFrom(5));
+    const drawAt = (x: number) => {
+      for (let i = 0; i < 240; i++) {
+        breeze.update(new Vector3(x, 15, 400), STEP);
+      }
+
+      return breeze.mesh.count;
+    };
+
+    expect(drawAt(-14)).toBeGreaterThan(20);
+    expect(drawAt(200)).toBe(0);
   });
 });
 
