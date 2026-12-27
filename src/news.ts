@@ -25,7 +25,7 @@ export const NEWS: readonly News[] = [
       ["📸", "Tryb fotograficzny (klawisz F albo 📷): zatrzymaj świat, wybierz kadr i filtr, zapisz pocztówkę"],
       ["❄️", "W świąteczny wieczór dzieci rzucają śnieżkami w nisko lecące gołębie. Trafiony spada!"],
       ["🏰", "Przez Bramę Floriańską i pod łukiem na Pijarskiej można przelecieć"],
-      ["🛹", "W zwykły dzień ktoś zostawił niedaleko Rynku deskorolkę…"],
+      ["🛹", "Podobno ktoś zgubił deskorolkę na placu Szczepańskim. Szukaj, gdy nie ma śniegu"],
     ],
   },
   {
