@@ -39,7 +39,7 @@ function createScene({ size = 0.67, height = 4, luck = 0.5, wall = false } = {})
     }
   };
 
-  return { body, child, snowballs, events, run };
+  return { body, child, collider, snowballs, events, run };
 }
 
 describe("Snowballs", () => {
@@ -78,6 +78,12 @@ describe("Snowballs", () => {
       expect(snowballs.balls).toHaveLength(0);
       expect(events).toEqual([]);
     }
+
+    // Nobody finds snow below a roof.
+    const { collider, ...hall } = createScene();
+    collider.addGeometry(new BoxGeometry(6, 0.3, 6), new Vector3(0, 7, -9));
+    hall.run(3);
+    expect(hall.snowballs.balls).toHaveLength(0);
 
     const { body, snowballs, run } = createScene();
     body.place(new Vector3(0, 0.12, 0), 0, "grounded");

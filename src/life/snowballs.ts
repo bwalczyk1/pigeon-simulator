@@ -29,6 +29,9 @@ const PUSH = 0.16;
 
 const UP = new Vector3(0, 1, 0);
 
+/** Metres above a child within which a roof would keep the snow away. */
+const ROOF = 14;
+
 const MOST_BALLS = 6;
 const MOST_CRUMBS = 48;
 const CRUMB_TIME = 0.55;
@@ -88,6 +91,11 @@ export class Snowballs {
     this.balls.length = 0;
     this.crumbs.length = 0;
     this.timer = PAUSE[0];
+  }
+
+  /** Nobody throws for a while. */
+  rest(): void {
+    this.timer = MERCY;
   }
 
   step(body: PigeonBody, people: readonly Person[], dt: number): SnowballEvent[] {
@@ -156,7 +164,12 @@ export class Snowballs {
         distance > RANGE.nearest && distance < RANGE.farthest && above > RANGE.lowest && above < RANGE.highest)
       .sort((a, b) => a.distance - b.distance);
 
-    return near.find(({ person }) => this.sees(person, position))?.person ?? null;
+    return near.find(({ person }) => this.isOutside(person) && this.sees(person, position))?.person ?? null;
+  }
+
+  /** There is no snow in the Cloth Hall or below a gate. */
+  private isOutside({ x, y, z }: Person): boolean {
+    return this.collider.raycast(new Vector3(x, y + 2, z), UP, ROOF) === null;
   }
 
   private sees(person: Person, target: Vector3): boolean {
@@ -231,7 +244,7 @@ export class Snowballs {
     if (distance < HIT_DISTANCE && body.mode === "flying" && (!obstacle || obstacle.distance > share * length)) {
       this.burst(item, closest);
       body.knock(velocity.clone().multiplyScalar(PUSH));
-      this.timer = Math.max(this.timer, MERCY);
+      this.rest();
 
       return { type: "hit", position: closest };
     }
