@@ -4,6 +4,7 @@ import { TUNING } from "../pigeon/tuning.ts";
 import { createOutlineGeometry } from "../props/prop-set.ts";
 import { BASIN_PLACE } from "../props/szczepanski-square.ts";
 import type { Collider, SurfaceHit } from "../world/collider.ts";
+import type { PropLayout } from "../world/prop-layout.ts";
 import { createOutlineMaterial, createToonMaterial } from "../world/toon.ts";
 import { AXLE, createBoard, DECK_HEIGHT } from "./skateboard-model.ts";
 
@@ -32,6 +33,15 @@ const STEEPEST = 0.6;
 /** Running into something faster than this throws the pigeon off. */
 const CRASH = 4.6;
 
+/**
+ * Jumping down from something, the board turns over once below the feet: the least metres to fall, the seconds before it
+ * begins and that are left after it, and its longest duration. The pigeon goes up a little to make room.
+ */
+const FLIP = { drop: 0.28, before: 0.06, after: 0.16, longest: 0.52, room: 0.13, pivot: 0.075 };
+/** Room to both sides that such a jump needs, and how far it is looked ahead. */
+const CLEAR_RADIUS = 0.14;
+const LOOK_AHEAD = { step: 1 / 30, longest: 2.5 };
+
 const REACH = 0.36;
 /** Seconds after getting off in which the board does not pick the pigeon up again. */
 const PAUSE = 1.5;
@@ -39,18 +49,25 @@ const PAUSE = 1.5;
 const FORGOTTEN = 90;
 /** Standing this much higher than the street is a trick. */
 const TRICK_HEIGHT = 0.22;
-const TRICK_PAUSE = 2.5;
+/** Something above the head within this distance, and metres below a carriage that count as having passed it. */
+const HEADROOM = 1;
+const PASSAGE = 0.9;
+/** Benches are a little larger here, because the board stands on their edges, too. */
+const EDGE = 0.2;
 /** Benches are narrow, so a jump that would just miss one is drawn towards it: metres to both sides, and how quickly. */
-const HELP = { sides: [0.12, -0.12, 0.24, -0.24, 0.36, -0.36], rate: 11 };
+const HELP = { sides: [-0.36, -0.24, -0.12, 0, 0.12, 0.24, 0.36], rate: 11 };
 
 /** The pigeon stands sideways. */
 export const STANCE = 1.2;
 
-export type Trick = "bench" | "fountain";
+/** Onto a bench or into the fountain, from one bench to the next, down again without or with a flip, and below a carriage. */
+export type Trick = "bench" | "fountain" | "hop" | "down" | "kickflip" | "carriage";
 
 export type SkateEvent =
   | { type: "mounted" | "ollie" | "rolled" | "crashed" | "left"; position: Vector3 }
   | { type: "trick"; trick: Trick; position: Vector3 };
+
+type Bench = Pick<PropLayout["benches"][number], "x" | "z" | "yaw" | "length">;
 
 const UP = new Vector3(0, 1, 0);
 const LIFTED = RADIUS + LIFT;
@@ -65,18 +82,27 @@ export class Skateboard {
   speed = 0;
   isRidden = false;
   isAirborne = false;
-  isPushing = false;
+  /** Everything that is worth jumping from one to the next. */
+  benches: readonly Bench[] = [];
   private climb = 0;
   /** Up is positive. */
   private pitch = 0;
   private lean = 0;
   private readonly normal = UP.clone();
-  private readonly previous = { position: new Vector3(), yaw: 0, pitch: 0, lean: 0 };
+  private readonly previous = { position: new Vector3(), yaw: 0, pitch: 0, lean: 0, turned: 0 };
+  /** The board without its position, which turns over around its middle. */
+  private readonly flipper = new Group();
+  private flip: { time: number; duration: number } | null = null;
   /** Where the pigeon was put during the last step; it may have been pushed since. */
   private readonly seat = new Vector3();
   private untilMount = 0;
-  private untilTrick = 0;
   private wanted = 0;
+  /** Whether it is in the air because of a jump, and not because the ground ended. */
+  private hasJumped = false;
+  /** What it stood on last: a bench by its number, something else that is high and worth nothing, or null for the street. */
+  private perch: number | "fountain" | "other" | null = null;
+  /** Metres that it has rolled below a carriage. */
+  private below = 0;
   /** Height of the street that was touched last. */
   private street = 0;
   private isHome = false;
@@ -85,9 +111,26 @@ export class Skateboard {
   constructor(collider: Collider) {
     this.collider = collider;
     const geometry = createBoard();
-    this.group.add(new Mesh(geometry, createToonMaterial()), new Mesh(createOutlineGeometry(geometry), createOutlineMaterial()));
+    const meshes = [new Mesh(geometry, createToonMaterial()), new Mesh(createOutlineGeometry(geometry), createOutlineMaterial())];
+
+    for (const mesh of meshes) {
+      mesh.position.y = -FLIP.pivot;
+    }
+
+    this.flipper.position.y = FLIP.pivot;
+    this.flipper.add(...meshes);
+    this.group.add(this.flipper);
     this.group.rotation.order = "YXZ";
     this.group.visible = false;
+  }
+
+  /** How far the board has turned over, from 0 to 1. */
+  get turned(): number {
+    if (!this.flip) {
+      return 0;
+    }
+
+    return MathUtils.smoothstep(this.flip.time, FLIP.before, FLIP.before + this.flip.duration);
   }
 
   /** Lies where it is found. Needs the collisions of the map. */
@@ -102,6 +145,10 @@ export class Skateboard {
     this.lean = 0;
     this.isRidden = false;
     this.isAirborne = false;
+    this.hasJumped = false;
+    this.flip = null;
+    this.perch = null;
+    this.below = 0;
     this.untilMount = 0;
     this.isHome = true;
     this.remember();
@@ -111,7 +158,6 @@ export class Skateboard {
   step(body: PigeonBody, controls: PigeonControls | null, dt: number): SkateEvent[] {
     this.remember();
     this.untilMount = Math.max(0, this.untilMount - dt);
-    this.untilTrick = Math.max(0, this.untilTrick - dt);
 
     if (this.isRidden && body.mode !== "riding") {
       // Somebody else moved the pigeon, for example back to the start.
@@ -142,6 +188,7 @@ export class Skateboard {
       return [...events, { type: "crashed", position: body.position.clone() }];
     }
 
+    this.duck(events, dt);
     this.carry(body);
 
     return events;
@@ -169,6 +216,10 @@ export class Skateboard {
       previous.yaw + angleTo(previous.yaw, this.yaw) * alpha,
       MathUtils.lerp(previous.lean, this.lean, alpha),
     );
+
+    // A flip that has just ended is as good as none.
+    const turned = this.flip ? MathUtils.lerp(previous.turned, this.turned, alpha) : 0;
+    this.flipper.rotation.z = turned * Math.PI * 2;
   }
 
   private wait(body: PigeonBody, dt: number): SkateEvent[] {
@@ -192,8 +243,8 @@ export class Skateboard {
 
     this.isRidden = true;
     this.isHome = false;
-    this.isPushing = false;
     this.wanted = 0;
+    this.below = 0;
     this.speed += body.velocity.dot(directionOf(this.yaw, 0)) * 0.5;
     this.carry(body);
 
@@ -212,7 +263,6 @@ export class Skateboard {
 
   private steer(controls: PigeonControls | null, events: SkateEvent[], dt: number): void {
     const ahead = controls?.walkForward ?? 0;
-    this.isPushing = ahead > 0 && !this.isAirborne && this.speed < MAX_SPEED * 0.92;
     this.wanted = controls?.takeoff ? EARLY : Math.max(0, this.wanted - dt);
 
     const turn = controls ? MathUtils.clamp(angleTo(this.yaw, controls.aimYaw) * 5, -TURN_RATE, TURN_RATE) : 0;
@@ -232,7 +282,9 @@ export class Skateboard {
     if (this.wanted > 0) {
       this.wanted = 0;
       this.isAirborne = true;
+      this.hasJumped = true;
       this.climb = OLLIE;
+      this.flip = this.planFlip();
       events.push({ type: "ollie", position: this.position.clone() });
     }
   }
@@ -240,6 +292,10 @@ export class Skateboard {
   /** Moves the board and returns how hard it ran into something. */
   private roll(events: SkateEvent[], dt: number): number {
     const heading = directionOf(this.yaw, 0);
+
+    if (this.flip) {
+      this.flip.time += dt;
+    }
 
     if (this.isAirborne) {
       this.climb -= TUNING.gravity * dt;
@@ -312,19 +368,48 @@ export class Skateboard {
     this.pitch = MathUtils.damp(this.pitch, this.slope(), 14, dt);
   }
 
+  /** Follows the jump that is about to begin; a flip needs a landing that is lower, and nothing on the way to it. */
+  private planFlip(): Skateboard["flip"] {
+    const center = this.position.clone().setY(this.position.y + LIFTED);
+    const heading = directionOf(this.yaw, 0);
+    let climb = this.climb;
+
+    for (let time = LOOK_AHEAD.step; time < LOOK_AHEAD.longest; time += LOOK_AHEAD.step) {
+      climb -= TUNING.gravity * LOOK_AHEAD.step;
+      const movement = heading.clone().multiplyScalar(this.speed * LOOK_AHEAD.step).setY(climb * LOOK_AHEAD.step);
+      const touched = this.collider.moveSphere(center, movement, CLEAR_RADIUS);
+      const ground = climb < 0 ? this.collider.groundBelow(center, LIFTED + 0.02) : null;
+
+      if (ground && ground.normal.y >= STEEPEST) {
+        const duration = Math.min(FLIP.longest, time - FLIP.before - FLIP.after);
+
+        return this.position.y - ground.point.y > FLIP.drop ? { time: 0, duration } : null;
+      }
+
+      // The first moment still touches what it stands on.
+      if (touched.some((normal) => normal.y < STEEPEST)) {
+        return null;
+      }
+    }
+
+    return null;
+  }
+
   /** Moves a little to the side when there is something to land on. */
   private drawAside(center: Vector3, dt: number): void {
     const heading = directionOf(this.yaw, 0);
     const aside = new Vector3(-heading.z, 0, heading.x);
 
-    const offset = HELP.sides.find((side) => {
+    const found = HELP.sides.filter((side) => {
       const surface = this.collider.groundBelow(center.clone().addScaledVector(aside, side), LIFTED + 0.4);
 
       return surface?.kind === "prop" && surface.point.y - this.street > TRICK_HEIGHT;
     });
 
-    if (offset !== undefined) {
-      this.position.addScaledVector(aside, offset * (1 - Math.exp(-HELP.rate * dt)) + Math.sign(offset) * 0.4 * dt);
+    if (found.length > 0) {
+      // To the middle of it, which is 0 when the board is above the middle already.
+      const middle = found.reduce((sum, side) => sum + side, 0) / found.length;
+      this.position.addScaledVector(aside, middle * (1 - Math.exp(-HELP.rate * dt)));
     }
   }
 
@@ -341,26 +426,84 @@ export class Skateboard {
     return MathUtils.clamp(Math.atan2(front - back, AXLE * 2), -0.5, 0.5);
   }
 
-  private touch({ kind, point }: SurfaceHit, isLanding: boolean, events: SkateEvent[]): void {
+  private touch(surface: SurfaceHit, isLanding: boolean, events: SkateEvent[]): void {
+    const { kind, point } = surface;
+
     if (kind === "ground") {
       this.street = point.y;
     }
+
+    const before = this.perch;
+    this.perch = this.perchAt(surface);
 
     if (!isLanding) {
       return;
     }
 
     this.normal.copy(UP);
-    const at = point.clone().setY(point.y + 0.3);
-    const isHigh = kind === "prop" && point.y - this.street > TRICK_HEIGHT;
+    const position = point.clone().setY(point.y + 0.3);
+    const isFlipped = this.turned > 0.98;
+    const trick = this.isRidden ? (isFlipped ? "kickflip" : this.trickBetween(before)) : null;
+    this.hasJumped = false;
+    this.flip = null;
+    events.push(trick ? { type: "trick", trick, position } : { type: "rolled", position });
+  }
 
-    if (this.isRidden && isHigh && this.untilTrick === 0) {
-      this.untilTrick = TRICK_PAUSE;
-      const isInBasin = Math.hypot(point.x - BASIN_PLACE.x, point.z - BASIN_PLACE.z) < BASIN_PLACE.radius;
-      events.push({ type: "trick", trick: isInBasin ? "fountain" : "bench", position: at });
-    } else {
-      events.push({ type: "rolled", position: at });
+  /** What the landing is worth after having stood somewhere else before. */
+  private trickBetween(before: Skateboard["perch"]): Trick | null {
+    const { perch } = this;
+
+    if (perch === before || perch === "other") {
+      return null;
     }
+
+    if (perch === null) {
+      return before === "other" ? null : "down";
+    }
+
+    // Benches that nearly touch can be rolled along without a jump.
+    if (!this.hasJumped) {
+      return null;
+    }
+
+    return perch === "fountain" ? "fountain" : typeof before === "number" ? "hop" : "bench";
+  }
+
+  private perchAt({ kind, point: { x, y, z } }: SurfaceHit): Skateboard["perch"] {
+    if (kind !== "prop" || y - this.street < TRICK_HEIGHT) {
+      return null;
+    }
+
+    if (Math.hypot(x - BASIN_PLACE.x, z - BASIN_PLACE.z) < BASIN_PLACE.rim) {
+      return "fountain";
+    }
+
+    const bench = this.benches.findIndex((item) => {
+      const [dx, dz] = [x - item.x, z - item.z];
+      const [sin, cos] = [Math.sin(item.yaw), Math.cos(item.yaw)];
+
+      // Only the length matters, because they never stand next to each other.
+      return Math.abs(dx * cos - dz * sin) < item.length / 2 + EDGE && Math.abs(dx * sin + dz * cos) < 0.8;
+    });
+
+    return bench < 0 ? "other" : bench;
+  }
+
+  /** Notices when the board comes out from below a carriage. */
+  private duck(events: SkateEvent[], dt: number): void {
+    const head = this.position.clone().setY(this.position.y + DECK_HEIGHT);
+
+    if (this.collider.raycast(head, UP, HEADROOM)?.kind === "carriage") {
+      this.below += Math.abs(this.speed) * dt;
+
+      return;
+    }
+
+    if (this.below > PASSAGE) {
+      events.push({ type: "trick", trick: "carriage", position: head.setY(head.y + 0.4) });
+    }
+
+    this.below = 0;
   }
 
   private velocity(): Vector3 {
@@ -369,13 +512,13 @@ export class Skateboard {
 
   private carry(body: PigeonBody): void {
     this.seat.copy(this.position);
-    this.seat.y += DECK_HEIGHT + TUNING.radius;
+    // Highest when the board stands on its edge.
+    this.seat.y += DECK_HEIGHT + TUNING.radius + Math.sin(this.turned * Math.PI) * FLIP.room;
     body.standOnBoard(this.seat, this.yaw - STANCE, this.velocity());
   }
 
   private leave(body: PigeonBody, velocity: Vector3): void {
     this.isRidden = false;
-    this.isPushing = false;
     this.untilMount = PAUSE;
     body.leap(velocity);
   }
@@ -385,5 +528,6 @@ export class Skateboard {
     this.previous.yaw = this.yaw;
     this.previous.pitch = this.pitch;
     this.previous.lean = this.lean;
+    this.previous.turned = this.turned;
   }
 }

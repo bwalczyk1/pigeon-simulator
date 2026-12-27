@@ -700,6 +700,91 @@ const CHECKS: Record<string, (layout: PropLayout) => string | Promise<string>> =
     }
   },
 
+  "6k benches in a row, a kickflip and a ride below a carriage"(layout) {
+    const { settings } = game;
+    const wasWinter = settings.get("christmas");
+    settings.set("christmas", false);
+
+    try {
+      start(48, 6, 14);
+      game.simulate(0.1);
+      const board = life.skateboard!;
+
+      /** Puts the pigeon onto the board at a place on the square, looking at another one. */
+      const mount = (x: number, z: number, toX: number, toZ: number, speed: number) => {
+        board.reset();
+        board.position.set(x, heightAt(x, z), z);
+        board.yaw = Math.atan2(x - toX, z - toZ);
+        body.place(board.position.clone().setY(board.position.y + 0.12), board.yaw, "grounded");
+        view.yaw = board.yaw;
+        game.simulate(0.05);
+        board.speed = speed;
+        expect(body.mode === "riding", `${body.mode} at ${x}, ${z}`);
+      };
+
+      // Along the arc of benches in front of Mickiewicz, jumping as soon as the wheels touch one.
+      const arc = [[53.8, 9.8], [52.9, 8], [52, 6.3], [50.3, 4.6], [48.7, 3.3], [46.8, 2.5], [44.8, 1.8], [41.5, 1.2]];
+      mount(56, 13.8, 52.9, 8, 5);
+      let longest = 0;
+
+      for (let time = 0, next = 1; time < 4 && next < arc.length; time += 1 / 60) {
+        const [x, z] = arc[next];
+        view.yaw = Math.atan2(board.position.x - x, board.position.z - z);
+        next += Number(Math.hypot(board.position.x - x, board.position.z - z) < 1.1);
+        const isNear = Math.hypot(board.position.x - 52.9, board.position.z - 8) < 2.4 || board.position.y > heightAt(56, 13.8) + 0.3;
+        game.simulate(1 / 60, "KeyW", ...(isNear && !board.isAirborne ? ["Space"] : []));
+        longest = Math.max(longest, life.score.combo);
+      }
+
+      const { points } = life.score;
+      expect(longest >= 3, `only ${longest} in a row, ${points} points`);
+
+      // Down from one of the benches beside the Cloth Hall, across its narrow side.
+      const [bench] = layout.benches.filter(({ x, z }) => Math.hypot(x + 59.6, z - 30.6) < 0.5);
+      const [dx, dz] = [Math.cos(bench.yaw), -Math.sin(bench.yaw)];
+      mount(bench.x - dx * 0.5, bench.z - dz * 0.5, bench.x + dx * 9, bench.z + dz * 9, 4.5);
+      board.position.y = bench.y + 0.47;
+      game.simulate(1 / 60, "KeyW", "Space");
+      let turned = 0;
+
+      for (let i = 0; i < 90; i++) {
+        game.simulate(1 / 60, "KeyW");
+        turned = Math.max(turned, board.turned);
+      }
+
+      expect(turned > 0.98, `turned over by ${turned.toFixed(2)}`);
+
+      // Waits beside the way of a carriage until the gap between its wheels gets there.
+      const [carriage] = life.carriages!.items;
+      let passed = 0;
+
+      for (let tries = 0; tries < 25 && passed === 0; tries++) {
+        game.simulate(0.4);
+        const { x, z, yaw } = carriage.body;
+        const [ax, az] = [-Math.sin(yaw), -Math.cos(yaw)];
+        const lead = carriage.speed * 0.62;
+        // The gap is a little in front of the middle.
+        const [gx, gz] = [x + ax * (lead + 0.2), z + az * (lead + 0.2)];
+        const [sx, sz] = [-az, ax];
+        const before = life.score.points;
+        mount(gx + sx * 3.8, gz + sz * 3.8, gx, gz, 6.1);
+
+        for (let i = 0; i < 80; i++) {
+          game.simulate(1 / 60, "KeyW");
+        }
+
+        passed = life.score.points - before;
+        passed = passed >= 500 ? passed : 0;
+      }
+
+      expect(passed >= 500, "never got below a carriage");
+
+      return `${longest} in a row for ${points} points, a kickflip, ${passed} points below a carriage`;
+    } finally {
+      settings.set("christmas", wasWinter);
+    }
+  },
+
   async "6i the photo mode stops the world and develops pictures"() {
     start(75, 20, 25, 1.25, 9);
     game.simulate(0.3);

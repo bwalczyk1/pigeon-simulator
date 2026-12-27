@@ -46,7 +46,15 @@ export const DODGED_LABEL = "Unik!";
 
 /** On the skateboard */
 export const MOUNTED_LABEL = "Deskorolka!";
-export const TRICK_LABELS: Record<Trick, string[]> = { bench: ["Ławka zaliczona!", "Ollie!", "Stylowo!"], fountain: ["Plusk!", "Skok do fontanny!"] };
+export const TRICK_LABELS: Record<Trick, string[]> = {
+  bench: ["Ławka zaliczona!", "Ollie!", "Stylowo!"],
+  fountain: ["Plusk!", "Skok do fontanny!"],
+  hop: ["Z ławki na ławkę!", "Kolejna ławka!", "Nie do zatrzymania!"],
+  down: ["Zeskok!"],
+  kickflip: ["Kickflip!", "Czysty kickflip!"],
+  carriage: ["Pod dorożką!", "Przejazd życia!"],
+};
+
 export const CRASH_LABELS = ["Gleba!", "Auć!"];
 
 export function pick(choices: string[]): string {

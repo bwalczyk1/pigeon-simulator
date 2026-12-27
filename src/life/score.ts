@@ -1,3 +1,5 @@
+import type { Trick } from "./skateboard.ts";
+
 /** Seconds within which another hit raises the multiplier. */
 export const COMBO_TIME = 12;
 const HIGHEST_MULTIPLIER = 5;
@@ -23,8 +25,10 @@ export const NEAR_MISS = 15;
 /** For taking off right in front of the hands of a child. */
 export const ESCAPE = 30;
 export const MEAL = 5;
-/** For jumping onto something with the skateboard. */
-export const TRICK = 40;
+/** What can be done with the skateboard. */
+export const TRICKS: Record<Trick, number> = { bench: 40, fountain: 40, hop: 60, down: 20, kickflip: 100, carriage: 500 };
+/** A flip counts twice in a row of hits and tricks. */
+const STEPS: Partial<Record<Trick, number>> = { kickflip: 2 };
 
 export interface Award {
   points: number;
@@ -78,12 +82,23 @@ export class Score {
       return { points: 0, multiplier: this.multiplier };
     }
 
-    this.combo++;
-    this.longestCombo = Math.max(this.longestCombo, this.combo);
     this.hits++;
+
+    return this.chain(value + Math.round(Math.max(0, height)) * HEIGHT_BONUS);
+  }
+
+  /** Counts something done with the skateboard, which belongs to the same row as the hits. */
+  trick(trick: Trick): Award {
+    return this.chain(TRICKS[trick], STEPS[trick]);
+  }
+
+  /** Makes the row longer and multiplies the points with it. */
+  private chain(value: number, steps = 1): Award {
+    this.combo += steps;
+    this.longestCombo = Math.max(this.longestCombo, this.combo);
     this.timeLeft = COMBO_TIME;
 
-    return this.add(value + Math.round(Math.max(0, height)) * HEIGHT_BONUS, this.multiplier);
+    return this.add(value, this.multiplier);
   }
 
   /** Small rewards that do not count for the combo. */

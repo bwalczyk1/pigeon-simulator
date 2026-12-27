@@ -13,8 +13,8 @@ const WATER = "#5fb0c6";
 const SHALLOW = "#7cc3d2";
 const BASIN = { radius: 4.5, rim: 0.45, height: 0.46, water: 0.34 };
 
-/** Where the basin is, and how far its water reaches. */
-export const BASIN_PLACE = { x: -151.6, z: -258.6, radius: BASIN.radius - BASIN.rim };
+/** Where the basin is, how far its water reaches, and its outer edge. */
+export const BASIN_PLACE = { x: -151.6, z: -258.6, radius: BASIN.radius - BASIN.rim, rim: BASIN.radius + 0.1 };
 
 /** Low round basin with a nozzle in the middle and smaller ones around it. */
 function createBasin(): PropModel {

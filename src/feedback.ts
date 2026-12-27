@@ -2,6 +2,7 @@ import { Vector3 } from "three";
 import type { Sound } from "./engine/sound.ts";
 import { CALL } from "./life/bugler.ts";
 import type { LifeEvent } from "./life/life.ts";
+import type { Award } from "./life/score.ts";
 import type { Pigeon } from "./pigeon/pigeon.ts";
 import type { Hud } from "./ui/hud.ts";
 import {
@@ -127,13 +128,7 @@ export class Feedback {
         break;
 
       case "trick":
-        if (event.trick === "fountain") {
-          sound.splash();
-        } else {
-          sound.clack();
-        }
-
-        hud.popup(`+${event.award.points} ${pick(TRICK_LABELS[event.trick])}`, above(event.position, 0.5), "points", POINTS_COLOR);
+        this.showTrick(event);
         break;
 
       case "crashed":
@@ -186,6 +181,23 @@ export class Feedback {
     }
   }
 
+  private showTrick({ trick, position, award }: Extract<LifeEvent, { type: "trick" }>): void {
+    const { hud, sound } = this;
+
+    if (trick === "fountain") {
+      sound.splash();
+    } else {
+      sound.clack();
+    }
+
+    // Jumping down is a small thing unless it belongs to a row.
+    if (trick !== "down" || award.multiplier > 1) {
+      sound.points(award.multiplier);
+    }
+
+    hud.popup(`${worth(award)} ${pick(TRICK_LABELS[trick])}`, above(position, 0.5), trick === "down" ? "small" : "points", POINTS_COLOR);
+  }
+
   private showHit({ by, target, position, award, person }: Hit, robbed: ReadonlySet<Hit["person"]>): void {
     const { hud, sound } = this;
     const isBugler = target === "bugler";
@@ -206,12 +218,14 @@ export class Feedback {
     }
 
     if (award.points > 0) {
-      const factor = award.multiplier > 1 ? ` ×${award.multiplier}` : "";
       sound.points(award.multiplier);
-      hud.popup(`+${award.points}${factor} ${pick(HIT_LABELS[target])}`, above(position, person ? 1.1 : 0.6), "points", POINTS_COLOR);
+      hud.popup(`${worth(award)} ${pick(HIT_LABELS[target])}`, above(position, person ? 1.1 : 0.6), "points", POINTS_COLOR);
     }
   }
 }
+
+/** "+80 ×2" */
+const worth = ({ points, multiplier }: Award): string => `+${points}${multiplier > 1 ? ` ×${multiplier}` : ""}`;
 
 function above(position: Vector3, height: number): Vector3 {
   return position.clone().setY(position.y + height);

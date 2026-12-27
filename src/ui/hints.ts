@@ -48,8 +48,8 @@ export class Hints {
       }
 
       return usesTouch
-        ? "Przytrzymaj: odpychanie. Dotknij: podskok, a w powietrzu: odlot"
-        : "W: odpychanie, S: hamulec, spacja: podskok, a w powietrzu: odlot";
+        ? "Przytrzymaj: jazda. Dotknij: skok, a w powietrzu: odlot"
+        : "W: jazda, S: hamulec, spacja: skok, a w powietrzu: odlot";
     }
 
     if (this.waiting > IDLE_TIME) {

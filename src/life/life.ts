@@ -22,7 +22,7 @@ import { Ground } from "./ground.ts";
 import { litterAt, type Meal, Meals, mealSources, REACH } from "./meals.ts";
 import { PERSON_RADIUS } from "./person.ts";
 import { PRETZEL } from "./person-model.ts";
-import { type Award, COURSE, ESCAPE, MEAL, NEAR_MISS, Score, type Target, TRICK } from "./score.ts";
+import { type Award, COURSE, ESCAPE, MEAL, NEAR_MISS, Score, type Target } from "./score.ts";
 import { type SkateEvent, Skateboard, type Trick } from "./skateboard.ts";
 import { Snowballs } from "./snowballs.ts";
 import { Stamina } from "./stamina.ts";
@@ -419,11 +419,17 @@ export class Life {
       return;
     }
 
+    board.benches = this.layout?.benches ?? [];
+
     for (const event of board.step(pigeon.body, controls, dt)) {
-      events.push(event.type === "trick" ? { ...event, award: this.score.add(TRICK) } : event);
+      if (event.type === "crashed") {
+        this.score.breakCombo();
+      }
+
+      events.push(event.type === "trick" ? { ...event, award: this.score.trick(event.trick) } : event);
     }
 
-    pigeon.skating = board.isRidden ? { pushing: board.isPushing, airborne: board.isAirborne } : null;
+    pigeon.skating = board.isRidden ? { airborne: board.isAirborne, flipping: board.turned > 0 && board.turned < 0.85 } : null;
   }
 
   /** Where there is snow, children make balls of it. */
