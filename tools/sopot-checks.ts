@@ -30,6 +30,21 @@ export const SOPOT_CHECKS: Record<string, (layout: PropLayout) => string | Promi
     return Object.entries(heights).map(([name, height]) => `${name} ${height.toFixed(1)} m`).join(", ");
   },
 
+  "2 nothing hangs above the sea"() {
+    let highest = 0;
+
+    // Between the beach and the marina only the pier and what stands on it rise from the water.
+    for (let x = 60; x <= 280; x++) {
+      for (let z = -200; z <= 60; z++) {
+        highest = Math.max(highest, heightAt(x, z) || 0);
+      }
+    }
+
+    expect(highest < 12, `something at ${highest.toFixed(1)} m`);
+
+    return `nothing above ${highest.toFixed(1)} m`;
+  },
+
   "3 the marina rises from the water"() {
     const places = { breakwater: heightAt(430, -165), restaurant: heightAt(322, -191), ship: heightAt(378, -240) };
     expect(Object.values(places).every((height) => height > 1.2), JSON.stringify(places));

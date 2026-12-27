@@ -97,7 +97,7 @@ export interface Actions {
 export class Life {
   readonly crowd: Crowd;
   readonly flock: Flock;
-  readonly bugler: Bugler | null;
+  readonly bugler: Bugler | null = null;
   readonly chase: Chase;
   readonly snowballs: Snowballs;
   readonly droppings: Droppings<Victim>;
@@ -112,9 +112,9 @@ export class Life {
   skateboard: Skateboard | null = null;
   surfboard: Surfboard | null = null;
   private readonly group = new Group();
-  private readonly stage: BuglerStage;
+  private readonly stage: BuglerStage | null = null;
   procession: Procession | null = null;
-  private readonly parade = new ProcessionStage();
+  private readonly parade: ProcessionStage | null = null;
   private readonly shadows = new Decals("shadow", MOST_PEOPLE + MOST_BIRDS + 18);
   private readonly ground: Ground;
   private readonly world: World;
@@ -131,18 +131,26 @@ export class Life {
 
   constructor(scene: Scene, world: World) {
     this.world = world;
-    this.bugler = world.plan.attractions.includes("bugler") ? new Bugler() : null;
     this.ground = new Ground(world.collider);
     this.crowd = new Crowd(this.ground, MOST_PEOPLE, world.plan.people);
     this.grudge = new Grudge(this.ground);
     this.flock = new Flock(this.ground, MOST_BIRDS, world.plan.species);
     this.chase = new Chase(this.ground);
     this.snowballs = new Snowballs(world.collider);
-    this.stage = new BuglerStage(world.collider);
     this.droppings = new Droppings(world.collider, (point) => this.somebodyAt(point), world.plan.species.tuning.radius);
-    this.group.add(this.crowd.group, this.flock.group, this.stage.group, this.rings.group, this.droppings.group);
-    this.group.add(this.snowballs.group, this.parade.group, this.shadows.mesh);
+    this.group.add(this.crowd.group, this.flock.group, this.rings.group, this.droppings.group, this.snowballs.group, this.shadows.mesh);
     scene.add(this.group);
+
+    if (world.plan.attractions.includes("bugler")) {
+      this.bugler = new Bugler();
+      this.stage = new BuglerStage(world.collider);
+      this.group.add(this.stage.group);
+    }
+
+    if (world.plan.attractions.includes("procession")) {
+      this.parade = new ProcessionStage();
+      this.group.add(this.parade.group);
+    }
 
     void world.furniture.layout.then((layout) => {
       this.layout = layout;
@@ -256,11 +264,11 @@ export class Life {
     this.meals?.render(viewpoint);
 
     if (this.bugler) {
-      this.stage.render(this.bugler, viewpoint, level.contourDistance);
+      this.stage?.render(this.bugler, viewpoint, level.contourDistance);
     }
 
     if (this.procession) {
-      this.parade.render(this.procession, this.isQuiet, viewpoint, level.contourDistance);
+      this.parade?.render(this.procession, this.isQuiet, viewpoint, level.contourDistance);
     }
 
     pigeon.carry(this.loot && this.meals ? this.meals.modelOf(this.loot.kind) : null, (this.loot?.timeLeft ?? 0) / SWALLOW_TIME);
