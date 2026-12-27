@@ -59,6 +59,8 @@ export interface MapPlan {
   food: readonly FoodPlace[];
   /** What people drop at a place. */
   litterAt(x: number, z: number): MealKind;
+  /** Brightness of the photographs, which were not all taken in the same light. */
+  exposure: number;
   /** Pattern drawn on the ground where the photographs are too coarse: slabs, or grains of sand. */
   paving: "slabs" | "grains";
   /** `shore` is null where there is no sea. */

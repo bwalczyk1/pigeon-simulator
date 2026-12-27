@@ -306,7 +306,7 @@ export async function buildStreets(
 
   if (sea) {
     await saveField(config, "streets", "offshore", sea.offshore);
-    await saveField(config, "streets", "waterline", findWaterline(view.high, view.colors, sea.level));
+    await saveField(config, "streets", "waterline", findWaterline(view.high, view.colors, sea));
   }
 
   await writeFile(join(directory, "clutter.f32"), new Uint8Array(clutter.heights.data.buffer));

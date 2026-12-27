@@ -28,6 +28,8 @@ const CELLS = 400;
 /** Side of the triangles that follow the waves, and how far out they reach. */
 const STEP = 2.2;
 const ROLLING = SWELL.to + 6;
+/** Land is drawn from here on, where no waves get to. */
+const INLAND = -2.5;
 /** The water runs up the sand a little. */
 const ASHORE = 5;
 
@@ -174,13 +176,26 @@ function createMaterial(distances: DataTexture, area: Vector4, isSurf: boolean):
         vec2 at = (place.xz - area.xy) / area.zw;
         float distance = texture2D(distances, clamp(at, 0.002, 0.998)).r;
 
+        float far = length(cameraPosition - place);
+
         #ifndef SURF
+          if (distance < ${INLAND.toFixed(1)}) {
+            // Land beyond the map: a beach, and then woods and gardens. The tiles are higher and hide it.
+            float patches = noise(place.xz * 0.018) * 0.6 + noise(place.xz * 0.07) * 0.4;
+            vec3 green = mix(vec3(0.16, 0.27, 0.1), vec3(0.3, 0.38, 0.17), smoothstep(0.35, 0.65, patches));
+            vec3 land = mix(green, vec3(0.8, 0.73, 0.55), smoothstep(-75.0, -45.0, distance + patches * 24.0));
+            gl_FragColor = vec4(land, 1.0);
+            #include <colorspace_fragment>
+            #include <fog_fragment>
+
+            return;
+          }
+
           if (distance < ${(ROLLING - 2).toFixed(1)}) {
             discard;
           }
         #endif
 
-        float far = length(cameraPosition - place);
         // Ripples run in two directions; the pattern of both is cut into flat tones like everything else.
         float ripple = noise(place.xz * vec2(0.55, 0.8) + vec2(time * 0.35, time * 0.2)) + noise(place.xz * vec2(1.1, 0.7) - vec2(time * 0.25, time * 0.4));
         float calm = smoothstep(260.0, 60.0, far);
@@ -202,10 +217,10 @@ function createMaterial(distances: DataTexture, area: Vector4, isSurf: boolean):
         #ifdef SURF
           // Foam on the crests and where the water licks the sand.
           float ragged = noise(place.xz * 1.6 + time * 0.3) * 0.6 + noise(place.xz * 4.3 - time * 0.2) * 0.4;
-          float crest = smoothstep(0.17, 0.2, lift * (0.35 + ragged * 1.15));
+          float crest = smoothstep(0.31, 0.34, lift * (0.45 + ragged * 0.95));
           float lick = 1.1 + 0.9 * sin(time * 0.75 + noise(place.xz * 0.12) * 7.0);
           float edge = smoothstep(0.32, 0.38, ragged + 0.55 - abs(distance - lick + 1.2) * 0.62);
-          color = mix(color, color * 1.18, smoothstep(0.03, 0.2, lift));
+          color = mix(color, color * 1.18, smoothstep(0.03, 0.4, lift));
           alpha = mix(0.0, 0.94, smoothstep(lick - 2.6, lick + 9.0, distance));
           alpha = max(alpha, step(lick - 2.3, distance) * 0.35);
           float foam = max(crest, edge);

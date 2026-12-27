@@ -8,6 +8,7 @@ import { findStreets } from "../tools/map/streets.ts";
 const shape = Grid.covering({ minX: -40, maxX: 40, minZ: -20, maxZ: 20 }, 0.5);
 const way = (id: number, tags: Record<string, string>, points: Point[]): OsmObject => ({ id, tags, points });
 
+const HARBOUR: Point[] = [[17, -18], [60, -18], [60, 18], [17, 18]];
 const PIER: Point[] = [[-12, -3], [30, -3], [30, 3], [-12, 3]];
 
 /** Water in the east and a beach in the west, with a pier leading from one to the other. */
@@ -17,7 +18,7 @@ const osm = [
   way(3, { natural: "beach" }, [[-30, -100], [2, -100], [2, 100], [-30, 100], [-30, -100]]),
 ];
 
-const sea = findSea(shape, osm, { level: 0, coast: [1, 2], offshore: [[500, -100], [500, 100]], piers: [{ outline: PIER, deck: 4 }] });
+const sea = findSea(shape, osm, { level: 0, coast: [1, 2], offshore: [[500, -100], [500, 100]], harbours: [HARBOUR], piers: [{ outline: PIER, deck: 4 }] });
 const at = (x: number, z: number) => shape.indexAt(x, z);
 
 describe("the sea", () => {
@@ -114,14 +115,17 @@ describe("boats", () => {
     const colors = new Float32Array(high.data.length * 3);
 
     for (let i = 0; i < high.data.length; i++) {
-      colors.set(shape.x(i % shape.width) > 0 ? [45, 80, 78] : [210, 215, 220], i * 3);
+      colors.set(shape.x(i % shape.width) < 30 ? [45, 80, 78] : [210, 215, 220], i * 3);
     }
 
-    const found = findWaterline(high, colors, 0);
-    expect(found.sample(20, 0)).toBeGreaterThan(1);
-    expect(found.sample(-20, 0)).toBeCloseTo(0.2, 5);
-    // A deck this dark, but higher than any wave
-    expect(findWaterline(high.map(() => 2), colors, 0).sample(20, 0)).toBeCloseTo(0.2, 5);
+    const found = findWaterline(high, colors, sea);
+    expect(found.sample(24, 0)).toBeGreaterThan(1);
+    expect(found.sample(24, 0)).toBeLessThan(2);
+    expect(found.sample(36, 0)).toBeCloseTo(0.2, 5);
+    // Outside of the harbour there is nothing but water.
+    expect(found.sample(8, 0)).toBeGreaterThan(50);
+    // A deck this dark, but higher than any wave.
+    expect(findWaterline(high.map(() => 2), colors, sea).sample(24, 0)).toBeCloseTo(0.2, 5);
   });
 });
 

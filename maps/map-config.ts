@@ -62,6 +62,8 @@ export interface SeaConfig {
   coast: number[];
   /** Points far out at sea that close the coastline to an outline, from its end back to its beginning. */
   offshore: [x: number, z: number][];
+  /** Outlines on the water within which boats and walls stay as scanned; elsewhere there is only water. */
+  harbours: [x: number, z: number][][];
   /** Outlines of piers that the game builds anew, with the height of their planks. They are cut out completely. */
   piers: ShoreInfo["piers"];
 }

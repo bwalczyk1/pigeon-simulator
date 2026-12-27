@@ -42,6 +42,7 @@ export const SOPOT: MapPlan = {
   attractions: ["surfboard"],
   people: ["waffleEater", "lady", "iceCreamEater", "tourist", "friesEater", "stroller"],
   hasWinter: false,
+  exposure: 0.86,
   paving: "grains",
   courses: COURSES,
   // A good way out at sea, where no tiles are.

@@ -16,11 +16,13 @@ const BEACH = 9;
 const SLOPE = 0.07;
 /** The bottom of the sea ends where the water hides it. */
 export const DEEPEST = 1.4;
-/** Railings and lamps stick out of the outline of a pier. */
-const PIER_MARGIN = 0.8;
+/** Railings and lamps stick out of the outline of a pier, and the scan has melted them into something even wider. */
+const PIER_MARGIN = { ground: 0.8, clutter: 2.2, harbour: 0.3 };
 /** Waves may be scanned this much higher than the water, and up to the second height where they look like water. */
 const WAVES = { anywhere: 0.2, seen: 1.3 };
 const KEEL = 0.4;
+/** Above everything that could stand in the water. */
+const HIGHEST = 100;
 /** Whatever does not rise higher than this out of the water is spray. */
 const SPRAY = 0.4;
 
@@ -30,13 +32,15 @@ export interface Sea {
   offshore: Grid;
   /** Metres to the edge of all piers together, positive inside, limited to a few metres. */
   piers: Grid;
+  /** The same for harbours. */
+  harbours: Grid;
   /** What the game needs to build them anew. */
   shore: ShoreInfo;
 }
 
 const rounded = (points: Point[]) => points.map(([x, z]): Point => [Math.round(x * 100) / 100, Math.round(z * 100) / 100]);
 
-export function findSea(shape: Grid, osm: OsmObject[], { level, coast, offshore, piers }: SeaConfig): Sea {
+export function findSea(shape: Grid, osm: OsmObject[], { level, coast, offshore, piers, harbours }: SeaConfig): Sea {
   const line = coast.flatMap((id) => {
     const way = osm.find((object) => object.id === id);
 
@@ -54,20 +58,22 @@ export function findSea(shape: Grid, osm: OsmObject[], { level, coast, offshore,
     level,
     offshore: distance.map((metres, i) => (side.data[i] > 0 ? metres : -metres)),
     piers: distanceField(shape, piers.map(({ outline }) => outline)),
+    harbours: distanceField(shape, harbours),
     shore: { level, coast: rounded(line), piers },
   };
 }
 
 /** Metres to the edge of what is replaced, however high it is: the water close to the beach, and piers. */
-export function clearedBy({ offshore, piers }: Sea, index: number): number {
+export function clearedBy({ offshore, piers, harbours }: Sea, index: number): number {
   const distance = offshore.data[index];
+  const margin = harbours.data[index] > 0 ? PIER_MARGIN.harbour : PIER_MARGIN.clutter;
 
-  return Math.max(Math.min(distance, SHALLOWS - distance), piers.data[index] + PIER_MARGIN);
+  return Math.max(Math.min(distance, SHALLOWS - distance), piers.data[index] + margin);
 }
 
 /** Whether the scan shows the ground there, and not the water or the planks of a pier. */
 export const showsGround = ({ offshore, piers }: Sea, index: number): boolean =>
-  offshore.data[index] < 0 && piers.data[index] < -PIER_MARGIN;
+  offshore.data[index] < 0 && piers.data[index] < -PIER_MARGIN.ground;
 
 export const isOnPier = ({ shore }: Sea, point: Point): boolean => shore.piers.some(({ outline }) => isInside(point, outline));
 
@@ -86,8 +92,11 @@ export function slopeIntoSea(ground: Grid, { level, offshore }: Sea): Grid {
 /** Dark, and rather green or blue than red; sRGB from 0 to 255. */
 const looksWet = (red: number, green: number, blue: number) => red < 78 && green > red + 6 && green < 118 && blue < 118;
 
-/** Height up to which the scan shows water. Between boats it is scanned far too high in places, but it keeps its colour. */
-export function findWaterline(high: Grid, colors: Float32Array, level: number): Grid {
+/**
+ * Height up to which the scan shows water, which is everything outside of harbours. Between boats it is scanned far too
+ * high in places, but it keeps its colour.
+ */
+export function findWaterline(high: Grid, colors: Float32Array, { level, harbours }: Sea): Grid {
   const wet = high.map((height, i) => {
     const [red, green, blue] = colors.subarray(i * 3, i * 3 + 3);
 
@@ -97,7 +106,9 @@ export function findWaterline(high: Grid, colors: Float32Array, level: number): 
   // Single dark spots belong to boats, single light ones are foam.
   const calm = blur(wet, 2).map((share) => (share > 0.5 ? 1 : 0));
 
-  return blur(calm, 1).map((share) => level + WAVES.anywhere + (WAVES.seen - WAVES.anywhere) * share);
+  return blur(calm, 1).map((share, i) =>
+    harbours.data[i] > 0 ? level + WAVES.anywhere + (WAVES.seen - WAVES.anywhere) * share : HIGHEST,
+  );
 }
 
 /** Cuts the scanned water off below the waterline, so that boats and harbours rise from that of the game. */

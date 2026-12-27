@@ -8,6 +8,7 @@ import { Collider } from "./collider.ts";
 import { Furniture } from "./furniture.ts";
 import { GeometryPool } from "./geometry-pool.ts";
 import type { LodSettings } from "./lod.ts";
+import { MAP_LOOK } from "./map-material.ts";
 import { MapTextures } from "./map-textures.ts";
 import { Openings } from "./opening.ts";
 import type { PropLayout } from "./prop-layout.ts";
@@ -65,6 +66,7 @@ export class World {
   ) {
     const openings = new Openings(plan.openings);
     this.plan = plan;
+    MAP_LOOK.exposure.value = plan.exposure;
     this.collider = new Collider(openings);
     this.manifest = manifest;
     this.renderer = renderer;
