@@ -9,6 +9,8 @@ import { createOutlineMaterial, createToonMaterial } from "../world/toon.ts";
 import { STANCE } from "./skateboard.ts";
 
 const BOARD = { length: 1.9, width: 0.52, height: 0.09 };
+/** Its middle floats this high above the water, so that the tail stays dry when the nose goes up. */
+const FREEBOARD = 0.09;
 /** Metres from the pier, and from the beach, where it floats. */
 const HOME = { beside: 8, offshore: 19 };
 
@@ -149,7 +151,7 @@ export class Surfboard {
     this.collider = collider;
     this.shore = shore;
     this.pier = pier;
-    this.surfaceAt = surfaceAt;
+    this.surfaceAt = (x, z) => surfaceAt(x, z) + FREEBOARD;
     this.home = this.findHome();
     const geometry = createBoard();
     this.group.add(new Mesh(geometry, createToonMaterial()), new Mesh(createOutlineGeometry(geometry), createOutlineMaterial()));
@@ -301,7 +303,7 @@ export class Surfboard {
 
     if (this.wanted > 0) {
       const { x, y, z } = this.position;
-      const isCrest = this.surfaceAt(x, z) - this.shore.level > CREST.height;
+      const isCrest = this.surfaceAt(x, z) - this.shore.level - FREEBOARD > CREST.height;
       this.wanted = 0;
       this.isAirborne = true;
       this.jumpedFrom = isCrest ? "crest" : "water";
@@ -357,7 +359,7 @@ export class Surfboard {
     } else {
       position.y = MathUtils.damp(position.y, surface, 16, dt);
       // A fast board lifts its nose.
-      this.pitch = MathUtils.damp(this.pitch, Math.atan(slope) + this.speed * 0.012, 9, dt);
+      this.pitch = MathUtils.damp(this.pitch, Math.atan(slope) + this.speed * 0.007, 9, dt);
     }
 
     return impact;
