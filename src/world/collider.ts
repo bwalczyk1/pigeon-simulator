@@ -5,8 +5,8 @@ import type { CollisionData } from "./geometry.worker.ts";
 import type { Openings } from "./opening.ts";
 import type { MapManifest } from "./tile-format.ts";
 
-/** The scanned city, the smooth paving of streets and squares, a parked car, a horse-drawn carriage or another model. */
-export type SurfaceKind = "city" | "ground" | "car" | "carriage" | "prop";
+/** The scanned city, the smooth paving of streets and squares, a parked car, a horse-drawn carriage, the sea or another model. */
+export type SurfaceKind = "city" | "ground" | "car" | "carriage" | "water" | "prop";
 
 export interface SurfaceHit {
   kind: SurfaceKind;

@@ -1,13 +1,15 @@
 import type { Object3D, Vector3 } from "three";
 import type { CourseSpot } from "../life/courses.ts";
 import type { FoodPlace, MealKind } from "../life/meals.ts";
+import type { FlightArea } from "../pigeon/pigeon-body.ts";
 import type { Species } from "../pigeon/species.ts";
-import type { Instance } from "../props/prop-set.ts";
+import type { Instance, PropReach } from "../props/prop-set.ts";
 import type { PropModel } from "../props/prop-model.ts";
 import type { Collider } from "../world/collider.ts";
 import type { LightSource } from "../world/lamp-lights.ts";
 import type { Opening } from "../world/opening.ts";
 import type { Car } from "../world/prop-layout.ts";
+import type { Shore } from "../world/shore.ts";
 import type { Roofed } from "../world/snowfall.ts";
 import type { MapManifest } from "../world/tile-format.ts";
 
@@ -19,8 +21,7 @@ export interface Landmark {
   /** What lights up the ground in the evening. */
   readonly lights?: readonly LightSource[];
   addTo(collider: Collider): void;
-  /** `share` of the usual distances, for devices that draw less. */
-  update?(viewpoint: Vector3, share: number): void;
+  update?(viewpoint: Vector3, reach: PropReach): void;
 }
 
 /** Who and what can only be met on some maps. */
@@ -42,11 +43,16 @@ export interface MapPlan {
   /** Whether the player can choose a winter evening. */
   hasWinter: boolean;
   courses: readonly CourseSpot[][];
+  /** Where the bird can fly, if that is more than the tiles. */
+  area?: FlightArea;
   /** Places with food besides those that every map has. */
   food: readonly FoodPlace[];
   /** What people drop at a place. */
   litterAt(x: number, z: number): MealKind;
-  createLandmarks(manifest: MapManifest): Landmark[];
+  /** Pattern drawn on the ground where the photographs are too coarse: slabs, or grains of sand. */
+  paving: "slabs" | "grains";
+  /** `shore` is null where there is no sea. */
+  createLandmarks(manifest: MapManifest, shore: Shore | null): Landmark[];
   /** Our own models that repair what the map tools got wrong, and the cars among them that are none. */
   createRepairs(): { model: PropModel; at: Instance["at"]; yaw: number }[];
   isRealCar(car: Pick<Car, "x" | "z">): boolean;

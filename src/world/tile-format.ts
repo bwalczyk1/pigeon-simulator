@@ -79,7 +79,8 @@ export interface ShoreInfo {
   level: number;
   /** The coastline, with the water on its right side. */
   coast: [x: number, z: number][];
-  piers: { outline: [x: number, z: number][]; deck: number }[];
+  /** `open` are the numbers of the sides without a railing, where one gets onto the pier. */
+  piers: { outline: [x: number, z: number][]; deck: number; open?: number[] }[];
 }
 
 export interface MapManifest {

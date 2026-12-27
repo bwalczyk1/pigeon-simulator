@@ -116,7 +116,8 @@ export class Pigeon {
   render(alpha: number, dt: number): void {
     const { body, previous, model } = this;
     const riding = body.mode === "riding";
-    const grounded = body.mode === "grounded" || riding;
+    const swimming = body.mode === "swimming";
+    const grounded = body.mode === "grounded" || riding || swimming;
     this.position.lerpVectors(previous.position, body.position, alpha);
     model.object.position.copy(this.position);
 
@@ -139,7 +140,7 @@ export class Pigeon {
         diving: (this.controls.dive && !this.controls.brake) || body.isLimp,
         braking: this.controls.brake && !body.isLimp,
         takingOff: this.sinceTakeoff < TAKEOFF_POSE_TIME,
-        speed: riding ? 0 : body.speed,
+        speed: riding || swimming ? 0 : body.speed,
         pitch: body.pitch,
         pecking: this.pecking,
         skating: riding ? this.skating : null,

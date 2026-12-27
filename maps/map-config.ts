@@ -1,3 +1,5 @@
+import type { ShoreInfo } from "../src/world/tile-format.ts";
+
 /** Describes one playable map. Everything map-specific lives in such a config. */
 export interface MapConfig {
   id: string;
@@ -57,7 +59,7 @@ export interface SeaConfig {
   /** Points far out at sea that close the coastline to an outline, from its end back to its beginning. */
   offshore: [x: number, z: number][];
   /** Outlines of piers that the game builds anew, with the height of their planks. They are cut out completely. */
-  piers: { outline: [x: number, z: number][]; deck: number }[];
+  piers: ShoreInfo["piers"];
 }
 
 /** Open space whose scanned clutter is cut out and replaced by a smooth surface and our own models. */

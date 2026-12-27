@@ -9,6 +9,8 @@ import { Feedback } from "./feedback.ts";
 import { RING_RADIUS } from "./life/courses.ts";
 import { type Actions, Life } from "./life/life.ts";
 import { KRAKOW } from "./maps/krakow.ts";
+import type { MapPlan } from "./maps/map-plan.ts";
+import { addressOf, choosePlan } from "./maps/plans.ts";
 import { isDownloaded, type News, takeNews } from "./news.ts";
 import { PhotoCamera } from "./photo/photo-camera.ts";
 import { PhotoPanel } from "./photo/photo-panel.ts";
@@ -23,6 +25,7 @@ import { Hints } from "./ui/hints.ts";
 import { Hud, type HudState } from "./ui/hud.ts";
 import { Menu } from "./ui/menu.ts";
 import { TouchButtons } from "./ui/touch-buttons.ts";
+import { SEASON } from "./world/season.ts";
 import { World } from "./world/world.ts";
 
 /** Collision tiles needed before the pigeon can be let loose; the rest keeps loading. */
@@ -85,22 +88,24 @@ export class Game {
     this.renderer = renderer;
     this.scene = scene;
     this.world = world;
-    this.records = new Records(browserStore());
+    this.records = new Records(browserStore(), world.plan.id);
     this.input = new Input(canvas);
     this.freeCamera = new FreeCamera(this.camera);
     this.view = new PigeonCamera(this.camera, world.collider);
     this.pigeon = new Pigeon(scene, world.collider, world.area, world.plan.species);
+    this.useSea();
     this.life = new Life(scene, world);
     this.hud = new Hud(ui);
     this.buttons = new TouchButtons(ui, this.input);
     this.feedback = new Feedback(this.hud, this.sound);
 
-    this.menu = new Menu(ui, world.manifest.name, settings, this.records, {
+    this.menu = new Menu(ui, world.plan, world.manifest.name, settings, this.records, {
       play: (kind) => this.play(kind),
       resume: () => this.resume(),
       restart: () => this.play(this.round.kind),
       photograph: () => this.photograph(),
       quit: () => this.quit(),
+      travel: (plan) => this.travel(plan),
     });
 
     this.photoCamera = new PhotoCamera(this.camera, world.collider);
@@ -126,7 +131,7 @@ export class Game {
     const settings = new Settings(browserStore(), matchMedia("(pointer: coarse)").matches);
     // Has to look for the map of an earlier visit before this one downloads it.
     const news = await takeNews(browserStore(), () => isDownloaded(World.manifestUrl(KRAKOW.id)));
-    const world = await World.load(renderer, scene, KRAKOW, settings);
+    const world = await World.load(renderer, scene, choosePlan(location.search, settings.get("map")), settings);
     const game = new Game(canvas, ui, renderer, scene, world, settings, news);
     void world.loadCollisions(world.plan.start.position);
     startLoop(game);
@@ -140,6 +145,23 @@ export class Game {
 
   get playing(): boolean {
     return this.mode === "playing";
+  }
+
+  /** The bird rises in the wind above the beach and swims on the waves. */
+  private useSea(): void {
+    const { shore } = this.world;
+    const { body } = this.pigeon;
+
+    if (shore) {
+      body.wind = (position) => shore.updraftAt(position);
+      body.waves = (x, z) => shore.surfaceAt(x, z, SEASON.time.value);
+    }
+  }
+
+  /** Opens the page anew with another map, because the world and everybody in it are built once. */
+  private travel(plan: MapPlan): void {
+    this.settings.set("map", plan.id);
+    location.assign(addressOf(plan, location));
   }
 
   /** Starts a new round or an endless flight. */
@@ -497,7 +519,7 @@ export class Game {
       timeLeft: round.timeLeft,
       course: course && { passed: course.passed, count: course.rings.length, timeLeft: course.timeLeft },
       marker: this.marker(),
-      hint: this.hints.choose({ body, stamina, eating, usesTouch: input.usesTouch, flapping: pigeon.isFlapping }, dt),
+      hint: this.hints.choose({ body, stamina, eating, usesTouch: input.usesTouch, flapping: pigeon.isFlapping, species: this.world.plan.species.id }, dt),
     };
   }
 

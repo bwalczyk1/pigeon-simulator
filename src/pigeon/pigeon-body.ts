@@ -42,8 +42,11 @@ export type Wind = (position: Vector3) => number;
 /** Seconds without control after being knocked out of the air, in which the pigeon rolls over once. */
 const LIMP_TIME = 0.9;
 
+/** A bird on the water sinks in this far, compared with its radius, and cannot paddle fast. */
+const SWIMMING = { draught: 0.62, speed: 0.75, acceleration: 1.6, turnRate: 3.2 };
+
 /** "held" in somebody's hands and "riding" on a skateboard, which decide where the pigeon is. */
-export type PigeonMode = "flying" | "grounded" | "held" | "riding";
+export type PigeonMode = "flying" | "grounded" | "swimming" | "held" | "riding";
 export type PigeonEvent = { type: "landed" | "tookOff" } | { type: "bumped"; impact: number };
 
 const UP = new Vector3(0, 1, 0);
@@ -84,6 +87,8 @@ export class PigeonBody {
   private carrier: { part: MovingPart; pose: Pose } | null = null;
   /** Carries the bird up without any effort. */
   wind: Wind | null = null;
+  /** Height of the waves at a place, where there is a sea. */
+  waves: ((x: number, z: number) => number) | null = null;
   readonly tuning: Tuning;
   private readonly collider: Collider;
   private readonly area: FlightArea;
@@ -147,6 +152,8 @@ export class PigeonBody {
 
     if (this.mode === "grounded") {
       this.walk(controls, dt);
+    } else if (this.mode === "swimming") {
+      this.swim(controls, dt);
     } else if (this.mode === "flying") {
       this.fly(controls, dt);
     }
@@ -376,7 +383,9 @@ export class PigeonBody {
   }
 
   private land(normal: Vector3): void {
-    this.mode = "grounded";
+    const { ground, radius } = this.tuning;
+    const isWet = this.collider.groundBelow(this.position, radius + ground.dropHeight)?.kind === "water";
+    this.mode = isWet && this.waves ? "swimming" : "grounded";
     this.carrier = null;
     this.surfaceNormal.copy(normal);
     this.velocity.multiplyScalar(0.25).setY(0);
@@ -402,10 +411,7 @@ export class PigeonBody {
       return;
     }
 
-    const sin = Math.sin(controls.aimYaw);
-    const cos = Math.cos(controls.aimYaw);
-    const { walkSide: side, walkForward: ahead } = controls;
-    const wanted = new Vector3(side * cos - ahead * sin, 0, -side * sin - ahead * cos).clampLength(0, 1);
+    const wanted = this.wayOf(controls);
     const moving = wanted.lengthSq() > 0.01;
     wanted.multiplyScalar(controls.run ? ground.runSpeed : ground.walkSpeed);
 
@@ -419,6 +425,53 @@ export class PigeonBody {
     this.pitch = MathUtils.damp(this.pitch, 0, 8, dt);
     this.roll = MathUtils.damp(this.roll, 0, 8, dt);
     this.followGround(dt);
+  }
+
+  /** Paddles slowly, up and down with the waves, until there is sand below the feet. */
+  private swim(controls: PigeonControls, dt: number): void {
+    const { radius, ground } = this.tuning;
+    const { position, velocity } = this;
+
+    if (controls.takeoff && !this.stunned) {
+      this.takeOff(controls);
+
+      return;
+    }
+
+    const wanted = this.wayOf(controls).multiplyScalar(SWIMMING.speed);
+    velocity.setY(0).lerp(wanted, 1 - Math.exp(-SWIMMING.acceleration * dt));
+
+    if (wanted.lengthSq() > 0.01) {
+      this.yaw += angleTo(this.yaw, Math.atan2(-wanted.x, -wanted.z)) * (1 - Math.exp(-SWIMMING.turnRate * dt));
+    }
+
+    const surface = this.waves!(position.x, position.z);
+    const before = position.y;
+    // Above the water, which would push the body out.
+    position.y = surface + radius + 0.02;
+    this.collider.moveSphere(position, velocity.clone().multiplyScalar(dt), radius);
+    const floor = this.collider.groundBelow(new Vector3(position.x, surface + ground.stepHeight * 2, position.z), 1);
+
+    if (floor && floor.kind !== "water") {
+      this.mode = "grounded";
+
+      return;
+    }
+
+    position.y = MathUtils.damp(before, surface + radius * (1 - SWIMMING.draught), 14, dt);
+    // The bow follows the slope of the wave.
+    const ahead = this.waves!(position.x - Math.sin(this.yaw) * 0.6, position.z - Math.cos(this.yaw) * 0.6);
+    this.pitch = MathUtils.damp(this.pitch, MathUtils.clamp((ahead - surface) * 1.2, -0.35, 0.35), 8, dt);
+    this.roll = MathUtils.damp(this.roll, MathUtils.clamp((position.y - before) * 4, -0.1, 0.1), 5, dt);
+    this.surfaceNormal.copy(UP);
+  }
+
+  /** Where the player wants to go on foot, relative to the view; at most 1 long. */
+  private wayOf({ aimYaw, walkSide: side, walkForward: ahead }: PigeonControls): Vector3 {
+    const sin = Math.sin(aimYaw);
+    const cos = Math.cos(aimYaw);
+
+    return new Vector3(side * cos - ahead * sin, 0, -side * sin - ahead * cos).clampLength(0, 1);
   }
 
   /** Goes along with what the pigeon stands on. */
@@ -440,6 +493,13 @@ export class PigeonBody {
     this.collider.moveSphere(position, velocity.clone().multiplyScalar(dt), radius);
     const hit = this.collider.groundBelow(position, radius + ground.stepHeight + ground.dropHeight);
     this.carrier = hit?.carrier ? { part: hit.carrier, pose: { ...hit.carrier.pose } } : null;
+
+    if (hit?.kind === "water" && this.waves) {
+      position.y -= ground.stepHeight;
+      this.mode = "swimming";
+
+      return;
+    }
 
     if (!hit) {
       position.y -= ground.stepHeight;

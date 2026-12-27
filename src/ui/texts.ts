@@ -1,5 +1,12 @@
 import type { Target } from "../life/score.ts";
 import type { Trick } from "../life/skateboard.ts";
+import type { Species } from "../pigeon/species.ts";
+
+/** How the player's bird is called. */
+export const BIRDS: Record<Species["id"], { name: string; Name: string; of: string; shout: string }> = {
+  pigeon: { name: "gołąb", Name: "Gołąb", of: "gołębia", shout: "Gołębie!!!" },
+  gull: { name: "mewa", Name: "Mewa", of: "mewy", shout: "Mewy!!!" },
+};
 
 /** What appears above something that was hit. */
 export const HIT_LABELS: Record<Target, string[]> = {

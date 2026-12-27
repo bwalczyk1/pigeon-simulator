@@ -26,6 +26,8 @@ export interface PavingLook {
 /** Slabs of the main square and the smaller stones of the streets around it. */
 export const SQUARE_SLAB: PavingLook["slab"] = [0.96, 0.48];
 export const STREET_SLAB: PavingLook["slab"] = [0.4, 0.2];
+/** No slabs at all, but fine grains. */
+export const GRAINS: PavingLook["slab"] = [0, 0];
 
 export function createPavingMaterial(
   { bounds, angle, slab, rosette, isSheltered = false }: PavingLook,
@@ -70,6 +72,14 @@ export function createPavingMaterial(
 
           /** Brightness of the slab at a position: joints are dark, neighbours differ a little. */
           float slabs(vec2 position) {
+            if (paving.z == 0.0) {
+              float coarse = length(fwidth(position));
+              float grains = seasonNoise(position * 55.0) * (1.0 - smoothstep(0.003, 0.012, coarse)) * 0.16;
+              float lumps = (seasonNoise(position * 9.0) - 0.5) * (1.0 - smoothstep(0.02, 0.07, coarse)) * 0.12;
+
+              return 0.96 + grains + lumps;
+            }
+
             vec2 along = vec2(dot(position, paving.xy), dot(position, vec2(-paving.y, paving.x)));
             float footprint = max(length(dFdx(along)), length(dFdy(along)));
             float row = floor(along.y / paving.w);

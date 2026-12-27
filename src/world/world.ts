@@ -11,6 +11,7 @@ import type { PropLayout } from "./prop-layout.ts";
 import { type LightSource, drawLampLights, LAMP_COLOR } from "./lamp-lights.ts";
 import { retry } from "./retry.ts";
 import { SEASON } from "./season.ts";
+import { Shore } from "./shore.ts";
 import { Sky } from "./sky.ts";
 import { Snowfall } from "./snowfall.ts";
 import { Square } from "./square.ts";
@@ -18,6 +19,7 @@ import { Streets } from "./streets.ts";
 import { SUN_DIRECTION } from "./sun.ts";
 import type { MapManifest } from "./tile-format.ts";
 import { TileStreamer } from "./tile-streamer.ts";
+import { Water } from "./water.ts";
 
 /** Lights for our own models: the sun, and the sky with what the ground gives back. */
 const LIGHTS: Record<"day" | "winter", { sun: [color: string, intensity: number]; sky: [above: string, below: string, intensity: number] }> = {
@@ -33,6 +35,8 @@ export class World {
   readonly square: Square | null;
   readonly streets: Streets;
   readonly furniture: Furniture;
+  readonly shore: Shore | null;
+  private readonly water: Water | null;
   private readonly landmarks: Landmark[];
   readonly manifest: MapManifest;
   collisionTiles = 0;
@@ -67,14 +71,20 @@ export class World {
     this.tiles = new TileStreamer(this.textures, manifest, this.pool, this.lod, openings);
     this.square = manifest.square ? new Square(manifest.square, this.pool, this.textures) : null;
     this.furniture = new Furniture(plan, `${baseUrl}/${manifest.props ?? manifest.square?.props}`);
-    this.streets = new Streets(manifest, this.pool, this.textures);
-    this.landmarks = plan.createLandmarks(manifest);
+    this.streets = new Streets(manifest, this.pool, this.textures, plan.paving);
+    this.shore = manifest.shore ? new Shore(manifest.shore) : null;
+    this.water = this.shore && new Water(this.shore);
+    this.landmarks = plan.createLandmarks(manifest, this.shore);
     this.snowfall = new Snowfall(this.landmarks.flatMap(({ roofs = [] }) => roofs));
     this.sky = new Sky(scene);
     this.sun.position.copy(SUN_DIRECTION);
     scene.add(this.tiles.group, this.streets.group, this.furniture.group, ...this.landmarks.map(({ group }) => group));
     scene.add(this.sun, this.skylight, this.snowfall.points);
     this.winter = settings.get("christmas");
+
+    if (this.water) {
+      scene.add(this.water.group);
+    }
 
     if (this.square) {
       scene.add(this.square.group);
@@ -107,6 +117,10 @@ export class World {
 
   /** Horizontal extent of the map in metres. */
   get area(): { minX: number; maxX: number; minZ: number; maxZ: number } {
+    if (this.plan.area) {
+      return this.plan.area;
+    }
+
     const half = this.manifest.tileSize / 2;
     const xs = this.manifest.tiles.map((tile) => tile.center.x);
     const zs = this.manifest.tiles.map((tile) => tile.center.z);
@@ -150,6 +164,8 @@ export class World {
     drawLampLights(this.renderer, this.lightSources(await this.furniture.layout), this.area);
     await this.streets.loadCollisions(this.collider);
 
+    this.water?.addTo(this.collider);
+
     for (const landmark of this.landmarks) {
       landmark.addTo(this.collider);
     }
@@ -174,7 +190,7 @@ export class World {
     this.furniture.update(viewpoint, level);
 
     for (const landmark of this.landmarks) {
-      landmark.update?.(viewpoint, level.propDistance);
+      landmark.update?.(viewpoint, level);
     }
 
     this.sky.update(viewpoint);

@@ -9,7 +9,7 @@ import { SHADE } from "../world/shade.ts";
 import { createOutlineMaterial } from "../world/toon.ts";
 import { createGoods, createHallStall, GOODS_KINDS, STALL } from "./hall-stalls.ts";
 import { ball, box, column, join, limb, ring, type Vector } from "./parts.ts";
-import { createOutlineGeometry } from "./prop-set.ts";
+import { createOutlineGeometry, type PropReach } from "./prop-set.ts";
 import { archHeight, illuminate, type LightAt, Shell } from "./shell.ts";
 
 /**
@@ -435,12 +435,11 @@ export class ClothHall {
     this.group.updateMatrixWorld();
   }
 
-  /** `share` of the usual distances, for devices that draw less. */
-  update(viewpoint: Vector3, share: number): void {
+  update(viewpoint: Vector3, { propDistance }: PropReach): void {
     const { x, z } = this.group.worldToLocal(viewpoint.clone());
     const distance = Math.hypot(Math.max(0, Math.abs(x) - WEST.wall), Math.max(0, Math.abs(z) - NORTH[0].wall));
     this.group.visible = distance < SHELL_RANGE;
-    this.furniture.visible = distance < FURNITURE_RANGE * share;
+    this.furniture.visible = distance < FURNITURE_RANGE * propDistance;
   }
 
   addTo(collider: Collider): void {

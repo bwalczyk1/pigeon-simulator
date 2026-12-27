@@ -1,0 +1,93 @@
+import { MathUtils } from "three";
+import type { ShoreInfo } from "./tile-format.ts";
+
+/**
+ * Waves rolling towards the beach. Metres and seconds; `from` and `full` are the distances from the coastline between
+ * which they rise, `fade` and `to` those between which they vanish out at sea.
+ */
+export const SWELL = { height: 0.46, length: 16, speed: 2.3, from: 2, full: 11, fade: 36, to: 68 };
+
+/** The wind from the sea has to rise above the beach. Metres per second, and distances from the coastline. */
+const UPDRAFT = { speed: 2.9, inland: 62, offshore: 26, bottom: 1.5, top: 46, ceiling: 64 };
+
+const { smoothstep } = MathUtils;
+
+/** Where the land ends, and what the water and the wind do there. */
+export class Shore {
+  readonly level: number;
+  readonly info: ShoreInfo;
+  private readonly sides: { ax: number; az: number; dx: number; dz: number; length: number }[];
+
+  constructor(info: ShoreInfo) {
+    this.info = info;
+    this.level = info.level;
+
+    this.sides = info.coast.slice(1).flatMap(([bx, bz], i) => {
+      const [ax, az] = info.coast[i];
+      const length = Math.hypot(bx - ax, bz - az);
+
+      return length > 0.01 ? [{ ax, az, dx: (bx - ax) / length, dz: (bz - az) / length, length }] : [];
+    });
+  }
+
+  /** Metres from the coastline, positive over the water. */
+  offshoreAt(x: number, z: number): number {
+    let nearest = Infinity;
+    let side = 0;
+    let clearest = 0;
+
+    for (const { ax, az, dx, dz, length } of this.sides) {
+      const along = Math.max(0, Math.min(length, (x - ax) * dx + (z - az) * dz));
+      const distance = Math.hypot(x - ax - along * dx, z - az - along * dz);
+      const across = (z - az) * dx - (x - ax) * dz;
+
+      // At a corner both sides are equally near; the one that is seen less flat knows on which side the point is.
+      if (distance < nearest - 1e-6 || (distance < nearest + 1e-6 && Math.abs(across) > clearest)) {
+        nearest = distance;
+        side = across;
+        clearest = Math.abs(across);
+      }
+    }
+
+    return side >= 0 ? nearest : -nearest;
+  }
+
+  /** Height of the water, with its waves. The same formula as in SWELL_FUNCTION. */
+  surfaceAt(x: number, z: number, time: number): number {
+    const distance = this.offshoreAt(x, z);
+    const { height, length, speed, from, full, fade, to } = SWELL;
+    const envelope = smoothstep(distance, from, full) * (1 - smoothstep(distance, fade, to));
+    const phase = (distance + speed * time) / length + 0.16 * Math.sin(x * 0.043 + z * 0.031);
+    const strength = 0.62 + 0.38 * Math.sin(x * 0.021 - z * 0.017 + time * 0.13);
+
+    return this.level + height * envelope * strength * (0.5 + 0.5 * Math.cos(phase * Math.PI * 2)) ** 3;
+  }
+
+  /** How fast the air rises, in metres per second. */
+  updraftAt({ x, y, z }: { x: number; y: number; z: number }): number {
+    const { speed, inland, offshore, bottom, top, ceiling } = UPDRAFT;
+    const height = y - this.level;
+
+    if (height < bottom || height > ceiling) {
+      return 0;
+    }
+
+    const distance = this.offshoreAt(x, z);
+    // Strongest above the upper end of the beach, and leaning inland with the height.
+    const across = distance + height * 0.35;
+    const share = smoothstep(across, -inland, -18) * (1 - smoothstep(across, -6, offshore));
+
+    return speed * share * smoothstep(height, bottom, bottom + 5) * (1 - smoothstep(height, top, ceiling));
+  }
+}
+
+/** Needs a function `offshoreAt` and gives the height of the waves above still water. */
+export const SWELL_FUNCTION = /* glsl */ `
+  float swellAt(vec2 at, float distance, float time) {
+    float envelope = smoothstep(${SWELL.from.toFixed(1)}, ${SWELL.full.toFixed(1)}, distance) * (1.0 - smoothstep(${SWELL.fade.toFixed(1)}, ${SWELL.to.toFixed(1)}, distance));
+    float phase = (distance + ${SWELL.speed.toFixed(2)} * time) / ${SWELL.length.toFixed(1)} + 0.16 * sin(at.x * 0.043 + at.y * 0.031);
+    float strength = 0.62 + 0.38 * sin(at.x * 0.021 - at.y * 0.017 + time * 0.13);
+
+    return ${SWELL.height.toFixed(2)} * envelope * strength * pow(0.5 + 0.5 * cos(phase * 6.2831853), 3.0);
+  }
+`;

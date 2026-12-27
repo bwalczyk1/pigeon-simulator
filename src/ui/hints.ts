@@ -1,5 +1,6 @@
 import type { Stamina } from "../life/stamina.ts";
 import type { PigeonBody } from "../pigeon/pigeon-body.ts";
+import type { Species } from "../pigeon/species.ts";
 
 export interface Situation {
   body: Pick<PigeonBody, "mode" | "speed">;
@@ -7,6 +8,7 @@ export interface Situation {
   eating: boolean;
   flapping: boolean;
   usesTouch: boolean;
+  species: Species["id"];
 }
 
 /** Seconds on the ground before the way back into the air is explained. */
@@ -27,7 +29,7 @@ export class Hints {
   private skated = 0;
 
   /** Call once per frame. Returns an empty text when everything is clear. */
-  choose({ body, stamina, eating, flapping, usesTouch }: Situation, dt: number): string {
+  choose({ body, stamina, eating, flapping, usesTouch, species }: Situation, dt: number): string {
     const grounded = body.mode === "grounded";
     this.flapped += flapping ? dt : 0;
     this.hasTakenOff ||= this.wasGrounded && body.mode === "flying";
@@ -66,6 +68,6 @@ export class Hints {
       return "Brak amunicji. Wyląduj przy jedzeniu i najedz się";
     }
 
-    return stamina.isHungry ? "Głodny gołąb słabiej macha. Znajdź coś do jedzenia" : "";
+    return stamina.isHungry ? `Głod${species === "gull" ? "na mewa" : "ny gołąb"} słabiej macha. Znajdź coś do jedzenia` : "";
   }
 }

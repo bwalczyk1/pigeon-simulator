@@ -7,6 +7,7 @@ const situation = (mode: "flying" | "grounded", speed: number) => ({
   eating: false,
   flapping: mode === "flying",
   usesTouch: false,
+  species: "pigeon" as const,
 });
 
 describe("Hints", () => {
