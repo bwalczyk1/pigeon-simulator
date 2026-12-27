@@ -27,10 +27,12 @@ function touch(type: "touchstart" | "touchmove" | "touchend", x: number, y: numb
   target.dispatchEvent(new TouchEvent(type, init));
 }
 
-/** One that nobody has eaten from; new ones appear after a while. */
+/** One below the open sky that nobody has eaten from; new ones appear after a while. */
 function wholePretzel(): Meal {
+  const isOutside = ({ x, y, z }: Meal) => !world.collider.raycast(new Vector3(x, y + 0.2, z), new Vector3(0, 1, 0), 8);
+
   for (let i = 0; i < 40; i++) {
-    const meal = life.meals!.items.find(({ kind, bites }) => kind === "pretzel" && bites === 4);
+    const meal = life.meals!.items.find((item) => item.kind === "pretzel" && item.bites === 4 && isOutside(item));
 
     if (meal) {
       return meal;
@@ -791,10 +793,11 @@ const CHECKS: Record<string, (layout: PropLayout) => string | Promise<string>> =
       game.simulate(0.25);
 
       for (const { x, y, z } of procession.isOut ? [leader, ...procession.marchers] : []) {
-        const hit = world.collider.raycast(new Vector3(x, y + 2.7, z), new Vector3(0, -1, 0), 5);
+        // Splinters of the scan are thinner than the distance between these places.
+        const found = [-0.15, 0, 0.15].map((aside) => world.collider.raycast(new Vector3(x + aside, y + 2.7, z + aside), new Vector3(0, -1, 0), 5)?.kind);
 
-        if (hit?.kind !== "ground" && hit?.kind !== "carriage") {
-          blocked.push(`${hit?.kind} at ${x.toFixed(0)}, ${z.toFixed(0)}`);
+        if (found.every((kind) => kind !== "ground" && kind !== "carriage")) {
+          blocked.push(`${found[1]} at ${x.toFixed(0)}, ${z.toFixed(0)}`);
         }
       }
     }
