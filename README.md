@@ -69,6 +69,8 @@ the beach its surface follows a formula that the rest of the game knows, too, so
 go up and down with the same waves that can be seen. The long wooden pier is a model on piles instead of the scanned
 block, because a gull wants to fly below it.
 
+![The gull above the pier of Sopot, with the marina at its end](docs/images/sopot.jpg)
+
 ### The life around it
 
 People and other pigeons live around the player and find their ways by asking the collision geometry where the ground
