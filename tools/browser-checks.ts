@@ -7,45 +7,17 @@
  * The tab has to be visible to measure, because hidden ones draw no frames.
  */
 import { Vector3 } from "three";
-import type { Game } from "../src/game.ts";
 import type { Meal } from "../src/life/meals.ts";
 import { CHILD_SIZE } from "../src/life/person.ts";
 import { passageWays } from "../src/props/passages.ts";
 import { BASIN_PLACE } from "../src/props/szczepanski-square.ts";
 import { ROUND_TIME } from "../src/round.ts";
 import type { PropLayout } from "../src/world/prop-layout.ts";
+import { expect, game, heightAt, land, type Result, run, start, wait } from "./browser-game.ts";
+import { SOPOT_CHECKS } from "./sopot-checks.ts";
 
-const game = (globalThis as unknown as { game: Game }).game;
 const { pigeon, view, life, world, input } = game;
 const { body } = pigeon;
-
-interface Result {
-  name: string;
-  ok: boolean;
-  detail: string;
-}
-
-const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
-
-/** Puts the pigeon into the air and looks in a direction. */
-function start(x: number, y: number, z: number, yaw = 0, speed = 0): void {
-  game.restart();
-  body.place(new Vector3(x, y, z), yaw);
-  body.velocity.set(-Math.sin(yaw) * speed, 0, -Math.cos(yaw) * speed);
-  view.yaw = yaw;
-  view.pitch = -0.1;
-}
-
-/** Sinks with the brakes on until something stops the pigeon. */
-function land(x: number, y: number, z: number): boolean {
-  start(x, y, z);
-
-  for (let i = 0; i < 80 && body.mode === "flying"; i++) {
-    game.simulate(0.1, "KeyS");
-  }
-
-  return body.mode === "grounded";
-}
 
 function touch(type: "touchstart" | "touchmove" | "touchend", x: number, y: number): void {
   const target = game.renderer.domElement;
@@ -53,12 +25,6 @@ function touch(type: "touchstart" | "touchmove" | "touchend", x: number, y: numb
   const down = type === "touchend" ? [] : [finger];
   const init = { bubbles: true, cancelable: true, touches: down, targetTouches: down, changedTouches: [finger] };
   target.dispatchEvent(new TouchEvent(type, init));
-}
-
-/** Lets the game run and draw, no matter whether the browser draws this tab right now. */
-function run(seconds: number): void {
-  game.simulate(seconds);
-  game.render(1, 1 / 60);
 }
 
 /** One that nobody has eaten from; new ones appear after a while. */
@@ -76,10 +42,7 @@ function wholePretzel(): Meal {
   throw new Error("no pretzel");
 }
 
-/** Highest point of the map below a place, not counting trees and the like. */
-const heightAt = (x: number, z: number) => world.collider.groundBelow(new Vector3(x, 150, z), 300)?.point.y ?? NaN;
-
-/** Names start with the stage, whose rows in docs/verification.md they cover. */
+/** Those of the map of Kraków. Names start with the stage, whose rows in docs/verification.md they cover. */
 const CHECKS: Record<string, (layout: PropLayout) => string | Promise<string>> = {
   "1 menu starts, pauses and keeps the course"() {
     game.restart();
@@ -1019,12 +982,6 @@ const CHECKS: Record<string, (layout: PropLayout) => string | Promise<string>> =
   },
 };
 
-function expect(condition: boolean, message: string): void {
-  if (!condition) {
-    throw new Error(message);
-  }
-}
-
 export async function check(only = ""): Promise<Result[]> {
   const layout = await world.furniture.layout;
   const results: Result[] = [];
@@ -1032,7 +989,7 @@ export async function check(only = ""): Promise<Result[]> {
   input.usesTouch = true;
   game.play();
 
-  for (const [name, run] of Object.entries(CHECKS)) {
+  for (const [name, run] of Object.entries(world.plan.id === "sopot-molo" ? SOPOT_CHECKS : CHECKS)) {
     if (!name.includes(only)) {
       continue;
     }

@@ -5,7 +5,17 @@ import { Beach, kioskFood, type KioskPlace } from "../props/beach.ts";
 import { isWithin, WoodenPier } from "../props/pier.ts";
 import type { MapPlan } from "./map-plan.ts";
 
-const COURSES: CourseSpot[][] = [];
+const COURSES: CourseSpot[][] = [
+  // South along the beach, where the wind carries.
+  [[34, -8], [62, 14], [86, 42], [98, 76], [105, 111], [110, 146], [117, 181], [128, 215], [141, 248]],
+  // North along the beach, past the Grand Hotel.
+  [[-52, -118], [-73, -150], [-96, -182], [-119, -214], [-141, -246], [-160, -280], [-178, -313], [-196, -346]],
+  // Above the pier, around the marina and along its breakwater.
+  [
+    [122, -73], [150, -91], [180, -109], [210, -127], [240, -146], [270, -164], [300, -184], [331, -203], [362, -217],
+    [391, -219], [414, -200], [430, -172], [445, -143], [460, -114], [472, -84], [477, -52],
+  ],
+];
 
 /** In the wider parts of the pier and on the wooden square in front of it; all of them look at the way in the middle. */
 const KIOSKS: KioskPlace[] = [
