@@ -19,6 +19,8 @@ export const HIT_LABELS: Record<Target, string[]> = {
   carriage: ["Kurs z niespodzianką!", "Dorożka do mycia!"],
   christmasTree: ["Nowa bombka na choince!", "Bombka!"],
   stall: ["Grzaniec z wkładką!", "Promocja świąteczna!"],
+  kiosk: ["Polewa gratis!", "Dodatkowa śmietana!"],
+  parasol: ["Kocyk do prania!", "Krem z filtrem!"],
   car: ["Prosto z myjni!", "Nowy lakier!"],
   monument: ["Wieszcz trafiony!"],
   table: ["Zupa dnia!", "Smacznego!"],

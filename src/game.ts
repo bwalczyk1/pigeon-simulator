@@ -98,7 +98,7 @@ export class Game {
     this.life = new Life(scene, world);
     this.hud = new Hud(ui);
     this.buttons = new TouchButtons(ui, this.input);
-    this.feedback = new Feedback(this.hud, this.sound);
+    this.feedback = new Feedback(this.hud, this.sound, world.plan.species.id);
 
     this.menu = new Menu(ui, world.plan, world.manifest.name, settings, this.records, {
       play: (kind) => this.play(kind),
@@ -321,10 +321,17 @@ export class Game {
     world.update(camera.position, renderer.domElement.height, isPhoto ? 0 : Math.min(frameDt, 0.1));
     this.life.render(camera.position, pigeon, playing, share, level, lifeDt);
     renderer.render(this.scene, camera);
-    const { skateboard } = this.life;
+    const { skateboard, surfboard } = this.life;
     const isRolling = playing && skateboard !== null && body.mode === "riding" && !skateboard.isAirborne;
     this.sound.update(camera.position, view.yaw, playing && body.mode !== "riding" ? body.speed : 0, camera.position.y);
     this.sound.roll(isRolling ? skateboard.speed : 0);
+
+    if (world.shore) {
+      const { x, y, z } = camera.position;
+      const distance = Math.hypot(Math.max(0, -world.shore.offshoreAt(x, z)), y * 0.8);
+      this.sound.sea(1 / (1 + (distance / 28) ** 2), surfboard?.isRidden && !surfboard.isAirborne ? surfboard.speed : 0);
+    }
+
     this.updateInterface(frameDt);
 
     if (playing && this.settings.get("quality") === "auto" && world.isSolid && this.resolution.update(frameDt)) {
@@ -520,7 +527,7 @@ export class Game {
       timeLeft: round.timeLeft,
       course: course && { passed: course.passed, count: course.rings.length, timeLeft: course.timeLeft },
       marker: this.marker(),
-      hint: this.hints.choose({ body, stamina, eating, usesTouch: input.usesTouch, flapping: pigeon.isFlapping, species: this.world.plan.species.id }, dt),
+      hint: this.hints.choose({ body, stamina, eating, usesTouch: input.usesTouch, flapping: pigeon.isFlapping, species: this.world.plan.species.id, updraft: body.wind?.(body.position) ?? 0 }, dt),
     };
   }
 

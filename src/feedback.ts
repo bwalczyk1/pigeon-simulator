@@ -5,6 +5,7 @@ import type { LifeEvent } from "./life/life.ts";
 import type { Award } from "./life/score.ts";
 import type { SurfTrick } from "./life/surfboard.ts";
 import type { Pigeon } from "./pigeon/pigeon.ts";
+import type { Species } from "./pigeon/species.ts";
 import type { Hud } from "./ui/hud.ts";
 import {
   BOARDED_LABEL,
@@ -42,12 +43,14 @@ type Hit = Extract<LifeEvent, { type: "hit" }>;
 export class Feedback {
   private readonly hud: Hud;
   private readonly sound: Sound;
+  private readonly species: Species["id"];
   private beats = 0;
   private untilFlutter = 0;
   private untilCoo = 4;
 
-  constructor(hud: Hud, sound: Sound) {
+  constructor(hud: Hud, sound: Sound, species: Species["id"] = "pigeon") {
     this.hud = hud;
+    this.species = species;
     this.sound = sound;
   }
 
@@ -76,7 +79,12 @@ export class Feedback {
     if (this.untilCoo <= 0) {
       const [shortest, longest] = COO_PAUSE;
       this.untilCoo = shortest + Math.random() * (longest - shortest);
-      sound.coo();
+
+      if (this.species === "gull") {
+        sound.mew();
+      } else {
+        sound.coo();
+      }
     }
   }
 

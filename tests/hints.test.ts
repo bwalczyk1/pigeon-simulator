@@ -8,6 +8,7 @@ const situation = (mode: "flying" | "grounded", speed: number) => ({
   flapping: mode === "flying",
   usesTouch: false,
   species: "pigeon" as const,
+  updraft: 0,
 });
 
 describe("Hints", () => {
@@ -30,5 +31,18 @@ describe("Hints", () => {
     expect(wait(hints, 1, "flying", 10)).toBe("");
     expect(wait(hints, 10, "grounded", 0.9)).toBe("");
     expect(wait(hints, 5, "grounded", 0)).toContain("start");
+  });
+
+  it("tell about the wind above the beach for a while", () => {
+    const hints = new Hints();
+    wait(hints, 5, "flying", 10);
+    const soar = () => hints.choose({ ...situation("flying", 10), updraft: 2.5 }, 0.1);
+    expect(soar()).toContain("Wiatr");
+
+    for (let i = 0; i < 100; i++) {
+      soar();
+    }
+
+    expect(soar()).toBe("");
   });
 });

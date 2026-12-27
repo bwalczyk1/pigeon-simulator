@@ -45,6 +45,7 @@ export const KRAKOW: MapPlan = {
   hasWinter: true,
   paving: "slabs",
   courses: COURSES,
+  meetingPoints: [],
   food: FOOD,
 
   litterAt: (x, z): MealKind => (RESTAURANTS.some((place) => Math.hypot(place.x - x, place.z - z) < NEARBY) ? "burger" : "crumbs"),

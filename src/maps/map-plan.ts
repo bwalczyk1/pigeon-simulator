@@ -2,6 +2,7 @@ import type { Object3D, Vector3 } from "three";
 import type { CourseSpot } from "../life/courses.ts";
 import type { FoodPlace, MealKind } from "../life/meals.ts";
 import type { PersonKind } from "../life/person-model.ts";
+import type { Target } from "../life/score.ts";
 import type { FlightArea } from "../pigeon/pigeon-body.ts";
 import type { Species } from "../pigeon/species.ts";
 import type { Instance, PropReach } from "../props/prop-set.ts";
@@ -23,6 +24,8 @@ export interface Landmark {
   readonly lights?: readonly LightSource[];
   addTo(collider: Collider): void;
   update?(viewpoint: Vector3, reach: PropReach): void;
+  /** What of it was hit from above at a place, if that is worth points. */
+  targetAt?(x: number, z: number): Target | null;
 }
 
 /** Who and what can only be met on some maps. */
@@ -48,6 +51,8 @@ export interface MapPlan {
   courses: readonly CourseSpot[][];
   /** Where the bird can fly, if that is more than the tiles. */
   area?: FlightArea;
+  /** Where people gather, like booths. */
+  meetingPoints: readonly { x: number; z: number }[];
   /** Places with food besides those that every map has. */
   food: readonly FoodPlace[];
   /** What people drop at a place. */

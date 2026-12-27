@@ -192,7 +192,7 @@ export class Life {
     if (!this.started) {
       this.started = true;
       const market = isWinter() ? this.world.furniture.market : null;
-      this.crowd.attractions = market?.stalls ?? [];
+      this.crowd.attractions = market?.stalls ?? this.world.plan.meetingPoints;
 
       if (this.meals) {
         this.meals.guests = market?.food ?? [];
@@ -421,10 +421,10 @@ export class Life {
       return "ground";
     }
 
-    const seasonal = this.world.furniture.market?.at(position.x, position.z);
+    const special = this.world.furniture.market?.at(position.x, position.z) ?? this.world.targetAt(position.x, position.z);
 
-    if (seasonal) {
-      return seasonal;
+    if (special) {
+      return special;
     }
 
     const { monument, cafeUmbrellas } = this.layout;

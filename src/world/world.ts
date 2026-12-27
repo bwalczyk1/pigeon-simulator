@@ -1,4 +1,5 @@
 import { DirectionalLight, HemisphereLight, type Scene, type Vector3, type WebGLRenderer } from "three";
+import type { Target } from "../life/score.ts";
 import type { Landmark, MapPlan } from "../maps/map-plan.ts";
 import { WoodenPier } from "../props/pier.ts";
 import type { Settings } from "../settings.ts";
@@ -109,6 +110,19 @@ export class World {
     this.sky.winter = isWinter;
     this.snowfall.points.visible = isWinter;
     this.furniture.winter = isWinter;
+  }
+
+  /** What of the landmarks was hit from above. */
+  targetAt(x: number, z: number): Target | null {
+    for (const landmark of this.landmarks) {
+      const target = landmark.targetAt?.(x, z);
+
+      if (target) {
+        return target;
+      }
+    }
+
+    return null;
   }
 
   /** The longest pier, if there is one. */

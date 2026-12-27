@@ -43,6 +43,7 @@ export class Sound {
   private wind!: { gain: GainNode; filter: BiquadFilterNode };
   private wheels!: { gain: GainNode; filter: BiquadFilterNode };
   private crowd!: GainNode;
+  private surf!: { gain: GainNode; filter: BiquadFilterNode };
   private trumpet!: Trumpet;
   /** Where the trumpet is played. */
   private trumpeter: Pick<Vector3, "x" | "y" | "z"> = { x: 0, y: 0, z: 0 };
@@ -150,6 +151,17 @@ export class Sound {
     this.tone({ type: "triangle", from: pitch, to: pitch * 0.85, time: 0.2, gain: 0.12, delay: 0.8, vibrato: [12, 24], filter });
   }
 
+  /** The same for a gull: two short calls, not too loud. */
+  mew(): void {
+    const pitch = 880 + Math.random() * 120;
+    const filter = { type: "bandpass", frequency: 1700, q: 0.8 } as const;
+
+    for (const [i, delay] of [0, 0.34].entries()) {
+      this.tone({ type: "sawtooth", from: pitch * 0.8, to: pitch * 1.25, time: 0.08, gain: 0.1, delay, filter });
+      this.tone({ type: "sawtooth", from: pitch * 1.25, to: pitch * (0.78 - i * 0.06), time: 0.2, gain: 0.12, delay: delay + 0.07, vibrato: [18, 14], filter });
+    }
+  }
+
   drop(): void {
     this.tone({ type: "sine", from: 760, to: 210, time: 0.16, gain: 0.26 });
   }
@@ -179,6 +191,17 @@ export class Sound {
     if (this.context) {
       this.wheels.gain.gain.setTargetAtTime(Math.min(1, Math.abs(speed) / 7) * 0.2, this.context.currentTime, 0.05);
       this.wheels.filter.frequency.setTargetAtTime(180 + Math.abs(speed) * 60, this.context.currentTime, 0.05);
+    }
+  }
+
+  /** Call once per frame: waves on the beach, from 0 for none to 1 right beside them, and a board on the water. */
+  sea(closeness: number, boardSpeed: number): void {
+    if (this.context) {
+      const now = this.context.currentTime;
+      // Waves come and go.
+      const breath = 0.6 + 0.4 * Math.sin(now * 0.9) * Math.sin(now * 0.37 + 1);
+      this.surf.gain.gain.setTargetAtTime(closeness * 0.11 * breath + Math.min(1, boardSpeed / 8) * 0.2, now, 0.2);
+      this.surf.filter.frequency.setTargetAtTime(420 + breath * 260 + boardSpeed * 90, now, 0.2);
     }
   }
 
@@ -311,6 +334,7 @@ export class Sound {
 
     this.wind = loop("bandpass", 300, 0.6);
     this.wheels = loop("lowpass", 200, 1.2);
+    this.surf = loop("lowpass", 500, 0.4);
     // Voices of many people melt into something like this.
     const murmur = loop("bandpass", 420, 1.1);
     this.crowd = murmur.gain;

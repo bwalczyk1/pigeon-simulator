@@ -39,6 +39,7 @@ export const PILES = { row: 7.5, across: 2.9, radius: 0.17 };
 const OPEN_FROM = -6;
 const BENCH_EVERY = 11;
 const LAMP_EVERY = 22;
+const ELBOW_ROOM = 2.9;
 
 /** Direction of the longest side of an outline. */
 function axisOf(outline: Point[]): Vector2 {
@@ -217,7 +218,8 @@ export class WoodenPier implements Landmark {
   private readonly solid: BufferGeometry[] = [];
   private readonly fittings: Fittings;
 
-  constructor(pier: Pier, shore: Shore) {
+  /** Benches and lamps leave room around the places in `taken`. */
+  constructor(pier: Pier, shore: Shore, taken: readonly { x: number; z: number }[] = []) {
     const { outline, deck, open = [] } = pier;
     const axis = axisOf(outline);
     this.outline = outline;
@@ -294,7 +296,8 @@ export class WoodenPier implements Landmark {
     this.lane = this.placePiles(outline, axis, deck, shore, frame);
     const toon = createPlankMaterial(axis);
     this.group.add(new Mesh(this.deck, toon));
-    this.fittings = new Fittings([[createWhiteBench(), benches], [createPierLamp(), lamps], [createLifebuoy(), buoys]]);
+    const free = (items: Instance[]) => items.filter(({ at }) => taken.every(({ x, z }) => Math.hypot(at.x - x, at.z - z) > ELBOW_ROOM));
+    this.fittings = new Fittings([[createWhiteBench(), free(benches)], [createPierLamp(), free(lamps)], [createLifebuoy(), free(buoys)]]);
     this.group.add(this.fittings.group, new Structure(join(frame), join(railings)).group);
   }
 

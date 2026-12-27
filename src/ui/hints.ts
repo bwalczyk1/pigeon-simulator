@@ -9,6 +9,8 @@ export interface Situation {
   flapping: boolean;
   usesTouch: boolean;
   species: Species["id"];
+  /** How fast the air rises around the bird, in metres per second. */
+  updraft: number;
 }
 
 /** Seconds on the ground before the way back into the air is explained. */
@@ -17,6 +19,9 @@ const IDLE_TIME = 4;
 const LEARNING_TIME = 3;
 /** Seconds on the skateboard in which it is explained. */
 const SKATING_TIME = 9;
+/** The same for the wind above the beach, which has to be this strong to be noticed. */
+const SOARING_TIME = 7;
+const STRONG_WIND = 1.4;
 
 /** Finds a text for the lower edge of the screen that helps right now. */
 export class Hints {
@@ -27,10 +32,11 @@ export class Hints {
   /** Seconds on the ground without doing anything useful there. */
   private waiting = 0;
   private skated = 0;
+  private soared = 0;
 
   /** Call once per frame. Returns an empty text when everything is clear. */
-  choose({ body, stamina, eating, flapping, usesTouch, species }: Situation, dt: number): string {
-    const grounded = body.mode === "grounded";
+  choose({ body, stamina, eating, flapping, usesTouch, species, updraft }: Situation, dt: number): string {
+    const grounded = body.mode === "grounded" || body.mode === "swimming";
     this.flapped += flapping ? dt : 0;
     this.hasTakenOff ||= this.wasGrounded && body.mode === "flying";
     this.wasGrounded = grounded;
@@ -62,6 +68,12 @@ export class Hints {
       return usesTouch
         ? "Przytrzymaj palec, aby machać skrzydłami. Przesuwaj, aby skręcać."
         : "Przytrzymaj W lub lewy przycisk, aby machać skrzydłami";
+    }
+
+    if (!grounded && updraft > STRONG_WIND && this.soared < SOARING_TIME) {
+      this.soared += dt;
+
+      return "Wiatr znad morza niesie. Nad plażą szybujesz bez machania";
     }
 
     if (stamina.droppings === 0) {
