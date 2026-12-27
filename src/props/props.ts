@@ -12,6 +12,7 @@ import type { PropModel } from "./prop-model.ts";
 import { type Instance, PropSet } from "./prop-set.ts";
 import { createFlowerRack, createFlowerTent, createPretzelCart } from "./stalls.ts";
 import { BOLLARD_CHAIN_HEIGHT, createBench, createBin, createBollard, createLamp, createStreetLamp, createTub, TUB_HEIGHT } from "./street.ts";
+import { createRepairs } from "./szczepanski-square.ts";
 import { createTree, TREE_HEIGHT, TREE_RADIUS } from "./tree.ts";
 
 const SUNLIGHT_RANGE = 150;
@@ -114,6 +115,10 @@ export class Props extends PropSet {
     this.add(createPretzelCart(), layout.pretzelCarts.map((at) => ({ at, yaw: at.yaw })));
     this.add(createFountain(layout.fountain.size), [{ at: layout.fountain, yaw: layout.fountain.yaw }]);
     this.add(createMonument(), [{ at: monument, yaw: monument.yaw }]);
+
+    for (const { model, at } of createRepairs()) {
+      this.add(model, [{ at, yaw: at.yaw }]);
+    }
 
     for (const { points, y, height } of layout.walls) {
       const origin = { x: points[0][0], y: y - 0.2, z: points[0][1] };

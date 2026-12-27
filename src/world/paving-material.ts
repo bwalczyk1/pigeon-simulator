@@ -19,6 +19,8 @@ export interface PavingLook {
   angle: number;
   slab: [length: number, width: number];
   rosette?: SquareInfo["rosettes"][number];
+  /** Below a roof, where only a little snow is carried in. */
+  isSheltered?: boolean;
 }
 
 /** Slabs of the main square and the smaller stones of the streets around it. */
@@ -26,7 +28,7 @@ export const SQUARE_SLAB: PavingLook["slab"] = [0.96, 0.48];
 export const STREET_SLAB: PavingLook["slab"] = [0.4, 0.2];
 
 export function createPavingMaterial(
-  { bounds, angle, slab, rosette }: PavingLook,
+  { bounds, angle, slab, rosette, isSheltered = false }: PavingLook,
   map: Texture,
   shadows: { value: Texture },
 ): MeshBasicMaterial {
@@ -39,6 +41,7 @@ export function createPavingMaterial(
       area: { value: new Vector4(minX, minZ, maxX - minX, maxZ - minZ) },
       paving: { value: new Vector4(Math.cos(angle), Math.sin(angle), ...slab) },
       rosette: { value: rosette ? new Vector4(rosette.x, rosette.z, rosette.radius) : new Vector4() },
+      openSky: { value: isSheltered ? 0.15 : 1 },
     });
 
     shader.vertexShader = shader.vertexShader
@@ -58,6 +61,7 @@ export function createPavingMaterial(
           uniform vec4 area;
           uniform vec4 paving;
           uniform vec4 rosette;
+          uniform float openSky;
           varying vec2 place;
 
           float slabTint(vec2 cell) {
@@ -97,7 +101,7 @@ export function createPavingMaterial(
             float lumps = seasonNoise(place * 5.0) * 0.6 + seasonNoise(place * 13.0) * 0.4;
             float near = 1.0 - smoothstep(0.004, 0.05, length(fwidth(place)));
             float snow = smoothstep(0.24, 0.56, drifts + (lumps - 0.5) * 0.22 * near);
-            vec3 paved = onWinterEvening(diffuseColor.rgb * 0.8, vec3(place.x, placeHeight, place.y), 0.28 + snow * 0.68);
+            vec3 paved = onWinterEvening(diffuseColor.rgb * 0.8, vec3(place.x, placeHeight, place.y), (0.28 + snow * 0.68) * openSky);
             diffuseColor.rgb = paved * (1.0 - (0.5 - lumps) * 0.16 * near * snow);
           }
         `,

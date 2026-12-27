@@ -60,7 +60,7 @@ describe("Openings", () => {
 
 describe("ClothHall", () => {
   // The scan as one solid block, with the paving around it.
-  const collider = new Collider(CLOTH_HALL_OPENINGS);
+  const collider = new Collider(new Openings(CLOTH_HALL_OPENINGS));
   const yaw = -0.495;
   const middle = new Vector3(-3.2, 0, -13.6);
   collider.addGeometry(new BoxGeometry(35, 18, 108).translate(0, 9, 0).rotateY(yaw), middle);

@@ -3,6 +3,7 @@ import type { PropReach } from "../props/prop-set.ts";
 import { ChristmasMarket } from "../props/christmas-market.ts";
 import { Props, sunlightTest } from "../props/props.ts";
 import { drawShadowMask } from "../props/shadow-mask.ts";
+import { isRealCar } from "../props/szczepanski-square.ts";
 import type { Collider } from "./collider.ts";
 import type { GeometryPool } from "./geometry-pool.ts";
 import { type MapTextures, textureSize } from "./map-textures.ts";
@@ -96,7 +97,9 @@ export class Square {
         throw new Error(`${this.info.props}: ${response.status}`);
       }
 
-      return (await response.json()) as PropLayout;
+      const layout = (await response.json()) as PropLayout;
+
+      return { ...layout, cars: layout.cars.filter(isRealCar) };
     });
   }
 }

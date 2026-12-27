@@ -2,7 +2,7 @@ import { type BufferGeometry, Color, DoubleSide, Group, Mesh, MeshBasicMaterial,
 import { mergeGeometries, mergeVertices } from "three/addons/utils/BufferGeometryUtils.js";
 import type { Collider } from "../world/collider.ts";
 import { createMapMaterial } from "../world/map-material.ts";
-import { type Opening, Openings } from "../world/opening.ts";
+import type { Opening } from "../world/opening.ts";
 import type { Place } from "../world/prop-layout.ts";
 import { SHADE } from "../world/shade.ts";
 import { createOutlineMaterial } from "../world/toon.ts";
@@ -391,7 +391,7 @@ function createOpenings(): Opening[] {
   ];
 }
 
-export const CLOTH_HALL_OPENINGS = new Openings(createOpenings());
+export const CLOTH_HALL_OPENINGS = createOpenings();
 
 /** Where people drop food inside. */
 export const CLOTH_HALL_FOOD: Place[] = ([[MIDDLE, -36], [MIDDLE, -12], [MIDDLE, 14], [MIDDLE, 35]] as Spot[]).map((spot) => ({
@@ -407,7 +407,7 @@ const FURNITURE_RANGE = 80;
 export class ClothHall {
   readonly group = new Group();
   /** Outline of everything that is indoors. */
-  readonly area = { ...CENTER, width: WEST.wall + EAST.wall, length: NORTH[0].wall + SOUTH[0].wall, angle: ANGLE };
+  readonly area = { ...CENTER, width: WEST.wall + EAST.wall, length: NORTH[0].wall + SOUTH[0].wall, angle: ANGLE, height: 12 };
   /** Where light falls out of the building in the evening. */
   readonly gates = GATES.map((gate) => onMap(inGate(gate, 0, 1)));
   /** What can only be seen from inside or through the gates. */

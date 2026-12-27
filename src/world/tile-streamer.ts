@@ -12,7 +12,7 @@ import type { GeometryPool } from "./geometry-pool.ts";
 import { chooseLevel, distanceToTile, farLevel, type LodSettings } from "./lod.ts";
 import { createMapMaterial } from "./map-material.ts";
 import { type MapTextures, textureSize } from "./map-textures.ts";
-import type { Openings } from "./opening.ts";
+import { Openings } from "./opening.ts";
 import { NEXT_CHANCE } from "./retry.ts";
 import { type MapManifest, POSITION_STEP, type TileInfo } from "./tile-format.ts";
 import { createTexturedGeometry, createTileGeometry } from "./tile-geometry.ts";
@@ -67,7 +67,7 @@ export class TileStreamer {
       failed: new Map<number, number>(),
     }));
 
-    this.group.add(this.createWarmUpMesh(null), this.createWarmUpMesh(openings));
+    this.group.add(this.createWarmUpMesh(null), this.createWarmUpMesh(new Openings([])));
   }
 
   /** Share of tiles that already show the level they should, 0..1. */
@@ -135,7 +135,7 @@ export class TileStreamer {
     const materials = source.groups.map((group, index) => {
       buffer.addGroup(group.start, group.count, index);
 
-      return createMapMaterial({ map: textures[index] }, openings);
+      return createMapMaterial({ map: textures[index] }, { openings });
     });
 
     return this.createMesh(info, buffer, materials);
@@ -155,12 +155,12 @@ export class TileStreamer {
     const buffer = createTileGeometry(geometry);
     buffer.setAttribute("color", new BufferAttribute(colors, 3, true));
 
-    return this.createMesh(info, buffer, createMapMaterial({ vertexColors: true }, this.openingsIn(info)));
+    return this.createMesh(info, buffer, createMapMaterial({ vertexColors: true }, { openings: this.openingsIn(info) }));
   }
 
   private openingsIn({ center }: TileInfo): Openings | null {
     // Roofs and trees of a tile reach a little beyond its square.
-    return this.openings.touches(center.x, center.z, this.manifest.tileSize / 2 + 5) ? this.openings : null;
+    return this.openings.within(center.x, center.z, this.manifest.tileSize / 2 + 5);
   }
 
   /**
@@ -174,7 +174,7 @@ export class TileStreamer {
 
     const geometry = createTexturedGeometry({ vertices: new ArrayBuffer(3 * 12), indices: new Uint32Array(3) });
 
-    const mesh = new Mesh(geometry, createMapMaterial({ map }, openings));
+    const mesh = new Mesh(geometry, createMapMaterial({ map }, { openings }));
     mesh.frustumCulled = false;
 
     return mesh;

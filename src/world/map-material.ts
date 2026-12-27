@@ -1,5 +1,5 @@
 import { MeshBasicMaterial, type MeshBasicMaterialParameters } from "three";
-import { OPENING_FRAGMENT, type Openings } from "./opening.ts";
+import { OPENING_FRAGMENT, OPENING_UNIFORMS, type Openings } from "./opening.ts";
 import { SEASON_FUNCTIONS, seasonUniforms } from "./season.ts";
 
 /** Shared by all map materials, so the look can be tuned live. */
@@ -45,11 +45,27 @@ const WINTER_FRAGMENT = /* glsl */ `
   }
 `;
 
+const SHELTERED_WINTER_FRAGMENT = /* glsl */ `
+  if (winter > 0.5) {
+    diffuseColor.rgb = onWinterEvening(diffuseColor.rgb, mapPlace, 0.0);
+  }
+`;
+
+interface MapOptions {
+  /** Where nothing is drawn. */
+  openings?: Openings | null;
+  /** Snow does not get below a roof. */
+  isSheltered?: boolean;
+}
+
 /**
  * The photographs already contain sunlight and shadows, so the map is unlit.
- * Colours are pushed towards a bright, cartoon-like palette. Nothing is drawn within `openings`.
+ * Colours are pushed towards a bright, cartoon-like palette.
  */
-export function createMapMaterial(parameters: MeshBasicMaterialParameters, openings: Openings | null = null): MeshBasicMaterial {
+export function createMapMaterial(
+  parameters: MeshBasicMaterialParameters,
+  { openings = null, isSheltered = false }: MapOptions = {},
+): MeshBasicMaterial {
   const material = new MeshBasicMaterial({ toneMapped: false, ...parameters });
 
   material.onBeforeCompile = (shader) => {
@@ -61,27 +77,19 @@ export function createMapMaterial(parameters: MeshBasicMaterialParameters, openi
 
     shader.fragmentShader = shader.fragmentShader
       .replace("#include <common>", `#include <common>\n${LOOK_UNIFORMS}\n${SEASON_FUNCTIONS}\nvarying vec3 mapPlace;`)
-      .replace("#include <color_fragment>", `#include <color_fragment>\n${LOOK_FRAGMENT}\n${WINTER_FRAGMENT}`);
+      .replace("#include <color_fragment>", `#include <color_fragment>\n${LOOK_FRAGMENT}\n${isSheltered ? SHELTERED_WINTER_FRAGMENT : WINTER_FRAGMENT}`);
 
     if (openings) {
       Object.assign(shader.uniforms, openings.uniforms());
 
       shader.fragmentShader = shader.fragmentShader
-        .replace(
-          "#include <common>",
-          /* glsl */ `
-            #include <common>
-            #define OPENINGS ${openings.count}
-            uniform vec4 openingLines[OPENINGS];
-            uniform vec4 openingSizes[OPENINGS];
-          `,
-        )
+        .replace("#include <common>", `#include <common>\n${OPENING_UNIFORMS}`)
         .replace("#include <map_fragment>", `${OPENING_FRAGMENT}\n#include <map_fragment>`);
     }
   };
 
   // Discarding costs graphics cards of phones a lot, so only the tiles that need it do it.
-  material.customProgramCacheKey = () => (openings ? "map-with-openings" : "map");
+  material.customProgramCacheKey = () => ["map", openings && "with-openings", isSheltered && "sheltered"].filter(Boolean).join("-");
 
   return material;
 }

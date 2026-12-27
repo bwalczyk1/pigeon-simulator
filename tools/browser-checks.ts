@@ -9,6 +9,7 @@
 import { Vector3 } from "three";
 import type { Game } from "../src/game.ts";
 import type { Meal } from "../src/life/meals.ts";
+import { passageWays } from "../src/props/passages.ts";
 import { ROUND_TIME } from "../src/round.ts";
 import type { PropLayout } from "../src/world/prop-layout.ts";
 
@@ -220,6 +221,56 @@ const CHECKS: Record<string, (layout: PropLayout) => string | Promise<string>> =
     }
 
     return times.join(", ");
+  },
+
+  "5d the gate and the bridge over Pijarska street are open"() {
+    const crossed = passageWays().flatMap((way) => [way, { from: way.to, to: way.from }]).filter(({ from, to }) => {
+      const yaw = Math.atan2(from.x - to.x, from.z - to.z);
+      start(from.x, from.y, from.z, yaw, 10);
+
+      for (let time = 0; time < 6 && Math.hypot(body.position.x - to.x, body.position.z - to.z) > 1.5; time += 0.05) {
+        view.yaw = Math.atan2(body.position.x - to.x, body.position.z - to.z);
+        view.pitch = (from.y - body.position.y) * 0.2;
+        game.simulate(0.05, "KeyW");
+      }
+
+      return body.mode === "flying" && Math.hypot(body.position.x - to.x, body.position.z - to.z) <= 1.5;
+    });
+
+    expect(crossed.length === 4, `${crossed.length} of 4 flights`);
+
+    // On foot as well: the floor continues the street on both sides.
+    const walked = passageWays().map(({ from, to }) => {
+      const ground = heightAt(from.x, from.z);
+      const yaw = Math.atan2(from.x - to.x, from.z - to.z);
+      body.place(new Vector3(from.x, ground + 0.12, from.z), yaw);
+      const steps: number[] = [];
+
+      for (let share = 0; share <= 1; share += 0.02) {
+        const hit = world.collider.raycast(
+          new Vector3(from.x + (to.x - from.x) * share, ground + 1.5, from.z + (to.z - from.z) * share),
+          new Vector3(0, -1, 0),
+          4,
+        );
+
+        expect(hit?.kind === "ground", `${hit?.kind} at ${share.toFixed(2)}`);
+        steps.push(hit!.point.y);
+      }
+
+      return Math.max(...steps.slice(1).map((height, i) => Math.abs(height - steps[i])));
+    });
+
+    expect(Math.max(...walked) < 0.12, `a step of ${Math.max(...walked).toFixed(2)} m`);
+
+    return `4 of 4 flights, highest step ${(Math.max(...walked) * 100).toFixed(0)} cm`;
+  },
+
+  "5e no car stands on the fountain of Szczepański Square"(layout) {
+    const near = layout.cars.filter(({ x, z }) => Math.hypot(x + 151.6, z + 258.6) < 9);
+    expect(near.length === 0, `${near.length} cars`);
+    expect(land(-151.6 + 3.8, 3, -258.6) && world.collider.groundBelow(body.position)?.kind === "prop", body.mode);
+
+    return "landed in the basin";
   },
 
   "6 people walk on the paving only"() {

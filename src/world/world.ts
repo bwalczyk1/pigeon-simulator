@@ -1,10 +1,12 @@
 import { DirectionalLight, HemisphereLight, type Scene, type Vector3, type WebGLRenderer } from "three";
 import { CLOTH_HALL_OPENINGS, ClothHall } from "../props/cloth-hall.ts";
+import { PASSAGE_OPENINGS, Passages } from "../props/passages.ts";
 import type { Settings } from "../settings.ts";
 import { Collider } from "./collider.ts";
 import { GeometryPool } from "./geometry-pool.ts";
 import type { LodSettings } from "./lod.ts";
 import { MapTextures } from "./map-textures.ts";
+import { Openings } from "./opening.ts";
 import type { PropLayout } from "./prop-layout.ts";
 import { type LightSource, drawLampLights, LAMP_COLOR } from "./lamp-lights.ts";
 import { retry } from "./retry.ts";
@@ -23,19 +25,23 @@ const LIGHTS: Record<"day" | "winter", { sun: [color: string, intensity: number]
   winter: { sun: ["#8ea3e6", 0.55], sky: ["#7f92d8", "#5b5f94", 1.05] },
 };
 
+/** Everything the scan closed although one can go through it. */
+const OPENINGS = new Openings([...CLOTH_HALL_OPENINGS, ...PASSAGE_OPENINGS]);
+
 /** Everything static: the scanned city, the sky and collisions. */
 export class World {
-  readonly collider = new Collider(CLOTH_HALL_OPENINGS);
+  readonly collider = new Collider(OPENINGS);
   readonly tiles: TileStreamer;
   readonly square: Square | null;
   readonly streets: Streets;
   private readonly hall = new ClothHall();
+  private readonly passages: Passages;
   readonly manifest: MapManifest;
   collisionTiles = 0;
   /** Lights only our own models; the scanned map is unlit. */
   private readonly sun = new DirectionalLight();
   private readonly skylight = new HemisphereLight();
-  private readonly snowfall = new Snowfall();
+  private readonly snowfall: Snowfall;
   private readonly sky: Sky;
   private readonly pool: GeometryPool;
   private readonly textures: MapTextures;
@@ -56,13 +62,15 @@ export class World {
     this.lod = { distances: settings.level.tileDistances, hysteresis: 20 };
     this.pool = new GeometryPool(baseUrl);
     this.textures = new MapTextures(renderer, baseUrl);
-    this.tiles = new TileStreamer(this.textures, manifest, this.pool, this.lod, CLOTH_HALL_OPENINGS);
+    this.tiles = new TileStreamer(this.textures, manifest, this.pool, this.lod, OPENINGS);
     this.square = manifest.square ? new Square(manifest.square, baseUrl, this.pool, this.textures) : null;
     this.streets = new Streets(manifest, this.pool, this.textures);
+    this.passages = new Passages(manifest.square?.pavingAngle ?? 0);
+    this.snowfall = new Snowfall([this.hall.area, ...this.passages.roofs]);
     this.sky = new Sky(scene);
     this.sun.position.copy(SUN_DIRECTION);
-    scene.add(this.tiles.group, this.streets.group, this.hall.group, this.sun, this.skylight, this.snowfall.points);
-    this.snowfall.keepOut(this.hall.area);
+    scene.add(this.tiles.group, this.streets.group, this.hall.group, this.passages.group);
+    scene.add(this.sun, this.skylight, this.snowfall.points);
     this.winter = settings.get("christmas");
 
     if (this.square) {
@@ -117,6 +125,7 @@ export class World {
       ...streetLamps.map(({ x, z }) => ({ x, z, reach: 11, color: LAMP_COLOR })),
       ...(this.square?.market?.lights ?? []),
       ...this.hall.gates.map(({ x, z }) => ({ x, z, reach: 9, color: LAMP_COLOR })),
+      ...this.passages.lights,
     ];
   }
 
@@ -143,6 +152,7 @@ export class World {
 
     await this.streets.loadCollisions(this.collider);
     this.hall.addTo(this.collider);
+    this.passages.addTo(this.collider);
 
     await this.collider.loadMap(this.manifest, this.pool, start, (done) => {
       this.collisionTiles = done;
