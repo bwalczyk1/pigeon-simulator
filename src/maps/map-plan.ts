@@ -26,7 +26,7 @@ export interface Landmark {
 }
 
 /** Who and what can only be met on some maps. */
-export type Attraction = "bugler" | "procession" | "carriages" | "skateboard" | "christmasMarket";
+export type Attraction = "bugler" | "procession" | "carriages" | "skateboard" | "surfboard" | "christmasMarket";
 
 /** What the game has to know about a map besides the files that the map tools made. */
 export interface MapPlan {

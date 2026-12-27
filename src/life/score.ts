@@ -1,4 +1,5 @@
 import type { Trick } from "./skateboard.ts";
+import type { SurfTrick } from "./surfboard.ts";
 
 /** Seconds within which another hit raises the multiplier. */
 export const COMBO_TIME = 12;
@@ -28,10 +29,21 @@ export const ESCAPE = 30;
 export const MEAL = 5;
 /** For food out of somebody's hands. */
 const THEFT = 80;
-/** What can be done with the skateboard. */
-export const TRICKS: Record<Trick, number> = { bench: 40, fountain: 40, hop: 60, down: 20, kickflip: 100, carriage: 500 };
+/** What can be done with the skateboard and the surfboard. */
+export const TRICKS: Record<Trick | SurfTrick, number> = {
+  bench: 40,
+  fountain: 40,
+  hop: 60,
+  down: 20,
+  kickflip: 100,
+  carriage: 500,
+  wave: 50,
+  spin: 120,
+  slalom: 70,
+  under: 90,
+};
 /** A flip counts twice in a row of hits and tricks. */
-const STEPS: Partial<Record<Trick, number>> = { kickflip: 2 };
+const STEPS: Partial<Record<Trick | SurfTrick, number>> = { kickflip: 2, spin: 2 };
 
 export interface Award {
   points: number;
@@ -90,8 +102,8 @@ export class Score {
     return this.chain(value + Math.round(Math.max(0, height)) * HEIGHT_BONUS);
   }
 
-  /** Counts something done with the skateboard, which belongs to the same row as the hits. */
-  trick(trick: Trick): Award {
+  /** Counts something done with a board, which belongs to the same row as the hits. */
+  trick(trick: Trick | SurfTrick): Award {
     return this.chain(TRICKS[trick], STEPS[trick]);
   }
 

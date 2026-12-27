@@ -209,6 +209,10 @@ export class WoodenPier implements Landmark {
   readonly lane: { from: Point; to: Point };
   /** Where the piles stand that can be flown around. */
   readonly piles: Point[] = [];
+  private readonly outline: Point[];
+  private readonly axis: Vector2;
+  /** Where rows and gaps between piles are counted from. */
+  private readonly start = { along: 0, across: 0 };
   private readonly deck: BufferGeometry;
   private readonly solid: BufferGeometry[] = [];
   private readonly fittings: Fittings;
@@ -216,6 +220,8 @@ export class WoodenPier implements Landmark {
   constructor(pier: Pier, shore: Shore) {
     const { outline, deck, open = [] } = pier;
     const axis = axisOf(outline);
+    this.outline = outline;
+    this.axis = axis;
     const frame: BufferGeometry[] = [plate([...outline].reverse(), deck - DECK, TIMBER_DARK)];
     const railings: BufferGeometry[] = [];
     this.deck = plate(outline, deck, PLANKS);
@@ -302,11 +308,34 @@ export class WoodenPier implements Landmark {
     this.fittings.addTo(collider);
   }
 
+  /** Between which rows of piles a place below the deck lies, and between which piles of a row; null beside the pier. */
+  below(x: number, z: number): { row: number; gap: number } | null {
+    if (!isWithin([x, z], this.outline)) {
+      return null;
+    }
+
+    const { axis, start } = this;
+
+    return {
+      row: Math.floor((x * axis.x + z * axis.y - start.along) / PILES.row),
+      gap: Math.floor((z * axis.x - x * axis.y - start.across) / PILES.across),
+    };
+  }
+
+  /** -1 or 1 for the two sides of the pier. */
+  sideOf(x: number, z: number): number {
+    const { from: [ax, az], to: [bx, bz] } = this.lane;
+
+    return Math.sign((bx - ax) * (z - az) - (bz - az) * (x - ax)) || 1;
+  }
+
   private placePiles(outline: Point[], axis: Vector2, deck: number, shore: Shore, frame: BufferGeometry[]): WoodenPier["lane"] {
     const along = outline.map(([x, z]) => x * axis.x + z * axis.y);
     const across = outline.map(([x, z]) => z * axis.x - x * axis.y);
     const { row, across: gap, radius } = PILES;
     const start = Math.min(...across) + gap / 2;
+    this.start.along = Math.min(...along) + row / 2;
+    this.start.across = start;
     const rows: { along: number; middle: number }[] = [];
     const onMap = (a: number, c: number): Point => [a * axis.x - c * axis.y, a * axis.y + c * axis.x];
 

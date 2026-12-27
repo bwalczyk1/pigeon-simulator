@@ -1,5 +1,6 @@
 import { DirectionalLight, HemisphereLight, type Scene, type Vector3, type WebGLRenderer } from "three";
 import type { Landmark, MapPlan } from "../maps/map-plan.ts";
+import { WoodenPier } from "../props/pier.ts";
 import type { Settings } from "../settings.ts";
 import { Collider } from "./collider.ts";
 import { Furniture } from "./furniture.ts";
@@ -108,6 +109,11 @@ export class World {
     this.sky.winter = isWinter;
     this.snowfall.points.visible = isWinter;
     this.furniture.winter = isWinter;
+  }
+
+  /** The longest pier, if there is one. */
+  get pier(): WoodenPier | null {
+    return this.landmarks.find((landmark) => landmark instanceof WoodenPier) ?? null;
   }
 
   /** Whether the collisions of the whole map are loaded. */

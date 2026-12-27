@@ -15,7 +15,7 @@ export const SOPOT: MapPlan = {
   // Above the square in front of the pier, looking along it at the sea.
   start: { position: new Vector3(-75, 17, 62), yaw: -1.02 },
   openings: [],
-  attractions: [],
+  attractions: ["surfboard"],
   people: ["waffleEater", "lady", "iceCreamEater", "tourist", "friesEater", "stroller"],
   hasWinter: false,
   paving: "grains",

@@ -1,6 +1,7 @@
 import type { MealKind } from "../life/meals.ts";
 import type { Target } from "../life/score.ts";
 import type { Trick } from "../life/skateboard.ts";
+import type { SurfTrick } from "../life/surfboard.ts";
 import type { Species } from "../pigeon/species.ts";
 
 /** How the player's bird is called. */
@@ -82,18 +83,24 @@ export const NEAR_MISS_LABEL = "O włos!";
 export const SNOWBALL_LABELS = ["Bęc!", "Brr!", "Śnieżka!", "Zimne!"];
 export const DODGED_LABEL = "Unik!";
 
-/** On the skateboard */
+/** On a skateboard or a surfboard. */
 export const MOUNTED_LABEL = "Deskorolka!";
-export const TRICK_LABELS: Record<Trick, string[]> = {
+export const BOARDED_LABEL = "Deska surfingowa!";
+export const TRICK_LABELS: Record<Trick | SurfTrick, string[]> = {
   bench: ["Ławka zaliczona!", "Ollie!", "Stylowo!"],
   fountain: ["Plusk!", "Skok do fontanny!"],
   hop: ["Z ławki na ławkę!", "Kolejna ławka!", "Nie do zatrzymania!"],
   down: ["Zeskok!"],
   kickflip: ["Kickflip!", "Czysty kickflip!"],
   carriage: ["Pod dorożką!", "Przejazd życia!"],
+  wave: ["Skok z fali!", "Złapana fala!"],
+  spin: ["Obrót 360!", "Pełny obrót!"],
+  slalom: ["Slalom!", "Między palami!"],
+  under: ["Pod molem!", "Na drugą stronę!"],
 };
 
 export const CRASH_LABELS = ["Gleba!", "Auć!"];
+export const WIPEOUT_LABELS = ["Wywrotka!", "Plusk!", "Słone!"];
 
 export function pick(choices: string[]): string {
   return choices[Math.floor(Math.random() * choices.length)];

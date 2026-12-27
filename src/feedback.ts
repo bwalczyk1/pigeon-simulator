@@ -3,9 +3,11 @@ import type { Sound } from "./engine/sound.ts";
 import { CALL } from "./life/bugler.ts";
 import type { LifeEvent } from "./life/life.ts";
 import type { Award } from "./life/score.ts";
+import type { SurfTrick } from "./life/surfboard.ts";
 import type { Pigeon } from "./pigeon/pigeon.ts";
 import type { Hud } from "./ui/hud.ts";
 import {
+  BOARDED_LABEL,
   BUGLER_COMPLAINTS,
   COMPLAINTS,
   COURSE_FAILED,
@@ -23,12 +25,16 @@ import {
   SNOWBALL_LABELS,
   THEFT_LABELS,
   TRICK_LABELS,
+  WIPEOUT_LABELS,
 } from "./ui/texts.ts";
 
 const POINTS_COLOR = "#ffe27a";
 /** Birds of one group leave at once; hearing a few of them is enough. */
 const FLUTTER_PAUSE = 0.09;
 const COO_PAUSE = [7, 18] as const;
+
+/** Boards on the water do not clack. */
+const SURF_TRICKS = new Set<string>(["wave", "spin", "slalom", "under"] satisfies SurfTrick[]);
 
 type Hit = Extract<LifeEvent, { type: "hit" }>;
 
@@ -126,6 +132,24 @@ export class Feedback {
         hud.popup(MOUNTED_LABEL, above(event.position, 0.4), "speech");
         break;
 
+      case "boarded":
+        sound.splash();
+        hud.popup(BOARDED_LABEL, above(event.position, 0.4), "speech");
+        break;
+
+      case "jumped":
+        sound.whoosh();
+        break;
+
+      case "splashed":
+        sound.splash();
+        break;
+
+      case "wipedOut":
+        sound.splash();
+        hud.popup(pick(WIPEOUT_LABELS), above(event.position, 0.4), "speech");
+        break;
+
       case "ollie":
       case "rolled":
         sound.clack();
@@ -214,7 +238,7 @@ export class Feedback {
 
     if (trick === "fountain") {
       sound.splash();
-    } else {
+    } else if (!SURF_TRICKS.has(trick)) {
       sound.clack();
     }
 
