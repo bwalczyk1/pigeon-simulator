@@ -1,4 +1,4 @@
-import { BufferAttribute, BufferGeometry, DoubleSide, Ray, Triangle, Vector3 } from "three";
+import { Box3, BufferAttribute, BufferGeometry, DoubleSide, Ray, Triangle, Vector3 } from "three";
 import { MeshBVH } from "three-mesh-bvh";
 import type { GeometryPool } from "./geometry-pool.ts";
 import type { CollisionData } from "./geometry.worker.ts";
@@ -29,6 +29,8 @@ export interface Part {
   offset: Vector3;
   geometry: BufferGeometry;
   bvh: MeshBVH;
+  /** Of the geometry without its offset; most queries are far away from most parts. */
+  bounds: Box3;
   kind: SurfaceKind;
   mover: MovingPart | null;
 }
@@ -100,10 +102,7 @@ export class Collider {
   }
 
   addGeometry(geometry: BufferGeometry, offset = new Vector3(), kind: SurfaceKind = "city"): Part {
-    const part: Part = { geometry, offset, bvh: new MeshBVH(geometry), kind, mover: null, isSolid: true };
-    this.parts.push(part);
-
-    return part;
+    return this.add(geometry, new MeshBVH(geometry), offset, kind, null);
   }
 
   /** Adds something that can be moved around afterwards; its origin should be about in its middle. */
@@ -112,7 +111,7 @@ export class Collider {
     const { min, max } = geometry.boundingBox!;
     const reach = new Vector3(Math.max(-min.x, max.x), Math.max(-min.y, max.y), Math.max(-min.z, max.z)).length();
     const mover = new MovingPart(reach);
-    this.parts.push({ geometry, offset: new Vector3(), bvh: new MeshBVH(geometry), kind, mover, isSolid: true });
+    this.add(geometry, new MeshBVH(geometry), new Vector3(), kind, mover);
 
     return mover;
   }
@@ -120,7 +119,14 @@ export class Collider {
   addSerialized(data: CollisionData, offset: Vector3, kind: SurfaceKind = "city"): void {
     const geometry = new BufferGeometry();
     geometry.setAttribute("position", new BufferAttribute(data.positions, 3));
-    this.parts.push({ geometry, offset, bvh: MeshBVH.deserialize(data.bvh, geometry), kind, mover: null, isSolid: true });
+    this.add(geometry, MeshBVH.deserialize(data.bvh, geometry), offset, kind, null);
+  }
+
+  private add(geometry: BufferGeometry, bvh: MeshBVH, offset: Vector3, kind: SurfaceKind, mover: MovingPart | null): Part {
+    const part: Part = { geometry, offset, bvh, bounds: bvh.getBoundingBox(new Box3()), kind, mover, isSolid: true };
+    this.parts.push(part);
+
+    return part;
   }
 
   raycast(origin: Vector3, direction: Vector3, maxDistance: number): SurfaceHit | null {
@@ -157,7 +163,7 @@ export class Collider {
     let depth = 0;
     let normal: Vector3 | null = null;
 
-    for (const { offset, bvh, kind, mover, isSolid } of this.parts) {
+    for (const { offset, bvh, bounds, kind, mover, isSolid } of this.parts) {
       if (!isSolid) {
         continue;
       }
@@ -175,6 +181,10 @@ export class Collider {
         mover.turnIn(localCenter);
       } else {
         localCenter.copy(center).sub(offset);
+
+        if (bounds.distanceToPoint(localCenter) > radius) {
+          continue;
+        }
       }
 
       bvh.shapecast({
@@ -243,7 +253,7 @@ export class Collider {
 
   /** The first triangle of a part on the way, passing through the openings of the city. */
   private cast(
-    { offset, bvh, kind, mover, isSolid }: Part,
+    { offset, bvh, bounds, kind, mover, isSolid }: Part,
     origin: Vector3,
     direction: Vector3,
     maxDistance: number,
@@ -269,6 +279,10 @@ export class Collider {
       mover.turnIn(localRay.direction);
     } else {
       localRay.origin.copy(origin).sub(offset);
+
+      if (!localRay.intersectsBox(bounds)) {
+        return null;
+      }
     }
 
     let travelled = 0;
