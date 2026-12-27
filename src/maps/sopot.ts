@@ -33,6 +33,14 @@ export const SOPOT: MapPlan = {
   id: "sopot-molo",
   icon: "🌊",
   title: "Sopot",
+
+  words: {
+    greeting: "Pozdrowienia z Sopotu!",
+    souvenir: "Pamiątka z Sopotu!",
+    champion: "Mistrz plaży!",
+    fileName: "mewa-sopot",
+  },
+
   species: GULL,
   // Above the square in front of the pier, looking along it at the sea.
   start: { position: new Vector3(-75, 17, 62), yaw: -1.02 },

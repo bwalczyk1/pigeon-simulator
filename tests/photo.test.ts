@@ -116,6 +116,6 @@ describe("PhotoCamera", () => {
 
 describe("fileName", () => {
   it("sorts by time", () => {
-    expect(fileName(new Date(2026, 11, 7, 9, 5, 3))).toBe("golab-krakow-2026-12-07-090503.jpg");
+    expect(fileName("golab-krakow", new Date(2026, 11, 7, 9, 5, 3))).toBe("golab-krakow-2026-12-07-090503.jpg");
   });
 });

@@ -36,6 +36,14 @@ export const KRAKOW: MapPlan = {
   id: "krakow-rynek",
   icon: "🥨",
   title: "Kraków",
+
+  words: {
+    greeting: "Pozdrowienia z Krakowa!",
+    souvenir: "Pamiątka z Krakowa!",
+    champion: "Mistrz Plant!",
+    fileName: "golab-krakow",
+  },
+
   species: PIGEON,
   // East side of the square, looking west at the Cloth Hall.
   start: { position: new Vector3(75, 14, 25), yaw: 1.25 },

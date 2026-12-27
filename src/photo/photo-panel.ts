@@ -1,7 +1,7 @@
 import { button, element } from "../ui/elements.ts";
 import { FILTERS, type Filter, svgMatrix } from "./filters.ts";
 import { DISTANCE, type PhotoCamera, TILT, ZOOM } from "./photo-camera.ts";
-import { GREETING, type Look } from "./picture.ts";
+import type { Look } from "./picture.ts";
 
 export interface PhotoActions {
   take(): void;
@@ -19,7 +19,7 @@ const NAMESPACE = "http://www.w3.org/2000/svg";
 export class PhotoPanel {
   readonly look: Look = { filter: FILTERS[0], isPostcard: false };
   private readonly root = element("div", "photo");
-  private readonly border = element("div", "photo-border", element("span", "", GREETING));
+  private readonly border: HTMLElement;
   private readonly flash = element("div", "photo-flash");
   private readonly help = element("p", "photo-help");
   private readonly sliders: { input: HTMLInputElement; read: () => number }[] = [];
@@ -30,9 +30,10 @@ export class PhotoPanel {
   /** Distance between two fingers. */
   private pinch: number | null = null;
 
-  constructor(parent: HTMLElement, canvas: HTMLCanvasElement, camera: PhotoCamera, actions: PhotoActions) {
+  constructor(parent: HTMLElement, canvas: HTMLCanvasElement, camera: PhotoCamera, greeting: string, actions: PhotoActions) {
     this.canvas = canvas;
     this.camera = camera;
+    this.border = element("div", "photo-border", element("span", "", greeting));
 
     this.chips = FILTERS.map((filter) => ({
       filter,

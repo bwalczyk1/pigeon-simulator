@@ -95,7 +95,7 @@ export class Game {
     this.life = new Life(scene, world);
     this.hud = new Hud(ui);
     this.buttons = new TouchButtons(ui, this.input);
-    this.feedback = new Feedback(this.hud, this.sound, world.plan.species.id);
+    this.feedback = new Feedback(this.hud, this.sound, world.plan);
 
     this.menu = new Menu(ui, world.plan, world.manifest.name, settings, this.records, {
       play: (kind) => this.play(kind),
@@ -108,7 +108,7 @@ export class Game {
 
     this.photoCamera = new PhotoCamera(this.camera, world.collider);
 
-    this.photoPanel = new PhotoPanel(ui, canvas, this.photoCamera, {
+    this.photoPanel = new PhotoPanel(ui, canvas, this.photoCamera, world.plan.words.greeting, {
       take: () => void this.takePhoto(),
       leave: () => this.leavePhotoMode(),
     });
@@ -215,7 +215,7 @@ export class Game {
     world.update(camera.position, renderer.domElement.height, 0);
     renderer.render(this.scene, camera);
     // Has to happen before the browser shows the canvas, which empties it.
-    const picture = develop(renderer.domElement, this.photoPanel.look);
+    const picture = develop(renderer.domElement, this.photoPanel.look, this.world.plan.words.greeting);
     this.resize();
 
     return picture;
@@ -402,7 +402,7 @@ export class Game {
     void this.sound.shutter();
 
     try {
-      await deliver(picture, this.input.usesTouch);
+      await deliver(picture, this.world.plan.words.fileName, this.input.usesTouch);
     } catch (error) {
       console.error("the photograph was not saved", error);
       this.photoPanel.say("Nie udało się zapisać zdjęcia. Spróbuj jeszcze raz.");

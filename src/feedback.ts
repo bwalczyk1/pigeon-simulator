@@ -4,18 +4,18 @@ import { CALL } from "./life/bugler.ts";
 import type { LifeEvent } from "./life/life.ts";
 import type { Award } from "./life/score.ts";
 import type { SurfTrick } from "./life/surfboard.ts";
+import type { MapPlan } from "./maps/map-plan.ts";
 import type { Pigeon } from "./pigeon/pigeon.ts";
-import type { Species } from "./pigeon/species.ts";
 import type { Hud } from "./ui/hud.ts";
 import {
   BOARDED_LABEL,
   BUGLER_COMPLAINTS,
-  COMPLAINTS,
+  complaintsAbout,
   COURSE_FAILED,
-  COURSE_LABELS,
+  courseLabels,
   CRASH_LABELS,
   DODGED_LABEL,
-  HIT_LABELS,
+  hitLabels,
   LAJKONIK_COMPLAINTS,
   lossComplaints,
   MOUNTED_LABEL,
@@ -43,15 +43,15 @@ type Hit = Extract<LifeEvent, { type: "hit" }>;
 export class Feedback {
   private readonly hud: Hud;
   private readonly sound: Sound;
-  private readonly species: Species["id"];
+  private readonly plan: MapPlan;
   private beats = 0;
   private untilFlutter = 0;
   private untilCoo = 4;
 
-  constructor(hud: Hud, sound: Sound, species: Species["id"] = "pigeon") {
+  constructor(hud: Hud, sound: Sound, plan: MapPlan) {
     this.hud = hud;
-    this.species = species;
     this.sound = sound;
+    this.plan = plan;
   }
 
   /** What the pigeon itself did during the last step. */
@@ -80,7 +80,7 @@ export class Feedback {
       const [shortest, longest] = COO_PAUSE;
       this.untilCoo = shortest + Math.random() * (longest - shortest);
 
-      if (this.species === "gull") {
+      if (this.plan.species.id === "gull") {
         sound.mew();
       } else {
         sound.coo();
@@ -216,7 +216,7 @@ export class Feedback {
 
       case "courseFinished":
         sound.finish(true);
-        hud.popup(`+${event.award.points} ${pick(COURSE_LABELS)}`, event.position, "points", POINTS_COLOR);
+        hud.popup(`+${event.award.points} ${pick(courseLabels(this.plan.words))}`, event.position, "points", POINTS_COLOR);
         break;
 
       case "courseFailed":
@@ -274,12 +274,12 @@ export class Feedback {
 
     if (person && !robbed.has(person)) {
       sound.yell(position, person.size);
-      hud.popup(pick(isBugler ? BUGLER_COMPLAINTS : target === "lajkonik" ? LAJKONIK_COMPLAINTS : COMPLAINTS), above(position, 0.45), "speech");
+      hud.popup(pick(isBugler ? BUGLER_COMPLAINTS : target === "lajkonik" ? LAJKONIK_COMPLAINTS : complaintsAbout(this.plan.species.id)), above(position, 0.45), "speech");
     }
 
     if (award.points > 0) {
       sound.points(award.multiplier);
-      hud.popup(`${worth(award)} ${pick(HIT_LABELS[target])}`, above(position, person ? 1.1 : 0.6), "points", POINTS_COLOR);
+      hud.popup(`${worth(award)} ${pick(hitLabels(target, this.plan.words))}`, above(position, person ? 1.1 : 0.6), "points", POINTS_COLOR);
     }
   }
 }

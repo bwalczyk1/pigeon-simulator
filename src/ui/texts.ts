@@ -2,6 +2,7 @@ import type { MealKind } from "../life/meals.ts";
 import type { Target } from "../life/score.ts";
 import type { Trick } from "../life/skateboard.ts";
 import type { SurfTrick } from "../life/surfboard.ts";
+import type { LocalWords } from "../maps/map-plan.ts";
 import type { Species } from "../pigeon/species.ts";
 
 /** How the player's bird is called. */
@@ -10,11 +11,10 @@ export const BIRDS: Record<Species["id"], { name: string; Name: string; of: stri
   gull: { name: "mewa", Name: "Mewa", of: "mewy", shout: "Mewy!!!" },
 };
 
-/** What appears above something that was hit. */
-export const HIT_LABELS: Record<Target, string[]> = {
+const HIT_LABELS: Record<Target, string[]> = {
   bugler: ["Hejnał przerwany!", "Jak w legendzie!"],
   lajkonik: ["Lajkonik trafiony!", "Rok szczęścia!"],
-  person: ["Trafiony!", "Prosto w głowę!", "Celnie!", "Pamiątka z Krakowa!"],
+  person: ["Trafiony!", "Prosto w głowę!", "Celnie!"],
   dirtyPerson: ["I jeszcze raz!", "Poprawka!"],
   carriage: ["Kurs z niespodzianką!", "Dorożka do mycia!"],
   christmasTree: ["Nowa bombka na choince!", "Bombka!"],
@@ -27,18 +27,22 @@ export const HIT_LABELS: Record<Target, string[]> = {
   ground: [],
 };
 
-/** What people say about it. */
-export const COMPLAINTS = [
+/** What appears above something that was hit. */
+export const hitLabels = (target: Target, { souvenir }: LocalWords): string[] => (target === "person" ? [...HIT_LABELS.person, souvenir] : HIT_LABELS[target]);
+
+const COMPLAINTS = [
   "Fuj!",
   "No nie!",
   "Ej!",
   "Moja fryzura!",
-  "Gołębie!!!",
   "Bleee…",
   "Serio?!",
   "To na szczęście?",
   "Nowa koszula!",
 ];
+
+/** What people say about it. */
+export const complaintsAbout = (species: Species["id"]): string[] => [...COMPLAINTS, BIRDS[species].shout];
 
 /** What people say who have lost their food. */
 const LOSSES: Record<MealKind, string[]> = {
@@ -76,7 +80,7 @@ export const LAJKONIK_COMPLAINTS = ["Moja czapka!", "Zaraz cię buławą!", "Na 
 export const PROCESSION_STARTED = "🎉 Lajkonik tańczy na Rynku!";
 
 /** Around all rings of an obstacle course in time, or not. */
-export const COURSE_LABELS = ["Akrobata!", "Mistrz Plant!", "Tor zaliczony!"];
+export const courseLabels = ({ champion }: LocalWords): string[] => ["Akrobata!", champion, "Tor zaliczony!"];
 export const COURSE_FAILED = "Za późno! Kółka zniknęły";
 
 export const NEAR_MISS_LABEL = "O włos!";

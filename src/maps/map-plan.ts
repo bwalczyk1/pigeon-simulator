@@ -31,6 +31,18 @@ export interface Landmark {
 /** Who and what can only be met on some maps. */
 export type Attraction = "bugler" | "procession" | "carriages" | "skateboard" | "surfboard" | "christmasMarket";
 
+/** What would be out of place on any other map. */
+export interface LocalWords {
+  /** On a postcard. */
+  greeting: string;
+  /** For somebody who was hit. */
+  souvenir: string;
+  /** For flying through all rings of a course. */
+  champion: string;
+  /** How the files of photographs begin. */
+  fileName: string;
+}
+
 /** What the game has to know about a map besides the files that the map tools made. */
 export interface MapPlan {
   /** Name of its directory. */
@@ -38,6 +50,7 @@ export interface MapPlan {
   icon: string;
   /** Short name for the choice in the menu. */
   title: string;
+  words: LocalWords;
   /** Who the player is, and the birds around. */
   species: Species;
   start: { position: Vector3; yaw: number };
