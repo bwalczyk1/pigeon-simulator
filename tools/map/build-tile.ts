@@ -1,10 +1,10 @@
 import { mkdir, readFile, writeFile } from "node:fs/promises";
-import { basename, join } from "node:path";
+import { join } from "node:path";
 import sharp from "sharp";
 import type { MapConfig } from "../../maps/map-config.ts";
 import { mapNamed } from "../../maps/maps.ts";
 import { SUN_DIRECTION } from "../../src/world/sun.ts";
-import type { GeometryInfo, TexturedLevel, TileInfo } from "../../src/world/tile-format.ts";
+import type { ClearedTile, GeometryInfo, TexturedLevel, TileInfo } from "../../src/world/tile-format.ts";
 import { cornersOf, type FoundCar } from "./cars.ts";
 import { cutMesh } from "./cut.ts";
 import { flattenWalls } from "./flatten.ts";
@@ -119,8 +119,8 @@ async function buildStreet(config: MapConfig, key: string, target: string, map: 
   };
 }
 
-/** Converts one source sheet into all geometry files of a tile. */
-export async function buildTile(config: MapConfig, sheet: string): Promise<TileInfo> {
+/** Converts one source sheet into all geometry files of a tile. Returns null when nothing is left of it. */
+export async function buildTile(config: MapConfig, sheet: string): Promise<TileInfo | ClearedTile | null> {
   const key = tileKey(sheet);
   const center = tileCenter(config, key);
   const target = join(outputDirectory(config), key);
@@ -143,6 +143,12 @@ export async function buildTile(config: MapConfig, sheet: string): Promise<TileI
   const streets = await loadOpenSpace(config, "streets", mapBounds(config));
   const { square } = config;
   const mesh = cutOpenSpaces(straight, square ? [await loadOpenSpace(config, "square", square.bounds), streets] : [streets]);
+  const street = await buildStreet(config, key, target, streets);
+
+  if (mesh.cornerPositions.length === 0) {
+    return street && { key, center, street };
+  }
+
   const textureOrder = new Map(textures.map(({ material }, index) => [material, index]));
   const welded = weld(mesh, center);
   const bare = surface(mesh, center);
@@ -179,7 +185,7 @@ export async function buildTile(config: MapConfig, sheet: string): Promise<TileI
     minY,
     maxY,
     textured,
-    street: await buildStreet(config, key, target, streets),
+    street,
     colored: await save("far.bin", encodeColored(bare.positions, colors, coloredIndices)),
     collision: await save("collision.bin", encodeCollision(bare.positions, collisionIndices)),
   };
@@ -189,5 +195,5 @@ export async function buildTile(config: MapConfig, sheet: string): Promise<TileI
 if (import.meta.main) {
   const config = mapNamed(process.argv[2]);
   const info = await buildTile(config, process.argv[3]);
-  await writeFile(join(outputDirectory(config), basename(info.key), "tile.json"), JSON.stringify(info, null, 2));
+  await writeFile(join(outputDirectory(config), tileKey(process.argv[3]), "tile.json"), JSON.stringify(info, null, 2));
 }

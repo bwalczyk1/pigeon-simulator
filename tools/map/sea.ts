@@ -1,7 +1,8 @@
 import type { SeaConfig } from "../../maps/map-config.ts";
 import { Grid } from "./grid.ts";
 import { distanceField, distanceToLines } from "./open-space.ts";
-import type { OsmObject, Point } from "./osm.ts";
+import type { ShoreInfo } from "../../src/world/tile-format.ts";
+import { isInside, type OsmObject, type Point } from "./osm.ts";
 
 /** How far from the coastline distances are known. */
 const REACH = 40;
@@ -20,6 +21,8 @@ export interface Sea {
   offshore: Grid;
   /** Metres to the edge of all piers together, positive inside, limited to a few metres. */
   piers: Grid;
+  /** What the game needs to build them anew. */
+  shore: ShoreInfo;
 }
 
 function outlinesOf(osm: OsmObject[], ids: number[]): Point[][] {
@@ -34,17 +37,23 @@ function outlinesOf(osm: OsmObject[], ids: number[]): Point[][] {
   });
 }
 
+const rounded = (points: Point[]) => points.map(([x, z]): Point => [Math.round(x * 100) / 100, Math.round(z * 100) / 100]);
+
 export function findSea(shape: Grid, osm: OsmObject[], { level, coast, offshore, piers }: SeaConfig): Sea {
   const line = outlinesOf(osm, coast).flat();
   const side = distanceField(shape, [[...line, ...offshore]]);
   const distance = distanceToLines(shape, [line], REACH);
+  const outlines = outlinesOf(osm, piers.map(({ way }) => way));
 
   return {
     level,
     offshore: distance.map((metres, i) => (side.data[i] > 0 ? metres : -metres)),
-    piers: distanceField(shape, outlinesOf(osm, piers)),
+    piers: distanceField(shape, outlines),
+    shore: { level, coast: rounded(line), piers: outlines.map((outline, i) => ({ outline: rounded(outline), deck: piers[i].deck })) },
   };
 }
+
+export const isOnPier = ({ shore }: Sea, point: Point): boolean => shore.piers.some(({ outline }) => isInside(point, outline));
 
 /** Whether something else takes the place of the scan, however high it is: the water and piers. */
 export const clearedBy = ({ offshore, piers }: Sea, index: number): number => Math.max(offshore.data[index], piers.data[index]);

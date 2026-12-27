@@ -37,8 +37,8 @@ export interface SeaConfig {
   coast: number[];
   /** Points far out at sea that close the coastline to an outline, from its end back to its beginning. */
   offshore: [x: number, z: number][];
-  /** OpenStreetMap ways of piers, which are cut out over the beach, too. */
-  piers: number[];
+  /** OpenStreetMap ways of piers, which are cut out over the beach, too, with the height of their planks. */
+  piers: { way: number; deck: number }[];
 }
 
 /** Open space whose scanned clutter is cut out and replaced by a smooth surface and our own models. */

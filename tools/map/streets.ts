@@ -2,6 +2,7 @@ import { readFile, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import type { MapConfig } from "../../maps/map-config.ts";
 import { SUN_DIRECTION } from "../../src/world/sun.ts";
+import type { ShoreInfo } from "../../src/world/tile-format.ts";
 import { cornersOf, findCars, type FoundCar, paintCar } from "./cars.ts";
 import { blur, Grid } from "./grid.ts";
 import {
@@ -16,9 +17,9 @@ import {
   saveOpenSpace,
   workDirectory,
 } from "./open-space.ts";
-import { isInside, loadOsm, type OsmObject, type Point } from "./osm.ts";
+import { isInside, loadOsm, middle, type OsmObject, type Point } from "./osm.ts";
 import { findStreetProps, type StreetLayout } from "./props.ts";
-import { clearedBy, type Sea, findSea, showsGround, slopeIntoSea } from "./sea.ts";
+import { clearedBy, findSea, isOnPier, type Sea, showsGround, slopeIntoSea } from "./sea.ts";
 import { sheetBounds, tileBounds, tileKey } from "./sheets.ts";
 
 /** Roads whose surroundings are cleaned, up to the next wall. Paths in parks are left alone. */
@@ -281,8 +282,11 @@ function isShaded(high: Grid, x: number, y: number, z: number): boolean {
 /** Green cars are rare in Kraków, bushes of the size of a car are not. */
 const isBush = ([r, g, b]: [number, number, number]) => g > r * 1.04 && g > b * 1.04;
 
-/** Cleans the streets of the whole map. Every sheet has to be reduced before. */
-export async function buildStreets(config: MapConfig, square: OpenSpace | null): Promise<StreetLayout> {
+/** Cleans the streets of the whole map and its beaches. Every sheet has to be reduced before. */
+export async function buildStreets(
+  config: MapConfig,
+  square: OpenSpace | null,
+): Promise<{ layout: StreetLayout; shore: ShoreInfo | undefined }> {
   const osm = await loadOsm(config);
   const view = await loadCityView(config);
   const sea = config.sea ? findSea(view.low, osm, config.sea) : null;
@@ -307,5 +311,9 @@ export async function buildStreets(config: MapConfig, square: OpenSpace | null):
 
   await writeFile(join(directory, "cars.json"), JSON.stringify(cars));
 
-  return findStreetProps(osm, space, clutter, cars);
+  // Whatever stands on a pier belongs to the model of the pier.
+  const onLand = sea ? osm.filter(({ points }) => !isOnPier(sea, middle(points))) : osm;
+  const layout = findStreetProps(onLand, space, clutter, cars);
+
+  return { layout, shore: sea?.shore };
 }

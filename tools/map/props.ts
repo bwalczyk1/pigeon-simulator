@@ -165,6 +165,25 @@ function findUmbrellas(
 /** Everything of the layout that streets have, too. */
 export type StreetLayout = Pick<PropLayout, "cars" | "streetLamps" | "benches" | "bins" | "bollards" | "cafeUmbrellas">;
 
+/** What the squares of other maps have. */
+export const NO_PROPS: PropLayout = {
+  lamps: [],
+  benches: [],
+  trees: [],
+  planters: [],
+  cafeUmbrellas: [],
+  flowerUmbrellas: [],
+  flowerTents: [],
+  pretzelCarts: [],
+  cars: [],
+  streetLamps: [],
+  bins: [],
+  bollards: [],
+  walls: [],
+  monument: null,
+  fountain: null,
+};
+
 export function findStreetProps(osm: OsmObject[], space: OpenSpace, clutter: Clutter, cars: PaintedCar[]): StreetLayout {
   const { place, turned, points, isOpen } = placer(osm, space);
   const isFree = (spot: { x: number; z: number }) => isOpen([spot.x, spot.z], 0.8) && cars.every((car) => distance(car, spot) > 3);

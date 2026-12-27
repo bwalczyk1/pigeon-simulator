@@ -1,5 +1,5 @@
 import { existsSync } from "node:fs";
-import { mkdir, rename, rm, writeFile } from "node:fs/promises";
+import { mkdir, readFile, rename, rm, writeFile } from "node:fs/promises";
 import { cpus } from "node:os";
 import { join } from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
@@ -76,9 +76,21 @@ export async function encode(source: string, target: string, level: TextureLevel
   await rename(partial, target);
 }
 
+/** Whether the finished tile has a clean surface only. Until it is built, nobody knows. */
+async function isCleared(target: string): Promise<boolean> {
+  const file = join(target, "tile.json");
+
+  return existsSync(file) && !JSON.parse(await readFile(file, "utf8"))?.textured;
+}
+
 async function buildSheetTextures(config: MapConfig, sheet: string, level: number): Promise<void> {
-  const directory = await unpackSheet(config, sheet);
   const target = join(outputDirectory(config), tileKey(sheet));
+
+  if (await isCleared(target)) {
+    return;
+  }
+
+  const directory = await unpackSheet(config, sheet);
   await mkdir(target, { recursive: true });
 
   for (const [index, { file }] of (await sheetTextures(directory)).entries()) {

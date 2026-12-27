@@ -70,12 +70,27 @@ export interface SquareInfo {
   props: string;
 }
 
+/** A tile whose scan is replaced completely, like one with nothing but a beach. */
+export type ClearedTile = Pick<TileInfo, "key" | "center"> & { street: NonNullable<TileInfo["street"]> };
+
+/** Where the land ends; the water, its piers and everything on them are models of the game. */
+export interface ShoreInfo {
+  /** Height of the water. */
+  level: number;
+  /** The coastline, with the water on its right side. */
+  coast: [x: number, z: number][];
+  piers: { outline: [x: number, z: number][]; deck: number }[];
+}
+
 export interface MapManifest {
   id: string;
   name: string;
   tileSize: number;
   tiles: TileInfo[];
+  /** Tiles with a clean surface only. */
+  cleared?: ClearedTile[];
   square?: SquareInfo;
+  shore?: ShoreInfo;
   /** Placement of our own models, where the map has no square. */
   props?: string;
 }

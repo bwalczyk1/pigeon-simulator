@@ -10,7 +10,7 @@ import type { ObjMesh } from "./obj.ts";
 import { type Bounds, findClutter, findOpenSpace, type OpenSpace, saveOpenSpace } from "./open-space.ts";
 import { loadOsm } from "./osm.ts";
 import { cleanPhoto } from "./photo.ts";
-import { findProps, type StreetLayout } from "./props.ts";
+import { findProps, NO_PROPS, type StreetLayout } from "./props.ts";
 import { outputDirectory } from "./sheets.ts";
 import { encode } from "./textures.ts";
 import { renderTopView } from "./top-view.ts";
@@ -108,14 +108,19 @@ export async function buildSquare(
   return { info, space, props: findProps(square, osm, space, clutter) };
 }
 
-export async function writeProps(config: MapConfig, props: PropLayout, streets: StreetLayout | null): Promise<void> {
+/** Saves where everything stands on the square, if there is one, and in the streets. Returns the name of the file. */
+export async function writeProps(config: MapConfig, square: PropLayout | null, streets: StreetLayout): Promise<string> {
+  const props = square ?? NO_PROPS;
   const layout = { ...props };
 
-  for (const [kind, places] of Object.entries(streets ?? {})) {
+  for (const [kind, places] of Object.entries(streets)) {
     Object.assign(layout, { [kind]: [...(props[kind as keyof StreetLayout] as unknown[]), ...places] });
   }
 
-  await writeFile(join(directory(config), "props.json"), JSON.stringify(layout));
+  const file = square ? "square/props.json" : "props.json";
+  await writeFile(join(outputDirectory(config), file), JSON.stringify(layout));
+
+  return file;
 }
 
 const photoFile = (config: MapConfig) => join("data/work", config.id, "square", "photo.png");

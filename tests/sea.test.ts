@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { Grid } from "../tools/map/grid.ts";
 import type { OsmObject, Point } from "../tools/map/osm.ts";
-import { clearedBy, findSea, showsGround, slopeIntoSea } from "../tools/map/sea.ts";
+import { clearedBy, findSea, isOnPier, showsGround, slopeIntoSea } from "../tools/map/sea.ts";
 import { findStreets } from "../tools/map/streets.ts";
 
 const shape = Grid.covering({ minX: -40, maxX: 40, minZ: -20, maxZ: 20 }, 0.5);
@@ -15,7 +15,7 @@ const osm = [
   way(4, { natural: "beach" }, [[-30, -100], [2, -100], [2, 100], [-30, 100], [-30, -100]]),
 ];
 
-const sea = findSea(shape, osm, { level: 0, coast: [1, 2], offshore: [[500, -100], [500, 100]], piers: [3] });
+const sea = findSea(shape, osm, { level: 0, coast: [1, 2], offshore: [[500, -100], [500, 100]], piers: [{ way: 3, deck: 4 }] });
 const at = (x: number, z: number) => shape.indexAt(x, z);
 
 describe("the sea", () => {
@@ -28,6 +28,13 @@ describe("the sea", () => {
     expect(clearedBy(sea, at(20, 15))).toBeGreaterThan(0);
     expect(clearedBy(sea, at(-6, 0))).toBeGreaterThan(0);
     expect(clearedBy(sea, at(-6, 15))).toBeLessThan(0);
+  });
+
+  it("tells the game where its piers are", () => {
+    expect(sea.shore.coast).toEqual([[0, 100], [0, 0], [0, 0], [0, -100]]);
+    expect(sea.shore.piers).toMatchObject([{ deck: 4 }]);
+    expect(isOnPier(sea, [10, 0])).toBe(true);
+    expect(isOnPier(sea, [10, 8])).toBe(false);
   });
 
   it("is reached by an even slope", () => {

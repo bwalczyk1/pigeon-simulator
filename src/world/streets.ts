@@ -27,7 +27,7 @@ export class Streets {
     this.manifest = manifest;
     this.pool = pool;
     this.textures = textures;
-    this.tiles = manifest.tiles.flatMap(({ center, street }) => (street ? [{ center, street }] : []));
+    this.tiles = [...manifest.tiles, ...(manifest.cleared ?? [])].flatMap(({ center, street }) => (street ? [{ center, street }] : []));
     this.missing = [...this.tiles];
   }
 
