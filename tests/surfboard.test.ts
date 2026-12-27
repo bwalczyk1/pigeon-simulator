@@ -85,6 +85,23 @@ describe("the surfboard", () => {
     expect(board.speed).toBeLessThan(0.7);
   });
 
+  it("follows the steepest waves on its way", () => {
+    const { board, mount, ride, waves } = createRide();
+    mount();
+    const heights: number[] = [];
+
+    for (let i = 0; i < 30 * 60; i++) {
+      const { x, z } = board.position;
+      ride(STEP / 2, () => ({ aimYaw: shore.offshoreAt(x, z) > 24 ? 2.9 : -2.5, walkForward: 1 }));
+      heights.push(board.position.y - waves(board.position.x, board.position.z));
+    }
+
+    expect(board.isRidden).toBe(true);
+    // Neither below the water nor above it.
+    expect(Math.min(...heights)).toBeGreaterThan(0.065);
+    expect(Math.max(...heights)).toBeLessThan(0.115);
+  });
+
   it("jumps higher from the crest of a wave, with a full turn when it is fast", () => {
     const { board, mount, ride, tricks, events } = createRide();
     mount();

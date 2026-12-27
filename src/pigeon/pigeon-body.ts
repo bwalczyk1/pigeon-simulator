@@ -488,7 +488,7 @@ export class PigeonBody {
       return;
     }
 
-    position.y = MathUtils.damp(before, surface + radius * (1 - SWIMMING.draught), 14, dt);
+    position.y = MathUtils.damp(before, surface + radius * (1 - SWIMMING.draught), 24, dt);
     // The bow follows the slope of the wave.
     const ahead = this.waves!(position.x - Math.sin(this.yaw) * 0.6, position.z - Math.cos(this.yaw) * 0.6);
     this.pitch = MathUtils.damp(this.pitch, MathUtils.clamp((ahead - surface) * 1.2, -0.35, 0.35), 8, dt);

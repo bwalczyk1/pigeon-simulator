@@ -357,7 +357,8 @@ export class Surfboard {
         this.land(surface, events);
       }
     } else {
-      position.y = MathUtils.damp(position.y, surface, 16, dt);
+      // Fast enough for the steepest wave, into which the board would dip otherwise.
+      position.y = MathUtils.damp(position.y, surface, 45, dt);
       // A fast board lifts its nose.
       this.pitch = MathUtils.damp(this.pitch, Math.atan(slope) + this.speed * 0.007, 9, dt);
     }
