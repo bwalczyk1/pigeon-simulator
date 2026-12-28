@@ -38,6 +38,8 @@ const COUNTDOWN = 10;
 const SHORT_OF_DROPPINGS = 2;
 const FOOD_IN_REACH = 2;
 const RING_IN_REACH = 8;
+/** The surfboard helps against sharks only if it is close enough to swim there. */
+const BOARD = { inReach: 2, tooFar: 14 };
 const LAJKONIK_IN_REACH = 12;
 /** His calls would cover it from here on. */
 const CORN_IN_REACH = 28;
@@ -535,7 +537,7 @@ export class Game {
     };
   }
 
-  /** What the player needs to find: the next ring, food when there is little left, or the beginning of a course. */
+  /** What the player needs to find: the next ring, a way out of the water, food, or the beginning of a course. */
   private marker(): HudState["marker"] {
     const { life, pigeon } = this;
     const { position, mode } = pigeon.body;
@@ -552,6 +554,12 @@ export class Game {
 
     if (courses?.running) {
       return at("⭕", above(courses.running.next!.position), RING_IN_REACH);
+    }
+
+    if (life.sharks?.isHunting && life.surfboard) {
+      const { x, y, z } = life.surfboard.position;
+
+      return at("🏄", new Vector3(x, y + 1, z), BOARD.inReach, BOARD.tooFar);
     }
 
     if (stamina.isHungry || stamina.droppings <= SHORT_OF_DROPPINGS) {
