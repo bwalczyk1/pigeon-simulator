@@ -2,7 +2,8 @@
 
 A 3D browser game in which you are a pigeon in the real Main Market Square of Kraków: you fly between the towers, land
 on Mickiewicz's head, steal pretzels and drop what pigeons drop on tourists. A second map is the pier and the beach of
-Sopot, where you are a herring gull that rides the waves on a surfboard and has to watch out for sharks.
+Sopot, where you are a herring gull that rides the waves on a surfboard and has to watch out for sharks. It opens after a
+round of three minutes with 3000 points in Kraków.
 
 **[Play it here](https://bwalczyk1.github.io/pigeon-simulator/)**, on a computer or a phone. The game itself is in Polish.
 
@@ -135,6 +136,7 @@ npm run dev
 ```
 
 `npm test` runs the unit tests, and [docs/verification.md](docs/verification.md) describes the checks in the browser.
+While `npm run dev` runs, `?map=sopot-molo&unlocked` at the end of the address opens Sopot without any points.
 
 ## Data
 

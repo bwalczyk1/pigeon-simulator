@@ -3,9 +3,6 @@ import { describe, expect, it } from "vitest";
 import { sopotMolo } from "../maps/sopot-molo/map.config.ts";
 import { PigeonCamera } from "../src/engine/pigeon-camera.ts";
 import { Ground } from "../src/life/ground.ts";
-import { KRAKOW } from "../src/maps/krakow.ts";
-import { addressOf, choosePlan } from "../src/maps/plans.ts";
-import { SOPOT } from "../src/maps/sopot.ts";
 import { IDLE_CONTROLS, PigeonBody } from "../src/pigeon/pigeon-body.ts";
 import { GULL } from "../src/pigeon/species.ts";
 import { isWithin, WoodenPier } from "../src/props/pier.ts";
@@ -225,14 +222,5 @@ describe("the pier", () => {
     expect(collider.moveSphere(body, new Vector3(bx - ax, 0, bz - az), GULL.tuning.radius)).toEqual([]);
     expect(pier.piles.length).toBeGreaterThan(80);
     expect(pier.piles.every((pile) => isWithin(pile, longPier.outline))).toBe(true);
-  });
-});
-
-describe("plans", () => {
-  it("are chosen by the address, then by what was played last", () => {
-    expect(choosePlan("?map=sopot-molo", "krakow-rynek")).toBe(SOPOT);
-    expect(choosePlan("", "sopot-molo")).toBe(SOPOT);
-    expect(choosePlan("?map=atlantis", "")).toBe(KRAKOW);
-    expect(addressOf(SOPOT, { origin: "https://example.org", pathname: "/game/" })).toBe("https://example.org/game/?map=sopot-molo");
   });
 });

@@ -1,5 +1,5 @@
 import type { MapPlan } from "../maps/map-plan.ts";
-import { PLANS } from "../maps/plans.ts";
+import { type Lock, PLANS } from "../maps/plans.ts";
 import { introOf, type News, NEWS } from "../news.ts";
 import type { Records } from "../records.ts";
 import { ROUND_TIME, type RoundKind } from "../round.ts";
@@ -45,6 +45,8 @@ export interface Result {
   hits: number;
   combo: number;
   isRecord: boolean;
+  /** The map to which this round has opened the way. */
+  opened: MapPlan | null;
 }
 
 export interface MenuActions {
@@ -55,6 +57,8 @@ export interface MenuActions {
   quit(): void;
   /** Goes to another map. */
   travel(plan: MapPlan): void;
+  /** What keeps a map closed, or null when it is open. */
+  lockOf(plan: MapPlan): Lock | null;
 }
 
 /** Everything the player sees when not flying: news, start, pause, result and settings. */
@@ -66,11 +70,13 @@ export class Menu {
   private readonly news = element("div", "news");
   /** Choices between the maps and the seasons, before the start only. */
   private readonly choices = element("div", "choices");
+  private readonly maps = element("div", "maps");
   private readonly controls = element("ul", "controls");
   private readonly sections: HTMLElement;
   /** Buttons that need the city. */
   private flights: HTMLButtonElement[] = [];
   private readonly records: Records;
+  private readonly plan: MapPlan;
   private readonly mapName: string;
   private readonly bird: (typeof BIRDS)["gull"];
   private readonly handlers: MenuActions;
@@ -78,6 +84,7 @@ export class Menu {
   private starting = true;
 
   constructor(parent: HTMLElement, plan: MapPlan, mapName: string, settings: Settings, records: Records, handlers: MenuActions) {
+    this.plan = plan;
     this.bird = BIRDS[plan.species.id];
     this.mapName = mapName;
     this.records = records;
@@ -92,7 +99,7 @@ export class Menu {
       section("Źródła i licencje", createCredits()),
     );
 
-    this.choices.append(createMaps(plan, handlers));
+    this.choices.append(this.maps);
 
     if (plan.hasWinter) {
       this.choices.append(createSeasons(settings));
@@ -135,6 +142,8 @@ export class Menu {
     this.show("Pigeon Simulator", this.mapName, points > 0 ? `Rekord rundy: ${format(points)} pkt` : "");
     this.starting = true;
     this.choices.hidden = false;
+    // A round may have opened one of them.
+    this.maps.replaceChildren(...createMaps(this.plan, this.handlers));
 
     this.flights = [
       button(`Runda na punkty (${ROUND_TIME / 60}\u00a0min)`, () => this.handlers.play("timed"), "primary"),
@@ -156,16 +165,30 @@ export class Menu {
     );
   }
 
-  showResult({ points, hits, combo, isRecord }: Result): void {
+  showResult({ points, hits, combo, isRecord, opened }: Result): void {
     const best = isRecord ? "Nowy rekord! 🏆" : `Rekord rundy: ${format(this.records.points)} pkt`;
     const details = `${plural(hits, "trafienie", "trafienia", "trafień")}, najdłuższa seria: ${combo}`;
-    this.show("Koniec rundy!", details, best);
+    this.show("Koniec rundy!", details, best, ...this.findGoals(points));
     this.head.insertBefore(element("strong", "result", `${format(points)} pkt`), this.head.children[1]);
 
     this.actions.replaceChildren(
-      button("Jeszcze raz", () => this.handlers.play("timed"), "primary"),
+      button("Jeszcze raz", () => this.handlers.play("timed"), opened ? "" : "primary"),
       button("Lot bez limitu czasu", () => this.handlers.play("free")),
     );
+
+    if (opened) {
+      this.head.append(element("p", "opened", `${opened.icon} Nowa mapa odblokowana: ${opened.title}!`));
+      this.actions.prepend(button(`Leć na nową mapę: ${opened.title}`, () => this.handlers.travel(opened), "primary"));
+    }
+  }
+
+  /** What a round was short of to open another map. */
+  private findGoals(points: number): string[] {
+    return PLANS.flatMap((plan) => {
+      const lock = plan.unlock?.map === this.plan.id ? this.handlers.lockOf(plan) : null;
+
+      return lock ? [`🔒 ${plan.title}: zabrakło ${format(lock.needed - points)} pkt`] : [];
+    });
   }
 
   /** Share of the city that has to be there before the pigeon can fly. */
@@ -209,16 +232,27 @@ function createNews({ changes }: News): HTMLElement {
   return element("ul", "changes", ...changes.map(([icon, text]) => element("li", "", element("span", "icon", icon), element("span", "", text))));
 }
 
-/** Where to fly, and as whom. */
-function createMaps(current: MapPlan, { travel }: Pick<MenuActions, "travel">): HTMLElement {
+/** Where to fly, and as whom, with what has to be done first for maps that are still closed. */
+function createMaps(current: MapPlan, { travel, lockOf }: Pick<MenuActions, "travel" | "lockOf">): HTMLElement[] {
+  const goals: HTMLElement[] = [];
+
   const buttons = PLANS.map((plan) => {
-    const node = button(`${plan.icon} ${plan.title}`, () => {
+    const lock = lockOf(plan);
+
+    const node = button(`${lock ? "🔒" : plan.icon} ${plan.title}`, () => {
       if (plan !== current) {
         travel(plan);
       }
     });
 
     node.setAttribute("aria-pressed", String(plan === current));
+
+    if (lock) {
+      node.disabled = true;
+      const goal = element("p", "goal", `Zdobądź ${format(lock.needed)} pkt w ${ROUND_TIME / 60}\u00a0min, aby odblokować ${plan.title}`);
+      goal.style.setProperty("--progress", String(lock.best / lock.needed));
+      goals.push(goal);
+    }
 
     return node;
   });
@@ -227,7 +261,7 @@ function createMaps(current: MapPlan, { travel }: Pick<MenuActions, "travel">): 
   group.setAttribute("role", "group");
   group.setAttribute("aria-label", "Mapa");
 
-  return group;
+  return [group, ...goals];
 }
 
 /** Two buttons of which one is always pressed. */

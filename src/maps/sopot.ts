@@ -3,6 +3,7 @@ import type { CourseSpot } from "../life/courses.ts";
 import { GULL } from "../pigeon/species.ts";
 import { Beach, kioskFood, type KioskPlace } from "../props/beach.ts";
 import { isWithin, WoodenPier } from "../props/pier.ts";
+import { KRAKOW } from "./krakow.ts";
 import type { MapPlan } from "./map-plan.ts";
 
 const COURSES: CourseSpot[][] = [
@@ -33,6 +34,7 @@ export const SOPOT: MapPlan = {
   id: "sopot-molo",
   icon: "🌊",
   title: "Sopot",
+  unlock: { map: KRAKOW.id, points: 3000 },
 
   words: {
     greeting: "Pozdrowienia z Sopotu!",

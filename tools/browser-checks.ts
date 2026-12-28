@@ -949,6 +949,46 @@ const CHECKS: Record<string, (layout: PropLayout) => string | Promise<string>> =
     return `${best} points after ${ROUND_TIME} s`;
   },
 
+  "9h Sopot opens after enough points in a timed round"() {
+    const key = "pigeon-simulator.records";
+    const saved = { text: localStorage.getItem(key), points: game.records.points, combo: game.records.combo };
+    const menu = document.querySelector(".menu")!;
+    const sopot = () => [...menu.querySelectorAll<HTMLButtonElement>(".seasons button")].find(({ textContent }) => textContent!.includes("Sopot"))!;
+    Object.assign(game.records, { points: 0, combo: 0 });
+    game.records.submit({ points: 0, combo: 0 });
+
+    const fly = (kind: "timed" | "free", points: number) => {
+      game.play(kind);
+      life.score.points = points;
+      game.simulate(ROUND_TIME + 0.1);
+      const text = menu.textContent!;
+      game.quit();
+
+      return text;
+    };
+
+    try {
+      game.quit();
+      expect(sopot().disabled && menu.textContent!.includes("Zdobądź 3000 pkt"), "not closed at the start");
+      fly("free", 9000);
+      expect(sopot().disabled, "opened by an endless flight");
+      const short = fly("timed", 2000);
+      expect(/Sopot: zabrakło \d+ pkt/.test(short) && sopot().disabled, `after a short round: ${short.slice(0, 120)}`);
+      const enough = fly("timed", 3000);
+      expect(enough.includes("Nowa mapa odblokowana: Sopot") && !sopot().disabled, `after a good round: ${enough.slice(0, 120)}`);
+    } finally {
+      // Playing by itself must not leave a record behind.
+      localStorage.removeItem(key);
+      Object.assign(game.records, { points: saved.points, combo: saved.combo });
+
+      if (saved.text !== null) {
+        localStorage.setItem(key, saved.text);
+      }
+    }
+
+    return "closed, still closed after 2000 points and an endless flight, open after 3000";
+  },
+
   "7 the keys belong to the game after a click in the menu"() {
     game.quit();
     const node = document.querySelector<HTMLButtonElement>(".menu button.primary")!;

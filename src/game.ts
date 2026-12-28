@@ -10,7 +10,7 @@ import { RING_RADIUS } from "./life/courses.ts";
 import { type Actions, Life } from "./life/life.ts";
 import { KRAKOW } from "./maps/krakow.ts";
 import type { MapPlan } from "./maps/map-plan.ts";
-import { addressOf, choosePlan } from "./maps/plans.ts";
+import { addressOf, choosePlan, type Lock, lockOf, PLANS } from "./maps/plans.ts";
 import { isDownloaded, type News, takeNews } from "./news.ts";
 import { PhotoCamera } from "./photo/photo-camera.ts";
 import { PhotoPanel } from "./photo/photo-panel.ts";
@@ -50,6 +50,11 @@ const COURSE_NEARBY = 170;
 const PHOTO_SIZE = { phone: 1920, computer: 2560 };
 
 type Mode = "menu" | "playing" | "paused" | "photo" | "finished";
+
+/** Like lockOf, but during development `&unlocked` in the address opens every map. */
+function findLock(plan: MapPlan): Lock | null {
+  return import.meta.env.DEV && new URLSearchParams(location.search).has("unlocked") ? null : lockOf(plan, browserStore());
+}
 
 export class Game {
   readonly input: Input;
@@ -108,6 +113,7 @@ export class Game {
       photograph: () => this.photograph(),
       quit: () => this.quit(),
       travel: (plan) => this.travel(plan),
+      lockOf: findLock,
     });
 
     this.photoCamera = new PhotoCamera(this.camera, world.collider);
@@ -134,7 +140,8 @@ export class Game {
     const settings = new Settings(browserStore(), matchMedia("(pointer: coarse)").matches);
     // Has to look for the map of an earlier visit before this one downloads it.
     const news = await takeNews(browserStore(), () => isDownloaded(World.manifestUrl(KRAKOW.id)));
-    const world = await World.load(renderer, scene, choosePlan(location.search, settings.get("map")), settings);
+    const plan = choosePlan(location.search, settings.get("map"), (wanted) => findLock(wanted) === null);
+    const world = await World.load(renderer, scene, plan, settings);
     const game = new Game(canvas, ui, renderer, scene, world, settings, news);
     void world.loadCollisions(world.plan.start.position);
     startLoop(game);
@@ -477,11 +484,13 @@ export class Game {
 
   private finish(): void {
     const { points, hits, longestCombo: combo } = this.life.score;
+    const closed = PLANS.filter((plan) => findLock(plan));
     const isRecord = this.records.submit({ points, combo });
+    const opened = closed.find((plan) => !findLock(plan)) ?? null;
     this.leave("finished");
     this.sound.stopCall();
     this.sound.finish(isRecord);
-    this.menu.showResult({ points, hits, combo, isRecord });
+    this.menu.showResult({ points, hits, combo, isRecord, opened });
   }
 
   private leave(mode: Mode): void {

@@ -50,6 +50,8 @@ export interface MapPlan {
   icon: string;
   /** Short name for the choice in the menu. */
   title: string;
+  /** Points of one timed round on another map that open this one; open from the start when missing. */
+  unlock?: { map: string; points: number };
   words: LocalWords;
   /** Who the player is, and the birds around. */
   species: Species;
