@@ -1,6 +1,7 @@
 import { type BufferGeometry, Color, ExtrudeGeometry, Shape } from "three";
 import { paint } from "../engine/paint.ts";
 import { ball, box, column, join, limb, lump, randomFrom, ring } from "../props/parts.ts";
+import { createCob } from "./corn-model.ts";
 import type { MealKind } from "./meals.ts";
 
 /** Larger than life, or nobody would see them. */
@@ -126,19 +127,11 @@ function createFries(): BufferGeometry {
   return join([paper, ...chips]);
 }
 
-/** Cob in the sand with its leaves behind it. */
-function createCorn(): BufferGeometry {
-  const kernels = [-0.075, -0.04, -0.005, 0.03, 0.065, 0.095].map((at, i) =>
-    ring([0.044, 0.05, 0.052, 0.051, 0.046, 0.036][i], 0.0065, "#eda51c", 12).rotateY(Math.PI / 2).translate(at, 0.05, 0),
-  );
-
-  return join([
-    ball(0.052, "#ffc928", [0.01, 0.05, 0], [2.4, 0.95, 0.95]),
-    ...kernels,
-    ...[-1, 0, 1].map((side) => ball(0.045, side === 0 ? "#8cc957" : "#6fae3d", [-0.13, 0.035, side * 0.045], [1.7, 0.45, 0.6])),
-    limb([-0.13, 0.04, 0], [-0.23, 0.03, 0], 0.012, "#c79a5b", 5),
-  ]);
-}
+/** Cob lying in the sand. */
+const createCorn = (): BufferGeometry =>
+  createCob({ length: 0.29, radius: 0.056, rows: 11, kernels: 9, leaves: 4 })
+    .rotateZ(-Math.PI / 2)
+    .translate(-0.1, 0.055, 0);
 
 export const FOOD_MODELS: Record<MealKind, () => BufferGeometry> = {
   crumbs: createCrumbs,

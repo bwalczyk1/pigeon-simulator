@@ -1,5 +1,6 @@
 import { BufferAttribute, type BufferGeometry } from "three";
 import { ball, box, column, join, limb, ring, turnedShape, type Vector } from "../props/parts.ts";
+import { createCob } from "./corn-model.ts";
 import { type Deformation, TURNS } from "./deform.ts";
 import type { MealKind } from "./meals.ts";
 
@@ -124,12 +125,10 @@ const fries = () => [
   }),
 ];
 
-/** Cob standing on a stick, with its leaves folded down. */
+/** Cob on a stick. */
 const cob = () => [
-  limb([0, -0.09, 0], [0, 0.04, 0], 0.012, "#c79a5b", 5),
-  ball(0.05, "#ffc928", [0, 0.13, 0], [0.92, 2.1, 0.92]),
-  ...[0.05, 0.09, 0.13, 0.17, 0.205].map((height, i) => ring([0.041, 0.047, 0.049, 0.045, 0.036][i], 0.006, "#eda51c", 10).rotateX(Math.PI / 2).translate(0, height, 0)),
-  ...[0, 1, 2].map((i) => ball(0.04, "#7dbb48", [Math.cos(i * 2.1) * 0.04, 0.03, Math.sin(i * 2.1) * 0.04], [0.6, 1.15, 0.6])),
+  limb([0, -0.1, 0], [0, 0, 0], 0.012, "#c79a5b", 5),
+  createCob({ length: 0.26, radius: 0.052, rows: 10, kernels: 8, leaves: 4 }).translate(0, 0.02, 0),
 ];
 
 const TRAY: Vector = [0, 0.86, -0.36];
@@ -138,11 +137,14 @@ const TRAY: Vector = [0, 0.86, -0.36];
 function cornTray(): BufferGeometry[] {
   const [x, y, z] = TRAY;
 
-  const cobs = Array.from({ length: 6 }, (_, i) => {
-    const at: Vector = [x + ((i % 3) - 1) * 0.125 - 0.02, y + 0.12, z + (i < 3 ? -0.06 : 0.06)];
-
-    return ball(0.047, i % 2 === 0 ? "#ffc928" : "#ffd75a", at, [0.95, 1.7, 0.95]);
-  });
+  // They lean back, so that somebody in front of him sees them best, and leave room for his hand.
+  const cobs = Array.from({ length: 5 }, (_, i) =>
+    createCob({ length: 0.2, radius: 0.038, rows: 8, kernels: 6, leaves: 3 })
+      .rotateY(((i * 2) % 5) * 0.2 - 0.4)
+      .rotateX(0.75)
+      .rotateZ((2 - i) * 0.09)
+      .translate(x + i * 0.071 - 0.18, y + 0.16 + (i % 2) * 0.012, z - 0.06),
+  );
 
   return [
     box([0.43, 0.13, 0.29], "#e4574c", TRAY),
