@@ -159,8 +159,11 @@ export class Flock {
   private populate(center: { x: number; z: number }, wanted: number, meals: Meals | null): void {
     this.companies.length = Math.min(this.companies.length, wanted);
 
+    const isFar = ({ x, z }: { x: number; z: number }) => Math.hypot(x - center.x, z - center.z) > REACH + 15;
+
     for (const company of this.companies) {
-      if (Math.hypot(company.home.x - center.x, company.home.z - center.z) > REACH + 15) {
+      // Birds that were scared again before all of them had landed may be far from their new home, and close to the player.
+      if (isFar(company.home) && company.birds.every(isFar)) {
         this.arrive(company, center, meals);
 
         // One group per step is enough work.

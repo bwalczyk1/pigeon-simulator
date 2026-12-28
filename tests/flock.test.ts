@@ -84,6 +84,20 @@ describe("Flock", () => {
 
     expect(flock.birds.every(({ x, z }) => Math.hypot(x + 80, z + 80) < 115)).toBe(true);
   });
+
+  it("never vanishes in front of the player, even when its new home is far away", () => {
+    const flock = settled();
+    const [{ birds }] = flock.companies;
+    const center = { x: birds[0].x, z: birds[0].z };
+    flock.companies[0].home = { ...flock.companies[0].home, x: center.x + 200 };
+    const before = birds.map(({ x, z }) => ({ x, z }));
+
+    for (let i = 0; i < 60; i++) {
+      flock.step(center, 16, null, [], [], STEP);
+    }
+
+    expect(birds.every(({ x, z }, i) => Math.hypot(x - before[i].x, z - before[i].z) < 5)).toBe(true);
+  });
 });
 
 describe("bird model", () => {
