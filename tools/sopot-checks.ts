@@ -113,9 +113,8 @@ export const SOPOT_CHECKS: Record<string, (layout: PropLayout) => string | Promi
     start(-75, 12, 62);
     game.simulate(1);
 
-    for (const victim of crowd.people.filter(({ snack, size, isCalm }) => snack && size > 0.9 && isCalm)) {
+    for (const { x, y, z } of crowd.people.filter(({ snack, size, isCalm }) => snack && size > 0.9 && isCalm)) {
       const before = score.points;
-      const { x, y, z } = victim;
 
       if (world.collider.raycast(new Vector3(x, y + 1.2, z + 5), new Vector3(0, 0, -1), 4.4)) {
         continue;
@@ -132,10 +131,12 @@ export const SOPOT_CHECKS: Record<string, (layout: PropLayout) => string | Promi
 
       if (life.loot) {
         const { kind } = life.loot;
-        expect(victim.snack === null && score.points >= before + 80, `${score.points - before} points`);
-        expect(grudge.items.length > 0, "nobody is angry");
+        // Somebody else may have stood in the way.
+        const victim = crowd.everybody.find((person) => person === grudge.items.at(-1)?.person);
+        expect(victim !== undefined, "nobody is angry");
+        expect(victim!.snack === null && score.points >= before + 80, `${score.points - before} points, ${victim!.snack ?? "nothing"} left`);
         // Sits down close by and waits for what comes.
-        body.place(new Vector3(victim.x + 4, victim.y + body.radius, victim.z), 0, "grounded");
+        body.place(new Vector3(victim!.x + 4, victim!.y + body.radius, victim!.z), 0, "grounded");
         let shooed = false;
 
         for (let i = 0; i < 90 && !shooed; i++) {
