@@ -46,9 +46,9 @@ export const sopotMolo: MapConfig = {
     [[-250, 20], [-212, 20], [-196, 108], [-150, 230], [-200, 230], [-262, 225], [-268, 130]],
   ],
 
-  // Ten times as many triangles as in Kraków, and photographs cut into tiny pieces.
+  // Ten times as many triangles as in Kraków, and windows that bend as soon as the photographs shift a little.
   detail: {
-    textured: [{ share: 0, maxError: 0.1, pictureWeight: 100 }, { share: 0.05, maxError: 0.25, pictureWeight: 50 }],
+    textured: [{ share: 0, maxError: 0.05, pictureWeight: 300 }, { share: 0.05, maxError: 0.25, pictureWeight: 200 }],
     colored: { share: 0.05, maxError: 0.22 },
     collision: { share: 0, maxError: 0.12 },
   },

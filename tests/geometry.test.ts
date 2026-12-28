@@ -118,13 +118,31 @@ describe("simplifyTextured", () => {
     );
   }
 
-  it("joins triangles across the seams of the picture where the map allows it", () => {
+  it("only looks at the shape unless the map asks for more", () => {
     const mesh = patchwork(24);
-    const strict = simplifyTextured(mesh, { share: 0, maxError: 0.3 });
-    const loose = simplifyTextured(mesh, { share: 0, maxError: 0.3, pictureWeight: 20 });
 
-    expect(strict).toEqual(simplify(mesh, { share: 0, maxError: 0.3 }));
-    expect(loose.length).toBeLessThan(strict.length * 0.7);
+    expect(simplifyTextured(mesh, { share: 0, maxError: 0.3 })).toEqual(simplify(mesh, { share: 0, maxError: 0.3 }));
+  });
+
+  it("keeps a picture in its place that is stretched unevenly over a flat wall", () => {
+    const { positions, uvs, ...rest } = patchwork(24);
+
+    const wall = {
+      ...rest,
+      positions: positions.map((value, i) => (i % 3 === 1 ? 0 : value)),
+      uvs: uvs.map((value, i) => (i % 2 === 0 ? value + 0.004 * Math.sin(value * 90) : value)),
+    };
+
+    const plain = simplifyTextured(wall, { share: 0, maxError: 0.05 });
+    const careful = simplifyTextured(wall, { share: 0, maxError: 0.05, pictureWeight: 300 });
+
+    expect(careful.length).toBeGreaterThan(plain.length * 1.5);
+
+    // Every triangle still shows one piece of the picture, which is two quads wide.
+    for (let i = 0; i < careful.length; i += 3) {
+      const columns = [0, 1, 2].map((k) => wall.uvs[careful[i + k] * 2]);
+      expect(Math.max(...columns) - Math.min(...columns)).toBeLessThan(2.4 / 48);
+    }
   });
 });
 

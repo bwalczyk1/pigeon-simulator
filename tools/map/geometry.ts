@@ -103,7 +103,7 @@ export function simplify(mesh: PositionMesh, { share, maxError }: Simplification
   return indices;
 }
 
-/** The same for a mesh with a picture, which may be shifted a little where the map allows it. */
+/** The same for a mesh with a picture, which stays close to where it was, too, if the map asks for it. */
 export function simplifyTextured(mesh: WeldedMesh, simplification: Simplification): Uint32Array {
   const { share, maxError, pictureWeight } = simplification;
 
@@ -117,7 +117,6 @@ export function simplifyTextured(mesh: WeldedMesh, simplification: Simplificatio
   const [simplified] = MeshoptSimplifier.simplifyWithAttributes(indices, positions, 3, uvs, 2, weights, null, targetOf(mesh, share), maxError, [
     "LockBorder",
     "ErrorAbsolute",
-    "Permissive",
   ]);
 
   return simplified;

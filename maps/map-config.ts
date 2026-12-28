@@ -28,8 +28,8 @@ export interface Simplification {
   share: number;
   maxError: number;
   /**
-   * Lets triangles be joined across the seams of the photographs, too, where a shift of the picture by its whole width
-   * counts like this many metres. Without it, seams stay as they are.
+   * Keeps the photograph where it was as well: a shift of it by its whole width counts like this many metres. Without
+   * it, only the shape counts.
    */
   pictureWeight?: number;
 }
