@@ -19,15 +19,16 @@ export interface TextureLevel {
   /** Divides the original resolution. */
   divisor: number;
   quality: number;
-  /** Median filter size in pixels; gives the photographs a flat, painted look. */
-  flatten: number;
+  /** Median filter size in pixels; gives the photographs a slightly painted look. None when missing. */
+  flatten?: number;
   /** TEXTURE_MIPMAPS when missing. */
   mipmaps?: number;
 }
 
 export const TEXTURE_LEVELS: TextureLevel[] = [
-  { divisor: 1, quality: 160, flatten: 5 },
-  { divisor: 2, quality: 160, flatten: 3 },
+  { divisor: 1, quality: 160, flatten: 3 },
+  // Halving the photographs smooths them just as much.
+  { divisor: 2, quality: 160 },
 ];
 
 export function textureName(index: number, level: number): string {
@@ -49,7 +50,7 @@ export async function encode(source: string, target: string, level: TextureLevel
     .toBuffer();
 
   const raw = { ...base, channels: 3 as const };
-  const painted = await sharp(scaled, { raw, limitInputPixels: false }).median(flatten).raw().toBuffer();
+  const painted = flatten ? await sharp(scaled, { raw, limitInputPixels: false }).median(flatten).raw().toBuffer() : scaled;
 
   for (const [mipmap, file] of files.entries()) {
     const size = { width: Math.max(1, base.width >> mipmap), height: Math.max(1, base.height >> mipmap) };
