@@ -44,7 +44,7 @@ export type Wind = (position: Vector3) => number;
 const LIMP_TIME = 0.9;
 
 /** A bird on the water sinks in this far, compared with its radius, and cannot paddle fast. */
-const SWIMMING = { draught: 0.62, speed: 0.75, acceleration: 1.6, turnRate: 3.2 };
+export const SWIMMING = { draught: 0.62, speed: 0.75, acceleration: 1.6, turnRate: 3.2 };
 
 /** "held" in somebody's hands and "riding" on a skateboard, which decide where the pigeon is. */
 export type PigeonMode = "flying" | "grounded" | "swimming" | "held" | "riding";

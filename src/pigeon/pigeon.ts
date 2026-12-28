@@ -2,7 +2,7 @@ import { type BufferGeometry, MathUtils, Quaternion, type Scene, Vector3 } from 
 import { CLICK, type Input, TOUCH } from "../engine/input.ts";
 import type { Collider } from "../world/collider.ts";
 import { BlobShadow } from "./blob-shadow.ts";
-import { angleTo, type FlightArea, IDLE_CONTROLS, PigeonBody, type PigeonControls } from "./pigeon-body.ts";
+import { angleTo, type FlightArea, IDLE_CONTROLS, PigeonBody, type PigeonControls, SWIMMING } from "./pigeon-body.ts";
 import { PigeonModel, type PigeonPose } from "./pigeon-model.ts";
 import { PIGEON, type Species } from "./species.ts";
 
@@ -148,6 +148,7 @@ export class Pigeon {
         speed: riding || swimming ? 0 : body.speed,
         pitch: body.pitch,
         pecking: this.pecking,
+        swimming: swimming ? Math.min(1, body.speed / SWIMMING.speed) : null,
         skating: riding ? this.skating : null,
       },
       dt,

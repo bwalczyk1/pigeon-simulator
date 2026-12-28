@@ -1,6 +1,7 @@
 import { type BufferGeometry, Group, type Material, MathUtils, Mesh, type Object3D } from "three";
 import { isWinter } from "../world/season.ts";
 import { createOutlineMaterial, createToonMaterial } from "../world/toon.ts";
+import { Paddling } from "./paddling.ts";
 import { SantaHat } from "./santa-hat.ts";
 import { createEye, createHead, createLeg, createNeck, createTailFeather, createTorso } from "./shapes.ts";
 import type { BirdLook } from "./species.ts";
@@ -17,6 +18,8 @@ export interface PigeonPose {
   /** Climb angle of the body, compensated by the neck. */
   pitch: number;
   pecking: boolean;
+  /** Set while it is on the water: how hard it paddles, from 0 on the spot to 1 at full speed. */
+  swimming: number | null;
   /** Set while it stands sideways on a skateboard. */
   skating: { airborne: boolean; flipping: boolean } | null;
 }
@@ -54,6 +57,7 @@ export class PigeonModel {
   private stride = 0;
   private walkAmount = 0;
   private legTuck = 0;
+  private readonly paddling = new Paddling();
   private tailSpread = 0;
   private peck = 0;
   private squash = 0;
@@ -222,15 +226,16 @@ export class PigeonModel {
     this.stride += (pose.speed / STRIDE_LENGTH) * Math.PI * (pose.grounded ? dt : 0);
     // The feet get out of the way of a board that turns over.
     this.legTuck = damp(this.legTuck, pose.skating?.flipping ? 0.7 : pose.grounded ? 0 : pose.braking ? -0.55 : 1.35, 9, dt);
+    this.paddling.update(pose.swimming, dt);
 
     for (const [index, leg] of this.legs.entries()) {
       const phase = this.stride + index * Math.PI;
       const lift = Math.max(0, Math.cos(phase)) * this.walkAmount;
-      leg.rotation.x = this.legTuck + Math.sin(phase) * 0.62 * this.walkAmount;
+      leg.rotation.x = this.legTuck + Math.sin(phase) * 0.62 * this.walkAmount + this.paddling.legAt(index);
       leg.position.y = -0.056 + lift * 0.016;
     }
 
-    this.torso.rotation.z = Math.sin(this.stride) * 0.09 * this.walkAmount;
+    this.torso.rotation.z = Math.sin(this.stride) * 0.09 * this.walkAmount + this.paddling.sway;
   }
 
   private updateHead(pose: PigeonPose, dt: number): void {
