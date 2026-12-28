@@ -54,6 +54,7 @@ export interface MenuActions {
   resume(): void;
   restart(): void;
   photograph(): void;
+  /** Ends a timed round with its result, and leads to the start from anywhere else. */
   quit(): void;
   /** Goes to another map. */
   travel(plan: MapPlan): void;
@@ -174,6 +175,7 @@ export class Menu {
     this.actions.replaceChildren(
       button("Jeszcze raz", () => this.handlers.play("timed"), opened ? "" : "primary"),
       button("Lot bez limitu czasu", () => this.handlers.play("free")),
+      button("Menu główne", () => this.handlers.quit()),
     );
 
     if (opened) {

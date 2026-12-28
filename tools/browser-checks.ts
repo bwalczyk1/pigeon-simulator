@@ -44,6 +44,26 @@ function wholePretzel(): Meal {
   throw new Error("no pretzel");
 }
 
+/** Plays without any record, and leaves the one of the player as it was. */
+function withoutRecord<T>(play: () => T): T {
+  const key = "pigeon-simulator.records";
+  const saved = { text: localStorage.getItem(key), points: game.records.points, combo: game.records.combo };
+  Object.assign(game.records, { points: 0, combo: 0 });
+  game.records.submit({ points: 0, combo: 0 });
+
+  try {
+    return play();
+  } finally {
+    game.quit();
+    localStorage.removeItem(key);
+    Object.assign(game.records, { points: saved.points, combo: saved.combo });
+
+    if (saved.text !== null) {
+      localStorage.setItem(key, saved.text);
+    }
+  }
+}
+
 /** Those of the map of Kraków. Names start with the stage, whose rows in docs/verification.md they cover. */
 const CHECKS: Record<string, (layout: PropLayout) => string | Promise<string>> = {
   "1 menu starts, pauses and keeps the course"() {
@@ -931,62 +951,88 @@ const CHECKS: Record<string, (layout: PropLayout) => string | Promise<string>> =
   },
 
   "7 a round ends with a result and a record"() {
-    const saved = { points: game.records.points, combo: game.records.combo };
-    game.records.points = 0;
-    game.play("timed");
-    life.score.hit("person", 10);
-    game.simulate(ROUND_TIME - 1);
-    expect(game.playing, "ended too early");
-    game.simulate(1.1);
-    const text = document.querySelector(".menu")!.textContent!;
-    const best = game.records.points;
-    // Playing by itself must not leave a record behind.
-    Object.assign(game.records, saved);
-    game.records.submit({ points: 0, combo: 0 });
-    expect(game.mode === "finished" && text.includes("Koniec rundy") && text.includes("Nowy rekord"), `${game.mode}: ${text.slice(0, 60)}`);
-    expect(best >= 120, `record ${best}`);
+    return withoutRecord(() => {
+      game.play("timed");
+      life.score.hit("person", 10);
+      game.simulate(ROUND_TIME - 1);
+      expect(game.playing, "ended too early");
+      game.simulate(1.1);
+      const text = document.querySelector(".menu")!.textContent!;
+      const { points } = game.records;
+      expect(game.mode === "finished" && text.includes("Koniec rundy") && text.includes("Nowy rekord"), `${game.mode}: ${text.slice(0, 60)}`);
+      expect(points >= 120, `record ${points}`);
 
-    return `${best} points after ${ROUND_TIME} s`;
+      return `${points} points after ${ROUND_TIME} s`;
+    });
   },
 
-  "9h Sopot opens after enough points in a timed round"() {
-    const key = "pigeon-simulator.records";
-    const saved = { text: localStorage.getItem(key), points: game.records.points, combo: game.records.combo };
+  "7 a round that the player ends early counts, too"() {
     const menu = document.querySelector(".menu")!;
-    const sopot = () => [...menu.querySelectorAll<HTMLButtonElement>(".seasons button")].find(({ textContent }) => textContent!.includes("Sopot"))!;
-    Object.assign(game.records, { points: 0, combo: 0 });
-    game.records.submit({ points: 0, combo: 0 });
+
+    const click = (label: string) => {
+      const node = [...menu.querySelectorAll<HTMLButtonElement>(".menu-actions button")].find(({ textContent }) => textContent === label);
+      expect(node !== undefined, `no button "${label}" in ${menu.textContent!.slice(0, 80)}`);
+      node!.click();
+    };
 
     const fly = (kind: "timed" | "free", points: number) => {
       game.play(kind);
+      game.simulate(3);
       life.score.points = points;
-      game.simulate(ROUND_TIME + 0.1);
+      game.pause();
+    };
+
+    return withoutRecord(() => {
+      fly("timed", 700);
+      click("Zakończ");
+      expect(game.mode === "finished" && /Koniec rundy!700 pkt.*Nowy rekord/.test(menu.textContent!), `${game.mode}: ${menu.textContent!.slice(0, 80)}`);
+      expect(game.records.points === 700, `record ${game.records.points} after the end`);
+      click("Menu główne");
+      expect(game.mode === "menu" && menu.textContent!.includes("Rekord rundy: 700 pkt"), menu.textContent!.slice(0, 80));
+
+      fly("timed", 800);
+      click("Od nowa");
+      expect(game.playing && game.records.points === 800 && life.score.points === 0, `record ${game.records.points} after a new start`);
+
+      fly("free", 900);
+      click("Zakończ");
+      expect(game.mode === "menu" && game.records.points === 800, `${game.mode}, record ${game.records.points} after an endless flight`);
+
+      return "ended early and started anew: both count; an endless flight does not";
+    });
+  },
+
+  "9h Sopot opens after enough points in a timed round"() {
+    const menu = document.querySelector(".menu")!;
+    const sopot = () => [...menu.querySelectorAll<HTMLButtonElement>(".seasons button")].find(({ textContent }) => textContent!.includes("Sopot"))!;
+
+    const fly = (kind: "timed" | "free", points: number, seconds = ROUND_TIME + 0.1) => {
+      game.play(kind);
+      life.score.points = points;
+      game.simulate(seconds);
+
+      if (game.playing) {
+        game.end();
+      }
+
       const text = menu.textContent!;
       game.quit();
 
       return text;
     };
 
-    try {
+    return withoutRecord(() => {
       game.quit();
       expect(sopot().disabled && menu.textContent!.includes("Zdobądź 3000 pkt"), "not closed at the start");
       fly("free", 9000);
       expect(sopot().disabled, "opened by an endless flight");
       const short = fly("timed", 2000);
       expect(/Sopot: zabrakło \d+ pkt/.test(short) && sopot().disabled, `after a short round: ${short.slice(0, 120)}`);
-      const enough = fly("timed", 3000);
+      const enough = fly("timed", 3000, 5);
       expect(enough.includes("Nowa mapa odblokowana: Sopot") && !sopot().disabled, `after a good round: ${enough.slice(0, 120)}`);
-    } finally {
-      // Playing by itself must not leave a record behind.
-      localStorage.removeItem(key);
-      Object.assign(game.records, { points: saved.points, combo: saved.combo });
 
-      if (saved.text !== null) {
-        localStorage.setItem(key, saved.text);
-      }
-    }
-
-    return "closed, still closed after 2000 points and an endless flight, open after 3000";
+      return "closed, still closed after 2000 points and an endless flight, open after 3000 in a round that ended early";
+    });
   },
 
   "7 the keys belong to the game after a click in the menu"() {

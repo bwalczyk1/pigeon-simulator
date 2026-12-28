@@ -111,7 +111,7 @@ export class Game {
       resume: () => this.resume(),
       restart: () => this.play(this.round.kind),
       photograph: () => this.photograph(),
-      quit: () => this.quit(),
+      quit: () => this.end(),
       travel: (plan) => this.travel(plan),
       lockOf: findLock,
     });
@@ -157,6 +157,11 @@ export class Game {
     return this.mode === "playing";
   }
 
+  /** Whether a timed round is under way, be it paused or not. */
+  private get isInRound(): boolean {
+    return this.round.kind === "timed" && (this.playing || this.mode === "paused");
+  }
+
   /** The bird rises in the wind above the beach and swims on the waves, and no camera gets wet. */
   private useSea(): void {
     const { shore } = this.world;
@@ -180,6 +185,7 @@ export class Game {
 
   /** Starts a new round or an endless flight. */
   play(kind: RoundKind = "free"): void {
+    this.keepResult();
     this.round.start(kind);
     this.restart();
     this.resume();
@@ -235,6 +241,17 @@ export class Game {
     this.resize();
 
     return picture;
+  }
+
+  /** What the player asks for: a timed round counts as if its time were up, anything else just ends. */
+  end(): void {
+    if (this.isInRound) {
+      // The world was silent during the pause.
+      this.sound.start();
+      this.finish();
+    } else {
+      this.quit();
+    }
   }
 
   quit(): void {
@@ -442,6 +459,7 @@ export class Game {
     const { input, pigeon, view } = this;
 
     if (input.wasPressed("KeyR")) {
+      this.keepResult();
       this.round.start(this.round.kind);
       this.restart();
     } else if (pigeon.body.position.y < -20) {
@@ -479,6 +497,14 @@ export class Game {
 
     if (isOver) {
       this.finish();
+    }
+  }
+
+  /** A round that the player starts anew does not end with a result, but its points count, too. */
+  private keepResult(): void {
+    if (this.isInRound) {
+      const { points, longestCombo: combo } = this.life.score;
+      this.records.submit({ points, combo });
     }
   }
 
