@@ -29,6 +29,8 @@ const VALUES: Record<Target, number> = {
 export const NEAR_MISS = 15;
 /** For taking off right in front of the hands of a child. */
 export const ESCAPE = 30;
+/** For leaving the water when a shark is on its way. */
+export const SHARK_ESCAPE = 50;
 export const MEAL = 5;
 /** For food out of somebody's hands; corn is only there now and then. */
 const THEFT = 80;

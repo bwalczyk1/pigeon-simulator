@@ -93,6 +93,12 @@ export const SELLER_CALLS = [
 export const SOLD_OUT_CALLS = ["Wyprzedane! Wszystko zjadły mewy!", "Kukurydza… była!", "Koniec kukurydzy!"];
 export const SELLER_CAME = "🌽 Sprzedawca kukurydzy idzie plażą!";
 
+/** When sharks come, when one has the gull in its mouth, when it lets go, and when it got nothing at all. */
+export const SHARKS_CAME = "🦈 Rekiny! Startuj albo wskocz na deskę";
+export const BITE_LABELS = ["Chaps!", "Mniam?"];
+export const SPAT_LABELS = ["Fuj, same pióra!", "Tfu! Łaskocze!", "Ble, zero mięsa!"];
+export const SHARK_ESCAPE_LABELS = ["Kłap! Pudło!", "Rekin obszedł się smakiem!", "Nie dziś, rekinie!"];
+
 /** Around all rings of an obstacle course in time, or not. */
 export const courseLabels = ({ champion }: LocalWords): string[] => ["Akrobata!", champion, "Tor zaliczony!"];
 export const COURSE_FAILED = "Za późno! Kółka zniknęły";

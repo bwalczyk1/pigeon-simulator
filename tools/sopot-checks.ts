@@ -243,6 +243,58 @@ export const SOPOT_CHECKS: Record<string, (layout: PropLayout) => string | Promi
     return `came within ${time} s, lost a cob for ${score.points - before} points, ${stock} left`;
   },
 
+  "9g sharks come for a gull that stays on the water, and can be escaped"() {
+    const sharks = life.sharks!;
+    const { score, stamina } = life;
+
+    const settle = () => {
+      body.place(new Vector3(160, 1.2, 30), 0);
+      sail(2, "KeyS");
+      expect(body.mode === "swimming", body.mode);
+    };
+
+    const waitUntil = (isDone: () => boolean, longest: number) => {
+      let time = 0;
+
+      for (; time < longest && !isDone(); time += 0.05) {
+        sail(0.05);
+      }
+
+      return time;
+    };
+
+    start(160, 3, 30);
+    settle();
+    const arrival = waitUntil(() => sharks.isHunting, 25) + 2;
+    sail(3);
+    expect(arrival > 13 && arrival < 18 && sharks.items.every(({ isHidden }) => !isHidden), `${sharks.state} after ${arrival.toFixed(0)} s`);
+    const { energy } = stamina;
+    const bite = waitUntil(() => body.mode === "held", 25) + 3;
+    expect(body.mode === "held" && stamina.energy < energy, `${body.mode} after ${bite.toFixed(0)} s`);
+    waitUntil(() => body.mode === "flying", 4);
+    expect(body.mode === "flying" && body.velocity.y > 2, `${body.mode} after the bite`);
+
+    // Now with the eyes open.
+    sharks.reset();
+    settle();
+    sharks.onWater = 14.5;
+    waitUntil(() => sharks.state === "attacking", 25);
+    sail(0.4);
+    const before = score.points;
+    game.input.press("Space");
+    game.simulate(0.05);
+    game.input.release("Space");
+    view.pitch = 0.3;
+
+    for (let i = 0; i < 60 && sharks.state !== "leaving"; i++) {
+      sail(0.05, "KeyW");
+    }
+
+    expect(sharks.state === "leaving" && score.points === before + 50, `${sharks.state}, ${score.points - before} points`);
+
+    return `came after ${arrival.toFixed(0)} s, bit ${bite.toFixed(0)} s later, missed for ${score.points - before} points`;
+  },
+
   "9e people stroll on the pier and nobody walks on water"() {
     start(140, 9, -83);
 

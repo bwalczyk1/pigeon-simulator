@@ -22,7 +22,8 @@ import { type Meal, type MealKind, Meals, mealSources, REACH } from "./meals.ts"
 import { PERSON_RADIUS } from "./person.ts";
 import { SNACK_PLACE } from "./person-model.ts";
 import { Lajkonik, type Marcher, Procession, type ProcessionEvent, ProcessionStage } from "./procession.ts";
-import { type Award, COURSE, ESCAPE, MEAL, NEAR_MISS, Score, type Target } from "./score.ts";
+import { type Award, COURSE, ESCAPE, MEAL, NEAR_MISS, Score, SHARK_ESCAPE, type Target } from "./score.ts";
+import { type SharkEvent, Sharks } from "./sharks.ts";
 import { type SkateEvent, Skateboard, type Trick } from "./skateboard.ts";
 import { Snowballs } from "./snowballs.ts";
 import { Stamina } from "./stamina.ts";
@@ -78,6 +79,8 @@ export type LifeEvent =
   | { type: "chasedAway"; position: Vector3 }
   | { type: "trick"; trick: Trick | SurfTrick; position: Vector3; award: Award }
   | Exclude<SkateEvent | SurfEvent, { type: "trick" }>
+  | { type: Exclude<SharkEvent["type"], "sharkMissed">; position: Vector3 }
+  | { type: "sharkMissed"; position: Vector3; award: Award }
   | { type: "birdLeft"; position: Vector3 }
   | { type: "callStarted"; position: Vector3 }
   | ProcessionEvent
@@ -113,6 +116,7 @@ export class Life {
   /** Not there in winter. */
   skateboard: Skateboard | null = null;
   surfboard: Surfboard | null = null;
+  sharks: Sharks | null = null;
   seller: CornSeller | null = null;
   private sellerStage: SellerStage | null = null;
   private readonly group = new Group();
@@ -177,6 +181,7 @@ export class Life {
     this.snowballs.reset();
     this.skateboard?.reset();
     this.surfboard?.reset();
+    this.sharks?.reset();
     this.seller?.reset();
     this.crowd.guests = [];
     this.courses?.reset();
@@ -243,6 +248,7 @@ export class Life {
       this.dodge(pigeon, events, dt);
       this.skate(pigeon, actions.controls, events, dt);
       this.surf(pigeon, actions.controls, events, dt);
+      this.meetSharks(pigeon, actions, events, dt);
       this.meetBugler(pigeon, events);
       this.meetLajkonik(pigeon, events);
 
@@ -289,6 +295,7 @@ export class Life {
     this.snowballs.render(alpha);
     this.skateboard?.render(alpha, !isWinter());
     this.surfboard?.render(alpha);
+    this.sharks?.render(alpha);
     this.drawShadows(viewpoint);
   }
 
@@ -378,6 +385,11 @@ export class Life {
     if (plan.attractions.includes("surfboard") && shore && pier) {
       this.surfboard = new Surfboard(collider, shore, pier, (x, z) => shore.surfaceAt(x, z, SEASON.time.value));
       this.group.add(this.surfboard.group);
+    }
+
+    if (plan.attractions.includes("sharks") && shore) {
+      this.sharks = new Sharks(collider, shore, (x, z) => shore.surfaceAt(x, z, SEASON.time.value));
+      this.group.add(this.sharks.group);
     }
 
     if (plan.attractions.includes("cornSeller") && shore) {
@@ -667,6 +679,18 @@ export class Life {
     }
 
     pigeon.skating = board.isRidden ? { airborne: board.isAirborne, flipping: false } : null;
+  }
+
+  /** Whoever sits on the water for too long is something to eat. */
+  private meetSharks({ body }: Pigeon, { controls, tugging }: Actions, events: LifeEvent[], dt: number): void {
+    for (const { type, position } of this.sharks?.step(body, { view: controls.aimYaw, isTugging: tugging }, dt) ?? []) {
+      if (type === "sharkBit") {
+        this.score.breakCombo();
+        this.stamina.tire(FRIGHT);
+      }
+
+      events.push(type === "sharkMissed" ? { type, position, award: this.score.add(SHARK_ESCAPE) } : { type, position });
+    }
   }
 
   /** Where there is snow, children make balls of it. */

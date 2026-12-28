@@ -8,6 +8,7 @@ import type { MapPlan } from "./maps/map-plan.ts";
 import type { Pigeon } from "./pigeon/pigeon.ts";
 import type { Hud } from "./ui/hud.ts";
 import {
+  BITE_LABELS,
   BOARDED_LABEL,
   BUGLER_COMPLAINTS,
   complaintsAbout,
@@ -24,9 +25,12 @@ import {
   PROCESSION_STARTED,
   SELLER_CALLS,
   SELLER_CAME,
+  SHARK_ESCAPE_LABELS,
+  SHARKS_CAME,
   SHOO_LABELS,
   SNOWBALL_LABELS,
   SOLD_OUT_CALLS,
+  SPAT_LABELS,
   THEFT_LABELS,
   TRICK_LABELS,
   WIPEOUT_LABELS,
@@ -159,6 +163,26 @@ export class Feedback {
       case "wipedOut":
         sound.splash();
         hud.popup(pick(WIPEOUT_LABELS), above(event.position, 0.4), "speech");
+        break;
+
+      case "sharksCame":
+        hud.notice(SHARKS_CAME);
+        break;
+
+      case "sharkBit":
+        sound.splash();
+        sound.bump();
+        hud.popup(pick(BITE_LABELS), above(event.position, 1), "speech");
+        break;
+
+      case "sharkSpat":
+        hud.popup(pick(SPAT_LABELS), above(event.position, 0.5), "speech");
+        break;
+
+      case "sharkMissed":
+        sound.whoosh();
+        sound.points(1);
+        hud.popup(`${worth(event.award)} ${pick(SHARK_ESCAPE_LABELS)}`, above(event.position, 1), "points", POINTS_COLOR);
         break;
 
       case "ollie":
