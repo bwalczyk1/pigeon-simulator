@@ -524,11 +524,29 @@ const CHECKS: Record<string, (layout: PropLayout) => string | Promise<string>> =
 
   "6 the flock takes off when the pigeon rushes in"() {
     start(75, 40, 25);
-    game.simulate(1);
-    const company = life.flock.companies.find(({ birds }) => birds.every(({ isFlying }) => !isFlying));
-    expect(company !== undefined, "no group on the ground");
+    const west = new Vector3(-1, 0, 0);
+
+    /** A group on the ground with nothing between it and the pigeon. */
+    const find = () =>
+      life.flock.companies.find(({ birds }) => {
+        const { x, y, z } = birds[0].position;
+
+        return birds.every(({ isFlying }) => !isFlying) && [0.3, 1, 1.7].every((up) => !world.collider.raycast(new Vector3(x + 5.5, y + up, z), west, 5.5));
+      });
+
+    for (let i = 0; i < 60 && !find(); i++) {
+      game.simulate(1);
+      body.place(new Vector3(75, 40, 25), 0);
+    }
+
+    const company = find();
+    expect(company !== undefined, "no group on open ground");
     const { x, y, z } = company!.birds[0].position;
-    start(x + 5, y + 1.6, z, Math.PI / 2, 12);
+    // Without a new start, after which the birds would be somewhere else.
+    body.place(new Vector3(x + 5, y + 1.6, z), Math.PI / 2);
+    body.velocity.set(-12, 0, 0);
+    view.yaw = Math.PI / 2;
+    view.pitch = -0.1;
     game.simulate(1, "KeyW");
     const flying = company!.birds.filter(({ isFlying }) => isFlying).length;
     expect(flying === company!.birds.length, `${flying} fly`);
