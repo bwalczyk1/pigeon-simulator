@@ -63,7 +63,8 @@ export function findStrolls(shore: Shore, ground: Ground): Spot[][] {
 /** Walks along the beach now and then with a tray full of boiled corn, and praises it loudly. */
 export class CornSeller extends Person implements Pedestrian, Dressed {
   kind: PersonKind = "cornSeller";
-  readonly shirt = new Color("#ffd23f");
+  // Yellow corn would not stand out from a yellow shirt.
+  readonly shirt = new Color("#3f8fcf");
   readonly trousers = new Color("#3f9a57");
   readonly hair = new Color("#5b3a22");
   readonly skin = new Color("#d99c72");
