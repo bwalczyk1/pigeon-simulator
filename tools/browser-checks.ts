@@ -684,6 +684,9 @@ const CHECKS: Record<string, (layout: PropLayout) => string | Promise<string>> =
 
       const [bench] = layout.benches.filter(({ x, z }) => Math.hypot(x + 157.9, z + 239.4) < 0.5);
       let height = 0;
+      // A tree stands on the straight way from the fountain to the bench.
+      ride(-160, -249, isAt(-160, -249, 1.2));
+      ride(-151.5, -246.5, isAt(-151.5, -246.5, 1.2));
 
       // Somebody may walk in the way.
       for (let tries = 0; tries < 4 && height < 0.4; tries++) {
