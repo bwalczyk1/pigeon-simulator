@@ -1,36 +1,78 @@
+import type { MealKind } from "../life/meals.ts";
 import type { Target } from "../life/score.ts";
 import type { Trick } from "../life/skateboard.ts";
+import type { SurfTrick } from "../life/surfboard.ts";
+import type { LocalWords } from "../maps/map-plan.ts";
+import type { Species } from "../pigeon/species.ts";
 
-/** What appears above something that was hit. */
-export const HIT_LABELS: Record<Target, string[]> = {
+/** How the player's bird is called. */
+export const BIRDS: Record<Species["id"], { name: string; Name: string; of: string; shout: string }> = {
+  pigeon: { name: "gołąb", Name: "Gołąb", of: "gołębia", shout: "Gołębie!!!" },
+  gull: { name: "mewa", Name: "Mewa", of: "mewy", shout: "Mewy!!!" },
+};
+
+const HIT_LABELS: Record<Target, string[]> = {
   bugler: ["Hejnał przerwany!", "Jak w legendzie!"],
   lajkonik: ["Lajkonik trafiony!", "Rok szczęścia!"],
-  person: ["Trafiony!", "Prosto w głowę!", "Celnie!", "Pamiątka z Krakowa!"],
+  person: ["Trafiony!", "Prosto w głowę!", "Celnie!"],
   dirtyPerson: ["I jeszcze raz!", "Poprawka!"],
   carriage: ["Kurs z niespodzianką!", "Dorożka do mycia!"],
   christmasTree: ["Nowa bombka na choince!", "Bombka!"],
   stall: ["Grzaniec z wkładką!", "Promocja świąteczna!"],
+  kiosk: ["Polewa gratis!", "Dodatkowa śmietana!"],
+  parasol: ["Kocyk do prania!", "Krem z filtrem!"],
   car: ["Prosto z myjni!", "Nowy lakier!"],
   monument: ["Wieszcz trafiony!"],
   table: ["Zupa dnia!", "Smacznego!"],
   ground: [],
 };
 
-/** What people say about it. */
-export const COMPLAINTS = [
+/** What appears above something that was hit. */
+export const hitLabels = (target: Target, { souvenir }: LocalWords): string[] => (target === "person" ? [...HIT_LABELS.person, souvenir] : HIT_LABELS[target]);
+
+const COMPLAINTS = [
   "Fuj!",
   "No nie!",
   "Ej!",
   "Moja fryzura!",
-  "Gołębie!!!",
   "Bleee…",
   "Serio?!",
   "To na szczęście?",
   "Nowa koszula!",
 ];
 
-/** What people say whose pretzel lies on the ground. */
-export const PRETZEL_COMPLAINTS = ["Mój obwarzanek!", "Hej, to moje!", "Złodziej!", "To było śniadanie!"];
+/** What people say about it. */
+export const complaintsAbout = (species: Species["id"]): string[] => [...COMPLAINTS, BIRDS[species].shout];
+
+/** What people say who have lost their food. */
+const LOSSES: Record<MealKind, string[]> = {
+  crumbs: [],
+  pretzel: ["Mój obwarzanek!"],
+  burger: ["Mój burger!"],
+  waffle: ["Mój gofr!", "Oddawaj gofra!"],
+  iceCream: ["Moje lody!", "To była kolejka na pół godziny!"],
+  fries: ["Moje frytki!", "Wszystkie frytki?!"],
+  corn: ["Moja kukurydza!", "To było na sprzedaż!"],
+};
+
+export const lossComplaints = (kind: MealKind): string[] => [...LOSSES[kind], ...LOSSES[kind], "Hej, to moje!", "Złodziej!", "To było śniadanie!"];
+
+/** Above food out of somebody's hands. */
+export const THEFT_LABELS: Record<MealKind, string[]> = {
+  crumbs: [],
+  pretzel: ["Obwarzanek zwędzony!"],
+  burger: ["Burger na wynos!"],
+  waffle: ["Gofr zwędzony!", "Z bitą śmietaną!"],
+  iceCream: ["Lody na wynos!", "Bez kolejki!"],
+  fries: ["Frytki na wynos!", "Z dostawą do dzioba!"],
+  corn: ["Kukurydza zwędzona!", "Prosto z garnka!"],
+};
+
+/** What people shout who chase the bird away. */
+export const SHOO_LABELS = ["Sio!", "A kysz!", "I nie wracaj!"];
+
+/** What is shown above food that is worth flying to. */
+export const FOOD_ICONS: Record<MealKind, string> = { crumbs: "🥨", pretzel: "🥨", burger: "🍔", waffle: "🧇", iceCream: "🍦", fries: "🍟", corn: "🌽" };
 
 /** What the trumpeter says who never gets to the end. */
 export const BUGLER_COMPLAINTS = ["Znowu nie skończę!", "Od wieków to samo!", "Moja trąbka!", "Tatarzy?!"];
@@ -39,8 +81,26 @@ export const BUGLER_COMPLAINTS = ["Znowu nie skończę!", "Od wieków to samo!",
 export const LAJKONIK_COMPLAINTS = ["Moja czapka!", "Zaraz cię buławą!", "Na szczęście?!", "Tatarzy byli milsi!"];
 export const PROCESSION_STARTED = "🎉 Lajkonik tańczy na Rynku!";
 
+/** What the seller on the beach shouts, and when there is nothing left to sell. */
+export const SELLER_CALLS = [
+  "Kukurydza! Gotowana kukurydza!",
+  "Kukurydza, gorąca kukurydza!",
+  "Komu kukurydzę, komu?",
+  "Słodka kukurydza z masełkiem!",
+  "Świeża kukurydza, prosto z garnka!",
+];
+
+export const SOLD_OUT_CALLS = ["Wyprzedane! Wszystko zjadły mewy!", "Kukurydza… była!", "Koniec kukurydzy!"];
+export const SELLER_CAME = "🌽 Sprzedawca kukurydzy idzie plażą!";
+
+/** When sharks come, when one has the gull in its mouth, when it lets go, and when it got nothing at all. */
+export const SHARKS_CAME = "🦈 Rekiny! Startuj albo wskocz na deskę";
+export const BITE_LABELS = ["Chaps!", "Mniam?"];
+export const SPAT_LABELS = ["Fuj, same pióra!", "Tfu! Łaskocze!", "Ble, zero mięsa!"];
+export const SHARK_ESCAPE_LABELS = ["Kłap! Pudło!", "Rekin obszedł się smakiem!", "Nie dziś, rekinie!"];
+
 /** Around all rings of an obstacle course in time, or not. */
-export const COURSE_LABELS = ["Akrobata!", "Mistrz Plant!", "Tor zaliczony!"];
+export const courseLabels = ({ champion }: LocalWords): string[] => ["Akrobata!", champion, "Tor zaliczony!"];
 export const COURSE_FAILED = "Za późno! Kółka zniknęły";
 
 export const NEAR_MISS_LABEL = "O włos!";
@@ -49,18 +109,24 @@ export const NEAR_MISS_LABEL = "O włos!";
 export const SNOWBALL_LABELS = ["Bęc!", "Brr!", "Śnieżka!", "Zimne!"];
 export const DODGED_LABEL = "Unik!";
 
-/** On the skateboard */
+/** On a skateboard or a surfboard. */
 export const MOUNTED_LABEL = "Deskorolka!";
-export const TRICK_LABELS: Record<Trick, string[]> = {
+export const BOARDED_LABEL = "Deska surfingowa!";
+export const TRICK_LABELS: Record<Trick | SurfTrick, string[]> = {
   bench: ["Ławka zaliczona!", "Ollie!", "Stylowo!"],
   fountain: ["Plusk!", "Skok do fontanny!"],
   hop: ["Z ławki na ławkę!", "Kolejna ławka!", "Nie do zatrzymania!"],
   down: ["Zeskok!"],
   kickflip: ["Kickflip!", "Czysty kickflip!"],
   carriage: ["Pod dorożką!", "Przejazd życia!"],
+  wave: ["Skok z fali!", "Złapana fala!"],
+  spin: ["Obrót 360!", "Pełny obrót!"],
+  slalom: ["Slalom!", "Między palami!"],
+  under: ["Pod molem!", "Na drugą stronę!"],
 };
 
 export const CRASH_LABELS = ["Gleba!", "Auć!"];
+export const WIPEOUT_LABELS = ["Wywrotka!", "Plusk!", "Słone!"];
 
 export function pick(choices: string[]): string {
   return choices[Math.floor(Math.random() * choices.length)];

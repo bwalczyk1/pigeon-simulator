@@ -1,6 +1,7 @@
 import { type BufferGeometry, Color, DoubleSide, Group, Mesh, MeshBasicMaterial, Vector3 } from "three";
 import { mergeGeometries, mergeVertices } from "three/addons/utils/BufferGeometryUtils.js";
 import type { Collider } from "../world/collider.ts";
+import { LAMP_COLOR, type LightSource } from "../world/lamp-lights.ts";
 import { createMapMaterial } from "../world/map-material.ts";
 import type { Opening } from "../world/opening.ts";
 import type { Place } from "../world/prop-layout.ts";
@@ -8,7 +9,7 @@ import { SHADE } from "../world/shade.ts";
 import { createOutlineMaterial } from "../world/toon.ts";
 import { createGoods, createHallStall, GOODS_KINDS, STALL } from "./hall-stalls.ts";
 import { ball, box, column, join, limb, ring, type Vector } from "./parts.ts";
-import { createOutlineGeometry } from "./prop-set.ts";
+import { createOutlineGeometry, type PropReach } from "./prop-set.ts";
 import { archHeight, illuminate, type LightAt, Shell } from "./shell.ts";
 
 /**
@@ -407,9 +408,9 @@ const FURNITURE_RANGE = 80;
 export class ClothHall {
   readonly group = new Group();
   /** Outline of everything that is indoors. */
-  readonly area = { ...CENTER, width: WEST.wall + EAST.wall, length: NORTH[0].wall + SOUTH[0].wall, angle: ANGLE, height: 12 };
-  /** Where light falls out of the building in the evening. */
-  readonly gates = GATES.map((gate) => onMap(inGate(gate, 0, 1)));
+  readonly roofs = [{ ...CENTER, width: WEST.wall + EAST.wall, length: NORTH[0].wall + SOUTH[0].wall, angle: ANGLE, height: 12 }];
+  /** Light falls out of the gates in the evening. */
+  readonly lights = GATES.map((gate): LightSource => ({ ...onMap(inGate(gate, 0, 1)), reach: 9, color: LAMP_COLOR }));
   /** What can only be seen from inside or through the gates. */
   private readonly furniture = new Group();
   private readonly floors = createFloors();
@@ -434,12 +435,11 @@ export class ClothHall {
     this.group.updateMatrixWorld();
   }
 
-  /** `share` of the usual distances, for devices that draw less. */
-  update(viewpoint: Vector3, share: number): void {
+  update(viewpoint: Vector3, { propDistance }: PropReach): void {
     const { x, z } = this.group.worldToLocal(viewpoint.clone());
     const distance = Math.hypot(Math.max(0, Math.abs(x) - WEST.wall), Math.max(0, Math.abs(z) - NORTH[0].wall));
     this.group.visible = distance < SHELL_RANGE;
-    this.furniture.visible = distance < FURNITURE_RANGE * share;
+    this.furniture.visible = distance < FURNITURE_RANGE * propDistance;
   }
 
   addTo(collider: Collider): void {

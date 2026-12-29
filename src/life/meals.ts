@@ -4,15 +4,15 @@ import type { Place, PropLayout } from "../world/prop-layout.ts";
 import { daylight } from "../world/shade.ts";
 import { createOutlineMaterial, createToonMaterial } from "../world/toon.ts";
 import { Decals } from "./decals.ts";
-import { createBurger, createCrumbs, createPretzel } from "./food-models.ts";
+import { FOOD_MODELS } from "./food-models.ts";
 import type { Ground, Spot } from "./ground.ts";
 
 /** Food this close to the middle of the pigeon gets eaten: the yellow ring and the length of the beak. */
 export const REACH = 0.48;
 
-export type MealKind = "crumbs" | "pretzel" | "burger";
+export type MealKind = "crumbs" | "pretzel" | "burger" | "waffle" | "iceCream" | "fries" | "corn";
 
-const BITES: Record<MealKind, number> = { crumbs: 2, pretzel: 4, burger: 3 };
+const BITES: Record<MealKind, number> = { crumbs: 2, pretzel: 4, burger: 3, waffle: 4, iceCream: 3, fries: 4, corn: 4 };
 const MOST_MEALS = 110;
 /** Crumbs that nobody eats get swept away. */
 const LIFETIME = 90;
@@ -69,10 +69,8 @@ export class Meals {
     const toon = createToonMaterial();
     const outline = createOutlineMaterial();
 
-    const models: Record<MealKind, BufferGeometry> = { crumbs: createCrumbs(), pretzel: createPretzel(), burger: createBurger() };
-
-    for (const [kind, model] of Object.entries(models) as [MealKind, BufferGeometry][]) {
-      const geometry = mergeVertices(model, 1e-4);
+    for (const [kind, createModel] of Object.entries(FOOD_MODELS) as [MealKind, () => BufferGeometry][]) {
+      const geometry = mergeVertices(createModel(), 1e-4);
       const mesh = new InstancedMesh(geometry, toon, MOST_MEALS);
       const contour = new InstancedMesh(geometry, outline, MOST_MEALS);
       contour.instanceMatrix = mesh.instanceMatrix.setUsage(DynamicDrawUsage);
@@ -139,6 +137,10 @@ export class Meals {
     return this.items.reduce<Meal | null>((best, meal) => (best && distance(best) <= distance(meal) ? best : meal), null);
   }
 
+  modelOf(kind: MealKind): BufferGeometry {
+    return this.meshes[kind].geometry;
+  }
+
   bite(meal: Meal): void {
     meal.bites--;
 
@@ -170,7 +172,7 @@ export class Meals {
   }
 
   render(viewpoint: Vector3): void {
-    const counts: Record<MealKind, number> = { crumbs: 0, pretzel: 0, burger: 0 };
+    const counts: Record<MealKind, number> = { crumbs: 0, pretzel: 0, burger: 0, waffle: 0, iceCream: 0, fries: 0, corn: 0 };
     const matrix = new Matrix4();
     const position = new Vector3();
     const turn = new Quaternion();
@@ -264,24 +266,17 @@ function createSource({ x, y, z }: Place, nearest: number, farthest: number, kin
   return { x, y, z, nearest, farthest, kind, wait: random() * 4, meal: null };
 }
 
-/** Pavement in front of the McDonald's restaurants (Szewska 2, Floriańska 55, Grodzka 26), from OpenStreetMap. */
-const RESTAURANTS: Place[] = [
-  { x: -105, y: 0.77, z: -62.3 },
-  { x: 284.2, y: 4.73, z: -340.6 },
-  { x: 35, y: 0.4, z: 288.3 },
-];
-const NEARBY = 30;
-
-/** What people drop at a place: crumbs of pretzels, or something else where that is sold. */
-export function litterAt(x: number, z: number): MealKind {
-  return RESTAURANTS.some((place) => Math.hypot(place.x - x, place.z - z) < NEARBY) ? "burger" : "crumbs";
+/** A place where food keeps lying around, within some metres. */
+export interface FoodPlace {
+  at: Place;
+  nearest: number;
+  farthest: number;
+  kind: MealKind;
 }
 
-/**
- * Places with food on the map: pretzel carts, some café tables, the steps of the
- * monument, fast food restaurants and the given ones.
- */
-export function mealSources(layout: PropLayout, others: readonly Place[] = [], random: () => number = Math.random): Source[] {
+/** Places with food on the map: pretzel carts, some café tables, the steps of the monument, the fountain and the given ones. */
+export function mealSources(layout: PropLayout, others: readonly FoodPlace[] = [], random: () => number = Math.random): Source[] {
+  const { monument, fountain } = layout;
   const source = (at: Place, nearest: number, farthest: number, kind: MealKind) => createSource(at, nearest, farthest, kind, random);
 
   return [
@@ -291,9 +286,8 @@ export function mealSources(layout: PropLayout, others: readonly Place[] = [], r
       source(cart, 1.5, 4, "crumbs"),
     ]),
     ...layout.cafeUmbrellas.filter((_, index) => index % 9 === 0).map((table) => source(table, 0.9, 2.2, "crumbs")),
-    ...[0, 1, 2, 3].map(() => source(layout.monument, 11, 17, "crumbs")),
-    ...RESTAURANTS.flatMap((place) => [1, 2, 3].map(() => source(place, 0.3, 3.6, "burger"))),
-    ...others.map((at, index) => source(at, 0.2, 2.4, index % 2 === 0 ? "pretzel" : "crumbs")),
-    source(layout.fountain, layout.fountain.size * 0.75, layout.fountain.size + 2, "pretzel"),
+    ...(monument ? [0, 1, 2, 3].map(() => source(monument, 11, 17, "crumbs")) : []),
+    ...others.map(({ at, nearest, farthest, kind }) => source(at, nearest, farthest, kind)),
+    ...(fountain ? [source(fountain, fountain.size * 0.75, fountain.size + 2, "pretzel")] : []),
   ];
 }

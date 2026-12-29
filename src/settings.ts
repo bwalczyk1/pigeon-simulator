@@ -64,9 +64,11 @@ export interface SettingValues {
   invertY: boolean;
   /** Winter evening with the Christmas market instead of the day of the photographs. */
   christmas: boolean;
+  /** Id of the map that was played last. */
+  map: string;
 }
 
-const DEFAULTS: SettingValues = { quality: "auto", volume: 0.7, muted: false, sensitivity: 1, invertY: false, christmas: true };
+const DEFAULTS: SettingValues = { quality: "auto", volume: 0.7, muted: false, sensitivity: 1, invertY: false, christmas: true, map: "" };
 const KEY = "pigeon-simulator.settings";
 
 /** The player's choices, kept in the browser. */

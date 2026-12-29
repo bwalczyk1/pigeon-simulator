@@ -1,6 +1,8 @@
 import { BoxGeometry, PlaneGeometry, Vector3 } from "three";
 import { describe, expect, it } from "vitest";
 import { Course, type CourseEvent, Courses, createRings, passes, RING_RADIUS } from "../src/life/courses.ts";
+import { KRAKOW } from "../src/maps/krakow.ts";
+import { PLANS } from "../src/maps/plans.ts";
 import { Collider } from "../src/world/collider.ts";
 
 const DT = 1 / 60;
@@ -110,8 +112,8 @@ describe("Course", () => {
 });
 
 describe("Courses", () => {
-  it("keep every next ring in sight", () => {
-    const { items } = new Courses(createPark());
+  it.each(PLANS.map((plan) => [plan.title, plan] as const))("keep every next ring in sight in %s", (_, { courses }) => {
+    const { items } = new Courses(createPark(), courses);
     expect(items.length).toBeGreaterThanOrEqual(3);
 
     for (const { rings } of items) {
@@ -127,7 +129,7 @@ describe("Courses", () => {
   });
 
   it("hide the others while one is flown", () => {
-    const courses = new Courses(createPark());
+    const courses = new Courses(createPark(), KRAKOW.courses);
     const [{ position, direction }] = courses.items[1].rings;
     expect(courses.visible).toHaveLength(courses.items.length);
     courses.step(position.clone().addScaledVector(direction, -0.2), DT);

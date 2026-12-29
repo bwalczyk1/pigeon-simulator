@@ -1,6 +1,6 @@
 # Roadmap
 
-## 0.7.0
+## 0.8.0
 
 - The Great Pretzel Race: sit down beside the flock at the Mickiewicz monument and race four or five other pigeons
   through the Cloth Hall, around St. Mary's tower, through St. Florian's Gate, below the bridge over Pijarska street and
@@ -11,4 +11,5 @@
 ## Later
 
 - Multiplayer: several players as pigeons on the same map.
-- Playing as a seagull, with maps of the Tricity (Gdańsk, Sopot, Gdynia).
+- More of the Tricity for the gull: Gdynia with its ships. The Geoportal has no 3D mesh of Gdańsk yet.
+- Fish for the gull, caught by diving.

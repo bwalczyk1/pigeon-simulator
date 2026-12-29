@@ -3,24 +3,37 @@ import type { Sound } from "./engine/sound.ts";
 import { CALL } from "./life/bugler.ts";
 import type { LifeEvent } from "./life/life.ts";
 import type { Award } from "./life/score.ts";
+import type { SurfTrick } from "./life/surfboard.ts";
+import type { MapPlan } from "./maps/map-plan.ts";
 import type { Pigeon } from "./pigeon/pigeon.ts";
 import type { Hud } from "./ui/hud.ts";
 import {
+  BITE_LABELS,
+  BOARDED_LABEL,
   BUGLER_COMPLAINTS,
-  COMPLAINTS,
+  complaintsAbout,
   COURSE_FAILED,
-  COURSE_LABELS,
+  courseLabels,
   CRASH_LABELS,
   DODGED_LABEL,
-  HIT_LABELS,
+  hitLabels,
   LAJKONIK_COMPLAINTS,
+  lossComplaints,
   MOUNTED_LABEL,
   NEAR_MISS_LABEL,
   pick,
-  PRETZEL_COMPLAINTS,
   PROCESSION_STARTED,
+  SELLER_CALLS,
+  SELLER_CAME,
+  SHARK_ESCAPE_LABELS,
+  SHARKS_CAME,
+  SHOO_LABELS,
   SNOWBALL_LABELS,
+  SOLD_OUT_CALLS,
+  SPAT_LABELS,
+  THEFT_LABELS,
   TRICK_LABELS,
+  WIPEOUT_LABELS,
 } from "./ui/texts.ts";
 
 const POINTS_COLOR = "#ffe27a";
@@ -28,19 +41,24 @@ const POINTS_COLOR = "#ffe27a";
 const FLUTTER_PAUSE = 0.09;
 const COO_PAUSE = [7, 18] as const;
 
+/** Boards on the water do not clack. */
+const SURF_TRICKS = new Set<string>(["wave", "spin", "slalom", "under"] satisfies SurfTrick[]);
+
 type Hit = Extract<LifeEvent, { type: "hit" }>;
 
 /** Turns what happens in the game into texts and sounds. */
 export class Feedback {
   private readonly hud: Hud;
   private readonly sound: Sound;
+  private readonly plan: MapPlan;
   private beats = 0;
   private untilFlutter = 0;
   private untilCoo = 4;
 
-  constructor(hud: Hud, sound: Sound) {
+  constructor(hud: Hud, sound: Sound, plan: MapPlan) {
     this.hud = hud;
     this.sound = sound;
+    this.plan = plan;
   }
 
   /** What the pigeon itself did during the last step. */
@@ -68,15 +86,20 @@ export class Feedback {
     if (this.untilCoo <= 0) {
       const [shortest, longest] = COO_PAUSE;
       this.untilCoo = shortest + Math.random() * (longest - shortest);
-      sound.coo();
+
+      if (this.plan.species.id === "gull") {
+        sound.mew();
+      } else {
+        sound.coo();
+      }
     }
   }
 
   show(events: readonly LifeEvent[], dt: number): void {
     this.untilFlutter = Math.max(0, this.untilFlutter - dt);
 
-    // Losing the pretzel hurts more than a dirty head.
-    const robbed = new Set(events.flatMap((event) => (event.type === "lostPretzel" ? [event.person] : [])));
+    // Losing something to eat hurts more than a dirty head.
+    const robbed = new Set(events.flatMap((event) => (event.type === "lostSnack" ? [event.person] : [])));
 
     for (const event of events) {
       if (event.type === "hit") {
@@ -124,6 +147,44 @@ export class Feedback {
         hud.popup(MOUNTED_LABEL, above(event.position, 0.4), "speech");
         break;
 
+      case "boarded":
+        sound.splash();
+        hud.popup(BOARDED_LABEL, above(event.position, 0.4), "speech");
+        break;
+
+      case "jumped":
+        sound.whoosh();
+        break;
+
+      case "splashed":
+        sound.splash();
+        break;
+
+      case "wipedOut":
+        sound.splash();
+        hud.popup(pick(WIPEOUT_LABELS), above(event.position, 0.4), "speech");
+        break;
+
+      case "sharksCame":
+        hud.notice(SHARKS_CAME);
+        break;
+
+      case "sharkBit":
+        sound.splash();
+        sound.bump();
+        hud.popup(pick(BITE_LABELS), above(event.position, 1), "speech");
+        break;
+
+      case "sharkSpat":
+        hud.popup(pick(SPAT_LABELS), above(event.position, 0.5), "speech");
+        break;
+
+      case "sharkMissed":
+        sound.whoosh();
+        sound.points(1);
+        hud.popup(`${worth(event.award)} ${pick(SHARK_ESCAPE_LABELS)}`, above(event.position, 1), "points", POINTS_COLOR);
+        break;
+
       case "ollie":
       case "rolled":
         sound.clack();
@@ -146,9 +207,21 @@ export class Feedback {
         sound.bump();
         break;
 
-      case "lostPretzel":
+      case "lostSnack":
         sound.yell(event.position, event.person.size);
-        hud.popup(pick(PRETZEL_COMPLAINTS), above(event.position, 0.45), "speech");
+        hud.popup(pick(lossComplaints(event.kind)), above(event.position, 0.45), "speech");
+        break;
+
+      case "stolen":
+        sound.yell(event.position, event.person.size);
+        sound.points(event.award.multiplier);
+        hud.popup(pick(lossComplaints(event.kind)), above(event.position, 0.45), "speech");
+        hud.popup(`${worth(event.award)} ${pick(THEFT_LABELS[event.kind])}`, above(event.position, 1.1), "points", POINTS_COLOR);
+        break;
+
+      case "chasedAway":
+        sound.bump();
+        hud.popup(pick(SHOO_LABELS), above(event.position, 0.5), "speech");
         break;
 
       case "birdLeft":
@@ -170,7 +243,7 @@ export class Feedback {
 
       case "courseFinished":
         sound.finish(true);
-        hud.popup(`+${event.award.points} ${pick(COURSE_LABELS)}`, event.position, "points", POINTS_COLOR);
+        hud.popup(`+${event.award.points} ${pick(courseLabels(this.plan.words))}`, event.position, "points", POINTS_COLOR);
         break;
 
       case "courseFailed":
@@ -180,6 +253,14 @@ export class Feedback {
 
       case "processionStarted":
         hud.notice(PROCESSION_STARTED);
+        break;
+
+      case "sellerCame":
+        hud.notice(SELLER_CAME);
+        break;
+
+      case "sellerCalled":
+        hud.popup(pick(event.isSoldOut ? SOLD_OUT_CALLS : SELLER_CALLS), above(event.position, 0.45), "speech");
         break;
 
       case "note":
@@ -200,7 +281,7 @@ export class Feedback {
 
     if (trick === "fountain") {
       sound.splash();
-    } else {
+    } else if (!SURF_TRICKS.has(trick)) {
       sound.clack();
     }
 
@@ -228,12 +309,12 @@ export class Feedback {
 
     if (person && !robbed.has(person)) {
       sound.yell(position, person.size);
-      hud.popup(pick(isBugler ? BUGLER_COMPLAINTS : target === "lajkonik" ? LAJKONIK_COMPLAINTS : COMPLAINTS), above(position, 0.45), "speech");
+      hud.popup(pick(isBugler ? BUGLER_COMPLAINTS : target === "lajkonik" ? LAJKONIK_COMPLAINTS : complaintsAbout(this.plan.species.id)), above(position, 0.45), "speech");
     }
 
     if (award.points > 0) {
       sound.points(award.multiplier);
-      hud.popup(`${worth(award)} ${pick(HIT_LABELS[target])}`, above(position, person ? 1.1 : 0.6), "points", POINTS_COLOR);
+      hud.popup(`${worth(award)} ${pick(hitLabels(target, this.plan.words))}`, above(position, person ? 1.1 : 0.6), "points", POINTS_COLOR);
     }
   }
 }

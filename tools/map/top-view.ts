@@ -1,7 +1,8 @@
 import sharp from "sharp";
 import type { MapConfig } from "../../maps/map-config.ts";
 import { Grid } from "./grid.ts";
-import { loadSheet, sheetTextures, tileCenter, tileKey, unpackSheet } from "./sheets.ts";
+import type { Bounds } from "./open-space.ts";
+import { loadSheet, sheetBounds, sheetTextures, unpackSheet } from "./sheets.ts";
 
 /** Below every surface of the map. */
 export const NOTHING = -1000;
@@ -16,21 +17,21 @@ export interface TopView {
 /** Looks at the scanned city straight from above, like an aerial photograph without perspective. */
 export async function renderTopView(
   config: MapConfig,
-  bounds: { minX: number; maxX: number; minZ: number; maxZ: number },
+  bounds: Bounds,
   step: number,
+  sheets = config.sheets,
 ): Promise<TopView> {
   const heights = Grid.covering(bounds, step);
   heights.data.fill(NOTHING);
   const colors = new Uint8Array(heights.data.length * 3);
-  const half = config.sheetSize / 2;
 
-  const sheets = config.sheets.filter((sheet) => {
-    const { x, z } = tileCenter(config, tileKey(sheet));
+  const near = sheets.filter((sheet) => {
+    const { minX, maxX, minZ, maxZ } = sheetBounds(config, sheet);
 
-    return x + half > bounds.minX && x - half < bounds.maxX && z + half > bounds.minZ && z - half < bounds.maxZ;
+    return maxX > bounds.minX && minX < bounds.maxX && maxZ > bounds.minZ && minZ < bounds.maxZ;
   });
 
-  for (const sheet of sheets) {
+  for (const sheet of near) {
     await drawSheet(config, sheet, heights, colors);
   }
 
@@ -42,13 +43,42 @@ async function drawSheet(config: MapConfig, sheet: string, heights: Grid, colors
   const textures = new Map((await sheetTextures(await unpackSheet(config, sheet))).map((t) => [t.material, t.file]));
   const { width, height, minX, minZ, step } = heights;
 
+  /** First corners of the triangles that reach into the view; those of neighbouring sheets hardly ever do. */
+  const visible = ({ start, count }: { start: number; count: number }) => {
+    const maxX = minX + width * step;
+    const maxZ = minZ + height * step;
+    const { positions, cornerPositions } = mesh;
+    const found: number[] = [];
+
+    for (let corner = start; corner < start + count; corner += 3) {
+      const [a, b, c] = [cornerPositions[corner] * 3, cornerPositions[corner + 1] * 3, cornerPositions[corner + 2] * 3];
+
+      if (
+        Math.max(positions[a], positions[b], positions[c]) >= minX &&
+        Math.min(positions[a], positions[b], positions[c]) <= maxX &&
+        Math.max(positions[a + 2], positions[b + 2], positions[c + 2]) >= minZ &&
+        Math.min(positions[a + 2], positions[b + 2], positions[c + 2]) <= maxZ
+      ) {
+        found.push(corner);
+      }
+    }
+
+    return found;
+  };
+
   for (const group of mesh.groups) {
+    const triangles = visible(group);
+
+    if (triangles.length === 0) {
+      continue;
+    }
+
     const { data, info } = await sharp(textures.get(group.material)!, { limitInputPixels: false })
       .removeAlpha()
       .raw()
       .toBuffer({ resolveWithObject: true });
 
-    for (let corner = group.start; corner < group.start + group.count; corner += 3) {
+    for (const corner of triangles) {
       const [a, b, c] = [0, 1, 2].map((k) => {
         const position = mesh.cornerPositions[corner + k] * 3;
         const uv = mesh.cornerUvs[corner + k] * 2;

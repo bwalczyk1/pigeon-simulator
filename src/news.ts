@@ -19,6 +19,17 @@ export const introOf = ({ intro = INTRO }: News): string => intro;
  */
 export const NEWS: readonly News[] = [
   {
+    version: "0.7.0",
+    intro: "Lecimy nad morze!",
+    changes: [
+      ["🌊", "Nowa mapa: Sopot z molem i plażą. Otwiera ją 3000 punktów w rundzie w Krakowie"],
+      ["🍟", "W Sopocie jesteś mewą: szybujesz na wietrze i kradniesz gofry, lody i frytki prosto z rąk"],
+      ["🌽", "Po plaży chodzi sprzedawca kukurydzy. Jego kolby są warte najwięcej"],
+      ["🦈", "Nie siedź za długo na wodzie, bo przypłyną rekiny. Podobno przy molu pływa deska surfingowa"],
+      ["🏆", "Runda skończona przed czasem też liczy się do rekordu"],
+    ],
+  },
+  {
     version: "0.6.0",
     intro: "Gołąb ma nowe zajęcia.",
     changes: [

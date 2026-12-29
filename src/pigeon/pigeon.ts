@@ -1,10 +1,10 @@
-import { MathUtils, Quaternion, type Scene, Vector3 } from "three";
+import { type BufferGeometry, MathUtils, Quaternion, type Scene, Vector3 } from "three";
 import { CLICK, type Input, TOUCH } from "../engine/input.ts";
 import type { Collider } from "../world/collider.ts";
 import { BlobShadow } from "./blob-shadow.ts";
-import { angleTo, type FlightArea, IDLE_CONTROLS, PigeonBody, type PigeonControls } from "./pigeon-body.ts";
+import { angleTo, type FlightArea, IDLE_CONTROLS, PigeonBody, type PigeonControls, SWIMMING } from "./pigeon-body.ts";
 import { PigeonModel, type PigeonPose } from "./pigeon-model.ts";
-import { TUNING } from "./tuning.ts";
+import { PIGEON, type Species } from "./species.ts";
 
 const UP = new Vector3(0, 1, 0);
 const TAKEOFF_POSE_TIME = 0.5;
@@ -14,9 +14,9 @@ export class Pigeon {
   readonly body: PigeonBody;
   /** Interpolated between simulation steps, used for drawing. */
   readonly position = new Vector3();
-  private readonly model = new PigeonModel();
+  private readonly model: PigeonModel;
   private readonly previous = { position: new Vector3(), yaw: 0, pitch: 0, roll: 0 };
-  private readonly shadow = new BlobShadow();
+  private readonly shadow: BlobShadow;
   private readonly collider: Collider;
   private readonly tilt = new Quaternion();
   private controls: PigeonControls = IDLE_CONTROLS;
@@ -25,9 +25,12 @@ export class Pigeon {
   /** What the pigeon does on a skateboard. */
   skating: PigeonPose["skating"] = null;
 
-  constructor(scene: Scene, collider: Collider, area: FlightArea) {
+  constructor(scene: Scene, collider: Collider, area: FlightArea, species: Species = PIGEON) {
     this.collider = collider;
-    this.body = new PigeonBody(collider, area);
+    this.body = new PigeonBody(collider, area, species.tuning);
+    this.model = new PigeonModel(species.look);
+    this.model.object.scale.setScalar(species.size);
+    this.shadow = new BlobShadow(species.size);
     this.model.object.rotation.order = "YXZ";
     BlobShadow.drawAbove(this.model.object);
     scene.add(this.model.object, this.shadow.object);
@@ -110,10 +113,16 @@ export class Pigeon {
     }
   }
 
+  /** Shows stolen food in the beak; `share` is what is left of it. */
+  carry(food: BufferGeometry | null, share = 0): void {
+    this.model.carry(food, share);
+  }
+
   render(alpha: number, dt: number): void {
     const { body, previous, model } = this;
     const riding = body.mode === "riding";
-    const grounded = body.mode === "grounded" || riding;
+    const swimming = body.mode === "swimming";
+    const grounded = body.mode === "grounded" || riding || swimming;
     this.position.lerpVectors(previous.position, body.position, alpha);
     model.object.position.copy(this.position);
 
@@ -136,16 +145,17 @@ export class Pigeon {
         diving: (this.controls.dive && !this.controls.brake) || body.isLimp,
         braking: this.controls.brake && !body.isLimp,
         takingOff: this.sinceTakeoff < TAKEOFF_POSE_TIME,
-        speed: riding ? 0 : body.speed,
+        speed: riding || swimming ? 0 : body.speed,
         pitch: body.pitch,
         pecking: this.pecking,
+        swimming: swimming ? Math.min(1, body.speed / SWIMMING.speed) : null,
         skating: riding ? this.skating : null,
       },
       dt,
     );
 
     const ground = this.collider.groundBelow(this.position, BlobShadow.RANGE);
-    this.shadow.update(ground, Math.max(0, (ground?.distance ?? 0) - TUNING.radius));
+    this.shadow.update(ground, Math.max(0, (ground?.distance ?? 0) - this.body.radius));
   }
 
   private remember(): void {

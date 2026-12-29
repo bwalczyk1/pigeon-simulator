@@ -201,13 +201,40 @@ export function parseObj(bytes: Uint8Array, origin: Origin): ObjMesh {
     at++;
   }
 
-  return {
+  return gatherMaterials({
     positions: positions.trimmed(),
     uvs: uvs.trimmed(),
     cornerPositions: cornerPositions.trimmed(),
     cornerUvs: cornerUvs.trimmed(),
     groups: groups.filter((group) => group.count > 0),
-  };
+  });
+}
+
+/** Some files name the same material again and again; every group is drawn on its own, so there should be one for each. */
+function gatherMaterials(mesh: ObjMesh): ObjMesh {
+  const byMaterial = Map.groupBy(mesh.groups, ({ material }) => material);
+
+  if (byMaterial.size === mesh.groups.length) {
+    return mesh;
+  }
+
+  const cornerPositions = new Uint32Array(mesh.cornerPositions.length);
+  const cornerUvs = new Uint32Array(mesh.cornerUvs.length);
+  let at = 0;
+
+  const groups = [...byMaterial].map(([material, parts]) => {
+    const from = at;
+
+    for (const { start, count } of parts) {
+      cornerPositions.set(mesh.cornerPositions.subarray(start, start + count), at);
+      cornerUvs.set(mesh.cornerUvs.subarray(start, start + count), at);
+      at += count;
+    }
+
+    return { material, start: from, count: at - from };
+  });
+
+  return { ...mesh, cornerPositions, cornerUvs, groups };
 }
 
 /** Maps material names to texture file names. */

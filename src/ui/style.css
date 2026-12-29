@@ -732,12 +732,29 @@ button {
   cursor: progress;
 }
 
-.menu .progress {
+.menu .progress,
+.menu .goal {
   padding: 6px 12px;
   margin: 0 0 16px;
   border-radius: 10px;
   background: linear-gradient(rgb(244 116 92 / 0.55) 0 0) left / calc(var(--progress) * 100%) 100% no-repeat rgb(255 255 255 / 0.1);
   font-size: 14px;
+}
+
+/* How far a closed map still is. */
+.menu .goal {
+  margin: 8px 0 0;
+  color: #dbe2f4;
+}
+
+.menu .seasons button:disabled {
+  opacity: 0.65;
+  cursor: not-allowed;
+}
+
+.menu .opened {
+  color: #ffe27a;
+  font-weight: 700;
 }
 
 .menu details {

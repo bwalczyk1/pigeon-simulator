@@ -1,32 +1,34 @@
+import type { MapPlan } from "../maps/map-plan.ts";
+import { type Lock, PLANS } from "../maps/plans.ts";
 import { introOf, type News, NEWS } from "../news.ts";
 import type { Records } from "../records.ts";
 import { ROUND_TIME, type RoundKind } from "../round.ts";
 import type { Settings, SettingValues } from "../settings.ts";
 import { button, element } from "./elements.ts";
-import { plural } from "./texts.ts";
+import { BIRDS, plural } from "./texts.ts";
 
-const KEYBOARD: [string, string][] = [
+const keyboard = ({ name, of }: (typeof BIRDS)["gull"]): [string, string][] => [
   ["Mysz / ← → ↑ ↓", "kierunek lotu i patrzenia"],
   ["W / lewy przycisk", "machanie skrzydłami, na ziemi chodzenie"],
   ["Spacja / klik", "start z ziemi"],
   ["Q / prawy przycisk", "bomba"],
   ["S", "hamowanie i lądowanie"],
-  ["Żółty okrąg", "stań w nim, a gołąb sam się naje"],
+  ["Żółty okrąg", `stań w nim, a ${name} naje się bez klawiszy`],
   ["Shift", "nurkowanie, na ziemi bieg"],
   ["A / D", "skręt"],
-  ["V", "widok z oczu gołębia"],
+  ["V", `widok z oczu ${of}`],
   ["F", "tryb fotograficzny"],
   ["M", "dźwięk"],
   ["R / Esc", "od nowa / pauza"],
 ];
 
-const TOUCH: [string, string][] = [
+const touch = ({ name }: (typeof BIRDS)["gull"]): [string, string][] => [
   ["Przytrzymaj", "machanie skrzydłami, na ziemi chodzenie"],
   ["Przesuń", "skręt, wznoszenie i nurkowanie"],
   ["Zostaw palec z boku", "ciągły skręt"],
   ["Dotknij", "start z ziemi"],
   ["🛬", "hamowanie i lądowanie"],
-  ["Żółty okrąg", "stań w nim, a gołąb sam się naje"],
+  ["Żółty okrąg", `stań w nim, a ${name} naje się bez klawiszy`],
   ["💩", "bomba"],
   ["📷", "tryb fotograficzny"],
 ];
@@ -43,6 +45,8 @@ export interface Result {
   hits: number;
   combo: number;
   isRecord: boolean;
+  /** The map to which this round has opened the way. */
+  opened: MapPlan | null;
 }
 
 export interface MenuActions {
@@ -50,7 +54,12 @@ export interface MenuActions {
   resume(): void;
   restart(): void;
   photograph(): void;
+  /** Ends a timed round with its result, and leads to the start from anywhere else. */
   quit(): void;
+  /** Goes to another map. */
+  travel(plan: MapPlan): void;
+  /** What keeps a map closed, or null when it is open. */
+  lockOf(plan: MapPlan): Lock | null;
 }
 
 /** Everything the player sees when not flying: news, start, pause, result and settings. */
@@ -60,19 +69,24 @@ export class Menu {
   private readonly actions = element("div", "menu-actions");
   private readonly bar = element("div", "progress");
   private readonly news = element("div", "news");
-  /** Choice between the seasons, before the start only. */
-  private readonly seasons: HTMLElement;
+  /** Choices between the maps and the seasons, before the start only. */
+  private readonly choices = element("div", "choices");
+  private readonly maps = element("div", "maps");
   private readonly controls = element("ul", "controls");
   private readonly sections: HTMLElement;
   /** Buttons that need the city. */
   private flights: HTMLButtonElement[] = [];
   private readonly records: Records;
+  private readonly plan: MapPlan;
   private readonly mapName: string;
+  private readonly bird: (typeof BIRDS)["gull"];
   private readonly handlers: MenuActions;
   private progress = 0;
   private starting = true;
 
-  constructor(parent: HTMLElement, mapName: string, settings: Settings, records: Records, handlers: MenuActions) {
+  constructor(parent: HTMLElement, plan: MapPlan, mapName: string, settings: Settings, records: Records, handlers: MenuActions) {
+    this.plan = plan;
+    this.bird = BIRDS[plan.species.id];
     this.mapName = mapName;
     this.records = records;
     this.handlers = handlers;
@@ -81,13 +95,18 @@ export class Menu {
       "div",
       "",
       section("Sterowanie", this.controls, true),
-      section("Ustawienia", createSettings(settings)),
+      section("Ustawienia", createSettings(settings, plan.hasWinter)),
       section(`Co nowego w wersji ${NEWS[0].version}`, createNews(NEWS[0])),
       section("Źródła i licencje", createCredits()),
     );
 
-    this.seasons = createSeasons(settings);
-    this.root.append(this.head, this.news, this.seasons, this.actions, this.bar, this.sections);
+    this.choices.append(this.maps);
+
+    if (plan.hasWinter) {
+      this.choices.append(createSeasons(settings));
+    }
+
+    this.root.append(this.head, this.news, this.choices, this.actions, this.bar, this.sections);
 
     parent.append(this.root);
     this.usesTouch = false;
@@ -96,7 +115,7 @@ export class Menu {
 
   set usesTouch(usesTouch: boolean) {
     this.controls.replaceChildren(
-      ...(usesTouch ? TOUCH : KEYBOARD).map(([key, action]) => element("li", "", element("kbd", "", key), action)),
+      ...(usesTouch ? touch : keyboard)(this.bird).map(([key, action]) => element("li", "", element("kbd", "", key), action)),
     );
   }
 
@@ -123,7 +142,9 @@ export class Menu {
     const { points } = this.records;
     this.show("Pigeon Simulator", this.mapName, points > 0 ? `Rekord rundy: ${format(points)} pkt` : "");
     this.starting = true;
-    this.seasons.hidden = false;
+    this.choices.hidden = false;
+    // A round may have opened one of them.
+    this.maps.replaceChildren(...createMaps(this.plan, this.handlers));
 
     this.flights = [
       button(`Runda na punkty (${ROUND_TIME / 60}\u00a0min)`, () => this.handlers.play("timed"), "primary"),
@@ -135,7 +156,7 @@ export class Menu {
   }
 
   showPause(): void {
-    this.show("Pauza", "Gołąb zaczeka.");
+    this.show("Pauza", `${this.bird.Name} zaczeka.`);
 
     this.actions.replaceChildren(
       button("Wróć do gry", () => this.handlers.resume(), "primary"),
@@ -145,16 +166,31 @@ export class Menu {
     );
   }
 
-  showResult({ points, hits, combo, isRecord }: Result): void {
+  showResult({ points, hits, combo, isRecord, opened }: Result): void {
     const best = isRecord ? "Nowy rekord! 🏆" : `Rekord rundy: ${format(this.records.points)} pkt`;
     const details = `${plural(hits, "trafienie", "trafienia", "trafień")}, najdłuższa seria: ${combo}`;
-    this.show("Koniec rundy!", details, best);
+    this.show("Koniec rundy!", details, best, ...this.findGoals(points));
     this.head.insertBefore(element("strong", "result", `${format(points)} pkt`), this.head.children[1]);
 
     this.actions.replaceChildren(
-      button("Jeszcze raz", () => this.handlers.play("timed"), "primary"),
+      button("Jeszcze raz", () => this.handlers.play("timed"), opened ? "" : "primary"),
       button("Lot bez limitu czasu", () => this.handlers.play("free")),
+      button("Menu główne", () => this.handlers.quit()),
     );
+
+    if (opened) {
+      this.head.append(element("p", "opened", `${opened.icon} Nowa mapa odblokowana: ${opened.title}!`));
+      this.actions.prepend(button(`Leć na nową mapę: ${opened.title}`, () => this.handlers.travel(opened), "primary"));
+    }
+  }
+
+  /** What a round was short of to open another map. */
+  private findGoals(points: number): string[] {
+    return PLANS.flatMap((plan) => {
+      const lock = plan.unlock?.map === this.plan.id ? this.handlers.lockOf(plan) : null;
+
+      return lock ? [`🔒 ${plan.title}: zabrakło ${format(lock.needed - points)} pkt`] : [];
+    });
   }
 
   /** Share of the city that has to be there before the pigeon can fly. */
@@ -179,7 +215,7 @@ export class Menu {
     this.root.hidden = false;
     this.root.scrollTop = 0;
     this.news.hidden = true;
-    this.seasons.hidden = true;
+    this.choices.hidden = true;
     this.sections.hidden = false;
     this.head.replaceChildren(element("h1", "", title), ...lines.filter(Boolean).map((line) => element("p", "", line)));
   }
@@ -196,6 +232,38 @@ function section(title: string, content: HTMLElement, open = false): HTMLElement
 
 function createNews({ changes }: News): HTMLElement {
   return element("ul", "changes", ...changes.map(([icon, text]) => element("li", "", element("span", "icon", icon), element("span", "", text))));
+}
+
+/** Where to fly, and as whom, with what has to be done first for maps that are still closed. */
+function createMaps(current: MapPlan, { travel, lockOf }: Pick<MenuActions, "travel" | "lockOf">): HTMLElement[] {
+  const goals: HTMLElement[] = [];
+
+  const buttons = PLANS.map((plan) => {
+    const lock = lockOf(plan);
+
+    const node = button(`${lock ? "🔒" : plan.icon} ${plan.title}`, () => {
+      if (plan !== current) {
+        travel(plan);
+      }
+    });
+
+    node.setAttribute("aria-pressed", String(plan === current));
+
+    if (lock) {
+      node.disabled = true;
+      const goal = element("p", "goal", `Zdobądź ${format(lock.needed)} pkt w ${ROUND_TIME / 60}\u00a0min, aby odblokować ${plan.title}`);
+      goal.style.setProperty("--progress", String(lock.best / lock.needed));
+      goals.push(goal);
+    }
+
+    return node;
+  });
+
+  const group = element("div", "seasons", ...buttons);
+  group.setAttribute("role", "group");
+  group.setAttribute("aria-label", "Mapa");
+
+  return [group, ...goals];
 }
 
 /** Two buttons of which one is always pressed. */
@@ -216,7 +284,7 @@ function createSeasons(settings: Settings): HTMLElement {
   return group;
 }
 
-function createSettings(settings: Settings): HTMLElement {
+function createSettings(settings: Settings, hasWinter: boolean): HTMLElement {
   const quality = element("select");
 
   quality.append(
@@ -259,7 +327,7 @@ function createSettings(settings: Settings): HTMLElement {
   };
 
   const rows: [string, HTMLElement][] = [
-    ["Świąteczny wieczór", checkbox("christmas")],
+    ...(hasWinter ? [["Świąteczny wieczór", checkbox("christmas")] as [string, HTMLElement]] : []),
     ["Jakość obrazu", quality],
     ["Głośność", slider("volume", 0, 1)],
     ["Wycisz dźwięk", checkbox("muted")],
@@ -288,7 +356,7 @@ function createCredits(): HTMLElement {
       "",
       "Model 3D miasta: ",
       link("Główny Urząd Geodezji i Kartografii", "https://www.geoportal.gov.pl"),
-      " (geoportal.gov.pl), zdjęcia z 2021 r., przetworzony: wygładzone ściany, wyczyszczony bruk i ulice.",
+      " (geoportal.gov.pl), zdjęcia Krakowa z 2021 r. i Sopotu z 2024 r., przetworzony: wygładzone ściany, wyczyszczony bruk i ulice.",
     ),
     element(
       "p",
@@ -298,6 +366,6 @@ function createCredits(): HTMLElement {
       ", licencja ODbL.",
     ),
     element("p", "", "Biblioteki: three.js, three-mesh-bvh, meshoptimizer (MIT) i Basis Universal (Apache 2.0)."),
-    element("p", "", "Gołębie, ludzie, samochody i dźwięki powstają w kodzie gry. Żaden turysta nie ucierpiał."),
+    element("p", "", "Ptaki, ludzie, samochody, morze i dźwięki powstają w kodzie gry. Żaden turysta nie ucierpiał."),
   );
 }

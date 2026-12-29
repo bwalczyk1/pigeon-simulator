@@ -1,6 +1,7 @@
 import { MathUtils, type PerspectiveCamera, Vector3 } from "three";
 import { directionOf } from "../pigeon/pigeon-body.ts";
 import type { Collider } from "../world/collider.ts";
+import type { Waves } from "../world/shore.ts";
 import type { Input } from "./input.ts";
 
 const LOOK_SPEED = 0.0022;
@@ -33,6 +34,8 @@ export class PigeonCamera {
   mode: CameraMode = "third-person";
   yaw = 0;
   pitch = -0.1;
+  /** Where there is a sea, the camera stays above it. */
+  waves: Waves | null = null;
   private distance = 1.6;
   private readonly arrowSpeed = { yaw: 0, pitch: 0 };
   private readonly focus = new Vector3();
@@ -135,5 +138,14 @@ export class PigeonCamera {
     if (contact) {
       this.camera.position.addScaledVector(contact.normal, contact.depth);
     }
+
+    stayDry(this.camera.position, this.waves);
+  }
+}
+
+/** Lifts a camera out of a wave. */
+export function stayDry(position: Vector3, waves: Waves | null): void {
+  if (waves) {
+    position.y = Math.max(position.y, waves(position.x, position.z) + CLEARANCE);
   }
 }

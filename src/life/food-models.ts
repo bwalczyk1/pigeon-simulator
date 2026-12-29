@@ -1,9 +1,11 @@
 import { type BufferGeometry, Color, ExtrudeGeometry, Shape } from "three";
 import { paint } from "../engine/paint.ts";
-import { join, lump, randomFrom, ring } from "../props/parts.ts";
+import { ball, box, column, join, limb, lump, randomFrom, ring } from "../props/parts.ts";
+import { createCob } from "./corn-model.ts";
+import type { MealKind } from "./meals.ts";
 
 /** Larger than life, or nobody would see them. */
-export function createCrumbs(): BufferGeometry {
+function createCrumbs(): BufferGeometry {
   const random = randomFrom(11);
   const tints = ["#e8b765", "#d99a48", "#f4d391"];
 
@@ -18,7 +20,7 @@ export function createCrumbs(): BufferGeometry {
   );
 }
 
-export function createPretzel(): BufferGeometry {
+function createPretzel(): BufferGeometry {
   const random = randomFrom(4);
 
   const seeds = Array.from({ length: 14 }, (_, i) => {
@@ -56,7 +58,7 @@ function layer(radius: number, bottom: number, top: number, color: string, round
 }
 
 /** Half-eaten cheeseburger. */
-export function createBurger(): BufferGeometry {
+function createBurger(): BufferGeometry {
   const random = randomFrom(9);
 
   const seeds = Array.from({ length: 12 }, () => {
@@ -76,3 +78,67 @@ export function createBurger(): BufferGeometry {
     ...seeds,
   ]);
 }
+
+/** Belgian waffle, a little broken, with cream around it. */
+function createWaffle(): BufferGeometry {
+  const ribs = [-0.06, 0, 0.06].flatMap((at) => [
+    box([0.25, 0.012, 0.018], "#b87832", [0, 0.032, at]),
+    box([0.018, 0.012, 0.21], "#b87832", [at * 1.3, 0.032, 0]),
+  ]);
+
+  return join([
+    box([0.25, 0.034, 0.21], "#d9984a"),
+    ...ribs,
+    ball(0.07, "#fffaf2", [0.03, 0.06, 0.01], [1.2, 0.6, 1.1]),
+    ball(0.045, "#fffaf2", [0.05, 0.095, 0]),
+    ball(0.026, "#e23b3b", [0.045, 0.135, 0.005]),
+    ball(0.024, "#4a63c4", [-0.05, 0.055, 0.05]),
+  ]);
+}
+
+/** Cone that fell on its side, with two scoops. */
+function createIceCream(): BufferGeometry {
+  const cone = column({ bottom: 0.008, top: 0.052, height: 0.17, sides: 12 }, "#dba25a").rotateZ(-Math.PI / 2 + 0.12).translate(-0.12, 0.03, 0);
+
+  return join([
+    cone,
+    ball(0.062, "#fbe3ea", [0.07, 0.055, 0]),
+    ball(0.055, "#8a5a3c", [0.14, 0.05, 0.015]),
+    lump(0.05, "#fbe3ea", [0.1, 0.006, -0.05]).scale(1, 0.5, 1),
+  ]);
+}
+
+/** Paper cone with chips, some of which fell out. */
+function createFries(): BufferGeometry {
+  const random = randomFrom(13);
+
+  const chips = Array.from({ length: 15 }, (_, i) => {
+    const angle = (random() - 0.5) * 0.9;
+    const start = 0.02 + random() * 0.05;
+    const y = 0.018 + (i % 4) * 0.014;
+    const length = 0.09 + random() * 0.05;
+    const [x, z] = [start, (random() - 0.5) * 0.09];
+
+    return limb([x, y, z], [x + Math.cos(angle) * length, y + 0.006, z + Math.sin(angle) * length], 0.0095, i % 2 === 0 ? "#f7cf57" : "#eab53a", 4);
+  });
+
+  const paper = column({ bottom: 0.03, top: 0.075, height: 0.15, sides: 10 }, "#e5433a").rotateZ(-Math.PI / 2).translate(-0.13, 0.045, 0).scale(1, 0.75, 1);
+
+  return join([paper, ...chips]);
+}
+
+/** Cob lying in the sand. */
+const createCorn = (): BufferGeometry =>
+  createCob({ length: 0.29, radius: 0.056, rows: 11, kernels: 9, leaves: 4 })
+    .rotateZ(-Math.PI / 2)
+    .translate(-0.1, 0.055, 0);
+
+export const FOOD_MODELS: Record<MealKind, () => BufferGeometry> = {
+  crumbs: createCrumbs,
+  pretzel: createPretzel,
+  burger: createBurger,
+  waffle: createWaffle,
+  iceCream: createIceCream,
+  fries: createFries,
+  corn: createCorn,
+};

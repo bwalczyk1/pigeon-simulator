@@ -168,8 +168,10 @@ export class Marcher extends Marching {
   }
 
   /** They hold instruments, not pretzels. */
-  letGo(): boolean {
-    return false;
+  readonly snack = null;
+
+  letGo(): null {
+    return null;
   }
 
   /** Nobody interrupts a procession. */

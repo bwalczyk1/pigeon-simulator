@@ -1,10 +1,9 @@
-import { readFile, writeFile } from "node:fs/promises";
-import { join } from "node:path";
-import { krakowRynek } from "../../maps/krakow-rynek/map.config.ts";
+import { mkdir } from "node:fs/promises";
 import type { MapConfig } from "../../maps/map-config.ts";
-import type { MapManifest, SquareInfo, TileInfo } from "../../src/world/tile-format.ts";
+import { wantedMaps } from "../../maps/maps.ts";
 import { fetchSheets } from "./fetch.ts";
-import { outputDirectory, run, tileKey } from "./sheets.ts";
+import { writeManifest } from "./manifest.ts";
+import { outputDirectory, run } from "./sheets.ts";
 import { buildSquare, buildSquareTexture, writeProps } from "./square.ts";
 import { buildStreets } from "./streets.ts";
 import { buildTextures } from "./textures.ts";
@@ -19,7 +18,7 @@ async function forEachSheet(config: MapConfig, step: string, script: string): Pr
 
   const worker = async () => {
     for (let sheet = queue.shift(); sheet; sheet = queue.shift()) {
-      await run(process.execPath, [script, sheet]);
+      await run(process.execPath, [script, config.id, sheet]);
       console.log(`${step} ${sheet}: ${((performance.now() - started) / 1000).toFixed(0)} s`);
     }
   };
@@ -27,38 +26,29 @@ async function forEachSheet(config: MapConfig, step: string, script: string): Pr
   await Promise.all(Array.from({ length: PARALLEL_PROCESSES }, worker));
 }
 
-async function writeManifest(config: MapConfig, square?: SquareInfo): Promise<void> {
-  const directory = outputDirectory(config);
+async function buildMap(config: MapConfig, geometryOnly: boolean): Promise<void> {
+  await fetchSheets(config);
+  const square = config.square && (await buildSquare(config, config.square));
+  await forEachSheet(config, "top view", "tools/map/reduce-sheet.ts");
+  const { layout, shore } = await buildStreets(config, square?.space ?? null);
+  await mkdir(outputDirectory(config), { recursive: true });
+  const props = await writeProps(config, square?.props ?? null, layout);
 
-  const tiles = await Promise.all(
-    config.sheets.map(async (sheet): Promise<TileInfo> => {
-      return JSON.parse(await readFile(join(directory, tileKey(sheet), "tile.json"), "utf8"));
-    }),
-  );
+  // Tiles are cut along the outlines found above.
+  await forEachSheet(config, "tile", "tools/map/build-tile.ts");
+  await writeManifest(config, { square: square?.info, shore, props });
 
-  const manifest: MapManifest = { id: config.id, name: config.name, tileSize: config.sheetSize, tiles, square };
-  await writeFile(join(directory, "manifest.json"), JSON.stringify(manifest));
-}
-
-const geometryOnly = process.argv.includes("--geometry-only");
-
-await fetchSheets(krakowRynek);
-const square = krakowRynek.square && (await buildSquare(krakowRynek, krakowRynek.square));
-await forEachSheet(krakowRynek, "top view", "tools/map/reduce-sheet.ts");
-const streets = await buildStreets(krakowRynek, square?.space ?? null);
-
-if (square) {
-  await writeProps(krakowRynek, square.props, streets);
-}
-
-// Tiles are cut along the outlines found above.
-await forEachSheet(krakowRynek, "tile", "tools/map/build-tile.ts");
-await writeManifest(krakowRynek, square?.info);
-
-if (!geometryOnly) {
-  if (square) {
-    await buildSquareTexture(krakowRynek);
+  if (geometryOnly) {
+    return;
   }
 
-  await buildTextures(krakowRynek);
+  if (square) {
+    await buildSquareTexture(config);
+  }
+
+  await buildTextures(config);
+}
+
+for (const config of wantedMaps(process.argv)) {
+  await buildMap(config, process.argv.includes("--geometry-only"));
 }

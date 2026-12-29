@@ -1,32 +1,33 @@
 import { Color, Group, type Scene, Vector3 } from "three";
 import type { Pigeon } from "../pigeon/pigeon.ts";
 import { directionOf, type PigeonBody, type PigeonControls } from "../pigeon/pigeon-body.ts";
-import { TUNING } from "../pigeon/tuning.ts";
-import { CLOTH_HALL_FOOD } from "../props/cloth-hall.ts";
 import type { QualityLevel } from "../settings.ts";
 import type { SurfaceHit } from "../world/collider.ts";
 import type { PropLayout } from "../world/prop-layout.ts";
-import { isWinter } from "../world/season.ts";
+import { isWinter, SEASON } from "../world/season.ts";
 import type { World } from "../world/world.ts";
-import { BIRD_HEIGHT } from "./bird.ts";
 import { Bugler, BuglerStage } from "./bugler.ts";
 import { Carriages } from "./carriages.ts";
 import { Chase } from "./chase.ts";
 import { CourseRings } from "./course-rings.ts";
+import { CornSeller, findStrolls, type SellerEvent, SellerStage } from "./corn-seller.ts";
 import { Courses } from "./courses.ts";
 import { Crowd, type Pedestrian } from "./crowd.ts";
 import { Decals } from "./decals.ts";
 import { Droppings, type Impact } from "./droppings.ts";
 import { Flock, type Threat } from "./flock.ts";
 import { Ground } from "./ground.ts";
-import { litterAt, type Meal, Meals, mealSources, REACH } from "./meals.ts";
+import { Grudge } from "./grudge.ts";
+import { type Meal, type MealKind, Meals, mealSources, REACH } from "./meals.ts";
 import { PERSON_RADIUS } from "./person.ts";
-import { PRETZEL } from "./person-model.ts";
+import { SNACK_PLACE } from "./person-model.ts";
 import { Lajkonik, type Marcher, Procession, type ProcessionEvent, ProcessionStage } from "./procession.ts";
-import { type Award, COURSE, ESCAPE, MEAL, NEAR_MISS, Score, type Target } from "./score.ts";
+import { type Award, COURSE, ESCAPE, MEAL, NEAR_MISS, Score, SHARK_ESCAPE, type Target } from "./score.ts";
+import { type SharkEvent, Sharks } from "./sharks.ts";
 import { type SkateEvent, Skateboard, type Trick } from "./skateboard.ts";
 import { Snowballs } from "./snowballs.ts";
 import { Stamina } from "./stamina.ts";
+import { Surfboard, type SurfEvent, type SurfTrick } from "./surfboard.ts";
 
 const MOST_PEOPLE = 160;
 const MOST_BIRDS = 48;
@@ -43,6 +44,13 @@ const FRIGHT = 0.2;
 /** Seconds between two bites and between two droppings. */
 const BITE_TIME = 0.32;
 const DROP_TIME = 0.28;
+
+/** A gull takes food out of hands when its beak passes this close, faster than it can stand in the air. */
+const THEFT = { reach: 0.62, speed: 2.5, beak: 0.24 };
+/** Bites of stolen food are not counted one by one. */
+const LOOT_BITES = 3;
+/** Seconds until the beak is free again. */
+const SWALLOW_TIME = 1.8;
 
 /** Flying past a head faster and closer than this scares people. */
 const NEAR = { speed: 7, distance: 0.95, calm: 9 };
@@ -66,12 +74,17 @@ export type LifeEvent =
   | { type: "caught"; position: Vector3 }
   | { type: "snowball"; position: Vector3 }
   | { type: "dodged"; position: Vector3; award: Award }
-  | { type: "lostPretzel"; position: Vector3; person: Passerby }
-  | { type: "trick"; trick: Trick; position: Vector3; award: Award }
-  | Exclude<SkateEvent, { type: "trick" }>
+  | { type: "lostSnack"; kind: MealKind; position: Vector3; person: Passerby }
+  | { type: "stolen"; kind: MealKind; position: Vector3; award: Award; person: Passerby }
+  | { type: "chasedAway"; position: Vector3 }
+  | { type: "trick"; trick: Trick | SurfTrick; position: Vector3; award: Award }
+  | Exclude<SkateEvent | SurfEvent, { type: "trick" }>
+  | { type: Exclude<SharkEvent["type"], "sharkMissed">; position: Vector3 }
+  | { type: "sharkMissed"; position: Vector3; award: Award }
   | { type: "birdLeft"; position: Vector3 }
   | { type: "callStarted"; position: Vector3 }
   | ProcessionEvent
+  | SellerEvent
   | { type: "ringPassed"; index: number; position: Vector3; award: Award }
   | { type: "courseFinished"; position: Vector3; award: Award }
   | { type: "courseFailed" }
@@ -89,50 +102,67 @@ export interface Actions {
 export class Life {
   readonly crowd: Crowd;
   readonly flock: Flock;
-  readonly bugler = new Bugler();
+  readonly bugler: Bugler | null = null;
   readonly chase: Chase;
   readonly snowballs: Snowballs;
   readonly droppings: Droppings<Victim>;
   readonly score = new Score();
   readonly stamina = new Stamina();
   meals: Meals | null = null;
-  /** Known as soon as the trees below are. */
+  /** Everything from here on is known as soon as the ground below it is, if the map has it. */
   courses: Courses | null = null;
   private readonly rings = new CourseRings();
   carriages: Carriages | null = null;
-  /** Known as soon as the ground below it is, and not there in winter. */
+  /** Not there in winter. */
   skateboard: Skateboard | null = null;
+  surfboard: Surfboard | null = null;
+  sharks: Sharks | null = null;
+  seller: CornSeller | null = null;
+  private sellerStage: SellerStage | null = null;
   private readonly group = new Group();
-  private readonly stage: BuglerStage;
-  /** Known as soon as the ground on its way is. */
+  private readonly stage: BuglerStage | null = null;
   procession: Procession | null = null;
-  private readonly parade = new ProcessionStage();
+  private readonly parade: ProcessionStage | null = null;
   private readonly shadows = new Decals("shadow", MOST_PEOPLE + MOST_BIRDS + 18);
   private readonly ground: Ground;
   private readonly world: World;
   private layout: PropLayout | null = null;
+  private settled = false;
   private started = false;
   private untilBite = 0;
   private untilDrop = 0;
   private untilCrumb = 3;
   private aimAt: SurfaceHit | null = null;
+  readonly grudge: Grudge;
+  /** What the gull has in its beak, and for how many more seconds. */
+  loot: { kind: MealKind; timeLeft: number } | null = null;
 
   constructor(scene: Scene, world: World) {
     this.world = world;
     this.ground = new Ground(world.collider);
-    this.crowd = new Crowd(this.ground, MOST_PEOPLE);
-    this.flock = new Flock(this.ground, MOST_BIRDS);
+    this.crowd = new Crowd(this.ground, MOST_PEOPLE, world.plan.people);
+    this.grudge = new Grudge(this.ground);
+    this.flock = new Flock(this.ground, MOST_BIRDS, world.plan.species);
     this.chase = new Chase(this.ground);
     this.snowballs = new Snowballs(world.collider);
-    this.stage = new BuglerStage(world.collider);
-    this.droppings = new Droppings(world.collider, (point) => this.somebodyAt(point));
-    this.group.add(this.crowd.group, this.flock.group, this.stage.group, this.rings.group, this.droppings.group);
-    this.group.add(this.snowballs.group, this.parade.group, this.shadows.mesh);
+    this.droppings = new Droppings(world.collider, (point) => this.somebodyAt(point), world.plan.species.tuning.radius);
+    this.group.add(this.crowd.group, this.flock.group, this.rings.group, this.droppings.group, this.snowballs.group, this.shadows.mesh);
     scene.add(this.group);
 
-    void world.square?.layout.then((layout) => {
+    if (world.plan.attractions.includes("bugler")) {
+      this.bugler = new Bugler();
+      this.stage = new BuglerStage(world.collider);
+      this.group.add(this.stage.group);
+    }
+
+    if (world.plan.attractions.includes("procession")) {
+      this.parade = new ProcessionStage();
+      this.group.add(this.parade.group);
+    }
+
+    void world.furniture.layout.then((layout) => {
       this.layout = layout;
-      this.meals = new Meals(this.ground, mealSources(layout, CLOTH_HALL_FOOD));
+      this.meals = new Meals(this.ground, mealSources(layout, world.plan.food));
       this.group.add(this.meals.group);
     });
   }
@@ -143,11 +173,17 @@ export class Life {
     this.score.reset();
     this.stamina.reset();
     this.droppings.clear();
-    this.bugler.reset();
+    this.bugler?.reset();
     this.procession?.reset();
     this.chase.reset();
+    this.grudge.reset();
+    this.loot = null;
     this.snowballs.reset();
     this.skateboard?.reset();
+    this.surfboard?.reset();
+    this.sharks?.reset();
+    this.seller?.reset();
+    this.crowd.guests = [];
     this.courses?.reset();
     this.untilDrop = 0;
   }
@@ -166,26 +202,16 @@ export class Life {
     }
 
     const { position } = pigeon.body;
-    this.courses ??= new Courses(this.world.collider);
 
-    // Before the carriages are there, which would be found instead of the paving.
-    this.procession ??= new Procession(this.ground);
-
-    if (!this.carriages) {
-      this.carriages = new Carriages(this.world.collider, this.ground);
-      this.group.add(this.carriages.group);
-    }
-
-    if (!this.skateboard) {
-      this.skateboard = new Skateboard(this.world.collider);
-      this.skateboard.reset();
-      this.group.add(this.skateboard.group);
+    if (!this.settled) {
+      this.settled = true;
+      this.settle();
     }
 
     if (!this.started) {
       this.started = true;
-      const market = isWinter() ? this.world.square?.market : null;
-      this.crowd.attractions = market?.stalls ?? [];
+      const market = isWinter() ? this.world.furniture.market : null;
+      this.crowd.attractions = market?.stalls ?? this.world.plan.meetingPoints;
 
       if (this.meals) {
         this.meals.guests = market?.food ?? [];
@@ -196,12 +222,12 @@ export class Life {
     }
 
     const events: LifeEvent[] = [];
-    this.world.square?.market?.step(dt);
+    this.world.furniture.market?.step(dt);
     this.crowd.step(position, level.people, dt);
     this.crumble(dt);
     this.meals?.step(dt);
-    const threats: Threat[] = this.carriages.items.map(({ horses }) => ({ position: horses, radius: 2.6 }));
-    events.push(...this.carriages.step([...this.crowd.people, ...this.procession.marchers], dt).map((position): LifeEvent => ({ type: "hoof", position })));
+    const threats: Threat[] = (this.carriages?.items ?? []).map(({ horses }) => ({ position: horses, radius: 2.6 }));
+    events.push(...(this.carriages?.step(this.passersby, dt) ?? []).map((position): LifeEvent => ({ type: "hoof", position })));
 
     for (const impact of this.droppings.step(dt)) {
       threats.push({ position: impact.position, radius: 2.2 });
@@ -211,20 +237,28 @@ export class Life {
     if (actions) {
       this.score.step(dt);
       this.act(pigeon, actions, events, dt);
+
+      if (this.isThief) {
+        this.steal(pigeon, events, dt);
+      } else {
+        this.meetChild(pigeon, actions.tugging, events, dt);
+      }
+
       this.meetPeople(pigeon, events);
-      this.meetChild(pigeon, actions.tugging, events, dt);
       this.dodge(pigeon, events, dt);
       this.skate(pigeon, actions.controls, events, dt);
+      this.surf(pigeon, actions.controls, events, dt);
+      this.meetSharks(pigeon, actions, events, dt);
       this.meetBugler(pigeon, events);
       this.meetLajkonik(pigeon, events);
 
       this.flyCourse(position, events, dt);
 
-      if (this.bugler.step(dt)) {
+      if (this.bugler?.step(dt)) {
         events.push({ type: "callStarted", position: this.bugler.bell });
       }
 
-      events.push(...this.parades(position, dt));
+      events.push(...this.parades(position, dt), ...this.sells(position, dt));
     }
 
     threats.push(...this.threatsBy(pigeon));
@@ -240,18 +274,28 @@ export class Life {
     this.crowd.update(viewpoint, level.contourDistance);
     this.flock.update(viewpoint, alpha, level.contourDistance);
     this.meals?.render(viewpoint);
-    this.stage.render(this.bugler, viewpoint, level.contourDistance);
 
-    if (this.procession) {
-      this.parade.render(this.procession, this.bugler.act === "away", viewpoint, level.contourDistance);
+    if (this.bugler) {
+      this.stage?.render(this.bugler, viewpoint, level.contourDistance);
     }
 
+    if (this.procession) {
+      this.parade?.render(this.procession, this.isQuiet, viewpoint, level.contourDistance);
+    }
+
+    if (this.seller) {
+      this.sellerStage?.render(this.seller, viewpoint, level.contourDistance);
+    }
+
+    pigeon.carry(this.loot && this.meals ? this.meals.modelOf(this.loot.kind) : null, (this.loot?.timeLeft ?? 0) / SWALLOW_TIME);
     this.rings.render(this.courses, dt);
     this.carriages?.render(viewpoint, level.contourDistance);
     this.aimAt = aiming && body.mode === "flying" && this.stamina.droppings > 0 ? this.aim(pigeon) : null;
     this.droppings.render(alpha, this.aimAt);
     this.snowballs.render(alpha);
     this.skateboard?.render(alpha, !isWinter());
+    this.surfboard?.render(alpha);
+    this.sharks?.render(alpha);
     this.drawShadows(viewpoint);
   }
 
@@ -259,7 +303,7 @@ export class Life {
   mealFor({ body }: Pigeon): Meal | null {
     const { x, y, z } = body.position;
 
-    return body.mode === "grounded" ? (this.meals?.within(x, y - TUNING.radius, z, REACH) ?? null) : null;
+    return body.mode === "grounded" ? (this.meals?.within(x, y - body.radius, z, REACH) ?? null) : null;
   }
 
   private act(pigeon: Pigeon, { dropping }: Actions, events: LifeEvent[], dt: number): void {
@@ -291,17 +335,89 @@ export class Life {
     }
   }
 
+  /** Pigeons wait until something falls down, gulls do not. */
+  get isThief(): boolean {
+    return this.world.plan.species.id === "gull";
+  }
+
+  /** The nearest food in somebody's hands. */
+  nearestSnack({ x, z }: Vector3): Vector3 | null {
+    const distance = (person: Pedestrian) => Math.hypot(person.x - x, person.z - z);
+    const eaters = this.crowd.everybody.filter(({ snack, mood }) => snack && mood !== "fleeing");
+    const nearest = eaters.reduce<Pedestrian | null>((best, person) => (best && distance(best) <= distance(person) ? best : person), null);
+
+    return nearest && snackPlace(nearest);
+  }
+
+  /** Everybody on foot. */
+  private get passersby(): Passerby[] {
+    return [...this.crowd.everybody, ...(this.procession?.marchers ?? [])];
+  }
+
+  /** Whether nobody plays the trumpet. */
+  private get isQuiet(): boolean {
+    return !this.bugler || this.bugler.act === "away";
+  }
+
+  /** Brings what the map has besides people and birds. */
+  private settle(): void {
+    const { collider, plan } = this.world;
+    this.courses = new Courses(collider, plan.courses);
+
+    // Before the carriages are there, which would be found instead of the paving.
+    if (plan.attractions.includes("procession")) {
+      this.procession = new Procession(this.ground);
+    }
+
+    if (plan.attractions.includes("carriages")) {
+      this.carriages = new Carriages(collider, this.ground);
+      this.group.add(this.carriages.group);
+    }
+
+    if (plan.attractions.includes("skateboard")) {
+      this.skateboard = new Skateboard(collider);
+      this.skateboard.reset();
+      this.group.add(this.skateboard.group);
+    }
+
+    const { shore, pier } = this.world;
+
+    if (plan.attractions.includes("surfboard") && shore && pier) {
+      this.surfboard = new Surfboard(collider, shore, pier, (x, z) => shore.surfaceAt(x, z, SEASON.time.value));
+      this.group.add(this.surfboard.group);
+    }
+
+    if (plan.attractions.includes("sharks") && shore) {
+      this.sharks = new Sharks(collider, shore, (x, z) => shore.surfaceAt(x, z, SEASON.time.value));
+      this.group.add(this.sharks.group);
+    }
+
+    if (plan.attractions.includes("cornSeller") && shore) {
+      this.seller = new CornSeller(findStrolls(shore, this.ground));
+      this.sellerStage = new SellerStage();
+      this.group.add(this.sellerStage.group);
+    }
+  }
+
   /** Lajkonik does not compete with the trumpeter, and the band falls silent for him. */
   private parades(pigeon: Vector3, dt: number): ProcessionEvent[] {
-    const isQuiet = this.bugler.act === "away";
+    const { isQuiet } = this;
 
-    return this.procession!.step({ pigeon, people: this.crowd.people, carriages: this.carriages!.items, isQuiet }, dt);
+    return this.procession?.step({ pigeon, people: this.crowd.people, carriages: this.carriages?.items ?? [], isQuiet }, dt) ?? [];
+  }
+
+  private sells(player: Vector3, dt: number): SellerEvent[] {
+    const { seller } = this;
+    const events = seller?.visit(this.ground, player, dt) ?? [];
+    this.crowd.guests = seller?.isOut ? [seller] : [];
+
+    return events;
   }
 
   private somebodyAt(point: Vector3): Victim | null {
     const { bugler, procession } = this;
 
-    if (bugler.isTarget && bugler.contains(point)) {
+    if (bugler?.isTarget && bugler.contains(point)) {
       return bugler;
     }
 
@@ -322,7 +438,7 @@ export class Life {
     person?.hit();
 
     if (person && !(person instanceof Bugler) && !(person instanceof Lajkonik)) {
-      this.takePretzel(person, events);
+      this.takeSnack(person, events);
     }
 
     events.push({ type: "hit", by: "dropping", target, position, award: this.score.hit(target, height), person });
@@ -349,15 +465,15 @@ export class Life {
       return "ground";
     }
 
-    const seasonal = this.world.square?.market?.at(position.x, position.z);
+    const special = this.world.furniture.market?.at(position.x, position.z) ?? this.world.targetAt(position.x, position.z);
 
-    if (seasonal) {
-      return seasonal;
+    if (special) {
+      return special;
     }
 
     const { monument, cafeUmbrellas } = this.layout;
 
-    if (Math.hypot(position.x - monument.x, position.z - monument.z) < 4.5 && position.y > monument.y + 1.2) {
+    if (monument && Math.hypot(position.x - monument.x, position.z - monument.z) < 4.5 && position.y > monument.y + 1.2) {
       return "monument";
     }
 
@@ -371,23 +487,24 @@ export class Life {
     const { position, speed } = body;
 
     // Whoever holds the pigeon is as close as can be.
-    for (const person of body.mode === "held" ? [] : [...this.crowd.people, ...this.procession!.marchers]) {
+    for (const person of body.mode === "held" ? [] : this.passersby) {
       const dx = position.x - person.x;
       const dz = position.z - person.z;
       const distance = Math.hypot(dx, dz);
       const above = position.y - person.y;
 
-      if (distance > 1.5 || above > person.height + 1) {
+      // Somebody on a pier does not notice who flies below it.
+      if (distance > 1.5 || above > person.height + 1 || above < -body.radius) {
         continue;
       }
 
-      const reach = PERSON_RADIUS * person.size + TUNING.radius;
+      const reach = PERSON_RADIUS * person.size + body.radius;
 
-      if (distance < reach && above < person.height + TUNING.radius) {
+      if (distance < reach && above < person.height + body.radius) {
         const into = pushAway(body, person, reach);
 
         if (into > POKE) {
-          this.takePretzel(person, events);
+          this.takeSnack(person, events);
         }
 
         if (into > 2) {
@@ -408,23 +525,64 @@ export class Life {
     }
   }
 
-  /** Whoever is startled drops the pretzel, which is as good as any other food. */
-  private takePretzel(person: Passerby, events: LifeEvent[]): void {
-    if (!person.letGo()) {
+  /** Whoever is startled drops what is in the hands, which is as good as any other food. */
+  private takeSnack(person: Passerby, events: LifeEvent[]): void {
+    const kind = person.letGo();
+
+    if (!kind) {
       return;
     }
 
-    const [side, height, ahead] = PRETZEL;
-    const place = new Vector3(side, height, ahead - 0.15 - Math.random() * 0.2).multiplyScalar(person.size).applyAxisAngle(UP, person.yaw);
-    this.meals?.drop(person.x + place.x, person.y, person.z + place.z, "pretzel", place.y);
-    events.push({ type: "lostPretzel", position: new Vector3(person.x, person.y + person.height, person.z), person });
+    const place = snackPlace(person, 0.15 + Math.random() * 0.2);
+    this.meals?.drop(place.x, person.y, place.z, kind, place.y - person.y);
+    events.push({ type: "lostSnack", kind, position: new Vector3(person.x, person.y + person.height, person.z), person });
+  }
+
+  /** The gull snatches food out of hands while it flies past, and has to get away from its owner. */
+  private steal({ body }: Pigeon, events: LifeEvent[], dt: number): void {
+    const { position, speed, yaw, pitch } = body;
+
+    if (this.loot) {
+      this.loot.timeLeft -= dt;
+      this.loot = this.loot.timeLeft > 0 ? this.loot : null;
+    }
+
+    if (body.mode === "flying" && !body.stunned && speed > THEFT.speed && !this.loot) {
+      const beak = directionOf(yaw, pitch).multiplyScalar(THEFT.beak).add(position);
+      const victim = this.crowd.everybody.find((person) => person.snack && beak.distanceTo(snackPlace(person)) < THEFT.reach);
+      const kind = victim?.letGo();
+
+      if (victim && kind) {
+        this.loot = { kind, timeLeft: SWALLOW_TIME };
+        this.grudge.provoke(victim);
+        // Passing the head this close is no achievement of its own.
+        victim.calm = NEAR.calm;
+
+        for (let i = 0; i < LOOT_BITES; i++) {
+          this.stamina.eat();
+        }
+
+        const top = new Vector3(victim.x, victim.y + victim.height, victim.z);
+        events.push({ type: "stolen", kind, position: top, award: this.score.steal(kind), person: victim });
+      }
+    }
+
+    if (this.grudge.step(body, this.crowd.everybody, dt)) {
+      this.score.breakCombo();
+      events.push({ type: "chasedAway", position: position.clone() });
+    }
   }
 
   /** The trumpeter blocks the way like anybody else, but nobody else is worth as much. */
   private meetBugler({ body }: Pigeon, events: LifeEvent[]): void {
     const { bugler } = this;
+
+    if (!bugler) {
+      return;
+    }
+
     const { position } = body;
-    const reach = bugler.radius + TUNING.radius;
+    const reach = bugler.radius + body.radius;
     const above = position.y - bugler.y;
 
     if (!bugler.isOutside || above < 0 || above > bugler.height || Math.hypot(position.x - bugler.x, position.z - bugler.z) > reach) {
@@ -443,9 +601,13 @@ export class Life {
 
   /** Flying into him counts like a dropping, as with the trumpeter. */
   private meetLajkonik({ body }: Pigeon, events: LifeEvent[]): void {
-    const { isOut, leader } = this.procession!;
+    if (!this.procession) {
+      return;
+    }
+
+    const { isOut, leader } = this.procession;
     const { position } = body;
-    const reach = leader.radius + TUNING.radius;
+    const reach = leader.radius + body.radius;
     const above = position.y - leader.y;
 
     if (!isOut || leader.scale < 0.5 || above < 0 || above > leader.height || Math.hypot(position.x - leader.x, position.z - leader.z) > reach) {
@@ -476,7 +638,11 @@ export class Life {
   }
 
   private skate(pigeon: Pigeon, controls: PigeonControls, events: LifeEvent[], dt: number): void {
-    const board = this.skateboard!;
+    const board = this.skateboard;
+
+    if (!board) {
+      return;
+    }
 
     if (isWinter()) {
       board.abandon(pigeon.body);
@@ -495,6 +661,36 @@ export class Life {
     }
 
     pigeon.skating = board.isRidden ? { airborne: board.isAirborne, flipping: board.turned > 0 && board.turned < 0.85 } : null;
+  }
+
+  private surf(pigeon: Pigeon, controls: PigeonControls, events: LifeEvent[], dt: number): void {
+    const board = this.surfboard;
+
+    if (!board) {
+      return;
+    }
+
+    for (const event of board.step(pigeon.body, controls, dt)) {
+      if (event.type === "wipedOut") {
+        this.score.breakCombo();
+      }
+
+      events.push(event.type === "trick" ? { ...event, award: this.score.trick(event.trick) } : event);
+    }
+
+    pigeon.skating = board.isRidden ? { airborne: board.isAirborne, flipping: false } : null;
+  }
+
+  /** Whoever sits on the water for too long is something to eat. */
+  private meetSharks({ body }: Pigeon, { controls, tugging }: Actions, events: LifeEvent[], dt: number): void {
+    for (const { type, position } of this.sharks?.step(body, { view: controls.aimYaw, isTugging: tugging }, dt) ?? []) {
+      if (type === "sharkBit") {
+        this.score.breakCombo();
+        this.stamina.tire(FRIGHT);
+      }
+
+      events.push(type === "sharkMissed" ? { type, position, award: this.score.add(SHARK_ESCAPE) } : { type, position });
+    }
   }
 
   /** Where there is snow, children make balls of it. */
@@ -535,7 +731,7 @@ export class Life {
     const own = mode === "flying" ? (speed > 4.5 ? 1.4 + speed * 0.16 : 0) : speed > 1.6 ? 0.9 : 0;
     const threats: Threat[] = own > 0 ? [{ position, radius: own }] : [];
 
-    for (const { mood, x, y, z } of this.crowd.people) {
+    for (const { mood, x, y, z } of this.crowd.everybody) {
       if (mood === "fleeing" || mood === "chasing") {
         threats.push({ position: { x, y, z }, radius: 1.4 });
       }
@@ -552,14 +748,14 @@ export class Life {
       return;
     }
 
-    const snackers = this.crowd.people.filter(({ kind, mood }) => kind === "snacker" && mood !== "shocked");
+    const snackers = this.crowd.people.filter(({ snack, mood }) => snack && mood !== "shocked");
     const [shortest, longest] = CRUMBLE_TIME;
     this.untilCrumb = (shortest + Math.random() * (longest - shortest)) / Math.max(1, snackers.length * 0.35);
     const person = snackers[Math.floor(Math.random() * snackers.length)];
 
     if (person) {
       const ahead = directionOf(person.yaw + (Math.random() - 0.5), 0).multiplyScalar(0.55);
-      this.meals.drop(person.x + ahead.x, person.y, person.z + ahead.z, litterAt(person.x, person.z));
+      this.meals.drop(person.x + ahead.x, person.y, person.z + ahead.z, this.world.plan.litterAt(person.x, person.z));
     }
   }
 
@@ -572,7 +768,7 @@ export class Life {
   private drawShadows(viewpoint: Vector3): void {
     let count = 0;
 
-    for (const { x, y, z, size } of this.crowd.people) {
+    for (const { x, y, z, size } of this.crowd.everybody) {
       this.shadows.set(count++, { position: new Vector3(x, y, z), radius: 0.42 * size, color: SHADOW });
     }
 
@@ -580,8 +776,8 @@ export class Life {
       // Birds in the air are too high for a shadow that would help anybody.
       if (!bird.isAirborne && bird.position.distanceTo(viewpoint) < BIRD_SHADOW_RANGE) {
         const position = bird.position.clone();
-        position.y -= BIRD_HEIGHT;
-        this.shadows.set(count++, { position, radius: 0.17, color: SHADOW });
+        position.y -= bird.height;
+        this.shadows.set(count++, { position, radius: 0.17 * bird.size, color: SHADOW });
       }
     }
 
@@ -597,6 +793,13 @@ export class Life {
 
     this.shadows.count = count;
   }
+}
+
+/** Where somebody holds food, or `further` in front of that. */
+function snackPlace({ x, y, z, yaw, size }: Pick<Passerby, "x" | "y" | "z" | "yaw" | "size">, further = 0): Vector3 {
+  const [side, height, ahead] = SNACK_PLACE;
+
+  return new Vector3(side, height, ahead - further).multiplyScalar(size).applyAxisAngle(UP, yaw).add({ x, y, z } as Vector3);
 }
 
 /** Keeps the pigeon at a distance from somebody and returns how fast it came. */

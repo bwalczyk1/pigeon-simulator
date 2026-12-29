@@ -313,19 +313,23 @@ export async function saveOpenSpace(config: MapConfig, name: SpaceName, space: O
   await mkdir(directory, { recursive: true });
 
   for (const field of ["inside", "ground"] as const) {
-    const { buffer, byteOffset, byteLength } = space[field].data;
-    await writeFile(join(directory, `${field}.f32`), new Uint8Array(buffer, byteOffset, byteLength));
+    await saveField(config, name, field, space[field]);
   }
 }
 
+export async function saveField(config: MapConfig, name: SpaceName, field: string, { data }: Grid): Promise<void> {
+  const bytes = new Uint8Array(data.buffer, data.byteOffset, data.byteLength);
+  await writeFile(join(workDirectory(config, name), `${field}.f32`), bytes);
+}
+
 /** `bounds` have to be the ones it was saved with. */
+export async function loadField(config: MapConfig, name: SpaceName, field: string, bounds: Bounds): Promise<Grid> {
+  const bytes = await readFile(join(workDirectory(config, name), `${field}.f32`));
+  const data = new Float32Array(bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength));
+
+  return new Grid(Grid.covering(bounds, FIELD_STEP), data);
+}
+
 export async function loadOpenSpace(config: MapConfig, name: SpaceName, bounds: Bounds): Promise<OpenSpace> {
-  const load = async (field: string) => {
-    const bytes = await readFile(join(workDirectory(config, name), `${field}.f32`));
-    const data = new Float32Array(bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength));
-
-    return new Grid(Grid.covering(bounds, FIELD_STEP), data);
-  };
-
-  return { inside: await load("inside"), ground: await load("ground") };
+  return { inside: await loadField(config, name, "inside", bounds), ground: await loadField(config, name, "ground", bounds) };
 }

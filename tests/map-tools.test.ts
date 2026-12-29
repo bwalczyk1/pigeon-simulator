@@ -1,18 +1,18 @@
 import { describe, expect, it } from "vitest";
-import { PL2000_ZONE_7, project } from "../tools/map/coordinates.ts";
+import { pl2000, project } from "../tools/map/coordinates.ts";
 import { parseMtl, parseObj } from "../tools/map/obj.ts";
 
 const encode = (text: string) => new TextEncoder().encode(text);
 
 describe("project", () => {
   it("places the central meridian at the false easting", () => {
-    const { e } = project(50, 21, PL2000_ZONE_7);
+    const { e } = project(50, 21, pl2000(7));
 
     expect(e).toBeCloseTo(7500000, 6);
   });
 
   it("puts the Town Hall Tower inside its mesh sheet", () => {
-    const { e, n } = project(50.0614744, 19.9364146, PL2000_ZONE_7);
+    const { e, n } = project(50.0614744, 19.9364146, pl2000(7));
 
     expect(Math.floor(e / 200) * 2).toBe(74238);
     expect(n).toBeGreaterThan(5547780);
@@ -20,8 +20,8 @@ describe("project", () => {
   });
 
   it("measures one arc minute of latitude as about 1853 m", () => {
-    const south = project(50, 20, PL2000_ZONE_7);
-    const north = project(50 + 1 / 60, 20, PL2000_ZONE_7);
+    const south = project(50, 20, pl2000(7));
+    const north = project(50 + 1 / 60, 20, pl2000(7));
 
     expect(north.n - south.n).toBeGreaterThan(1850);
     expect(north.n - south.n).toBeLessThan(1857);
@@ -73,6 +73,20 @@ describe("parseObj", () => {
 
     expect([...mesh.cornerPositions]).toEqual([0, 1, 2, 0, 1, 2, 0, 2, 3]);
     expect([...mesh.cornerUvs]).toEqual([0, 1, 0, 0, 1, 0, 0, 0, 1]);
+  });
+});
+
+describe("parseObj with a material that is named more than once", () => {
+  it("puts everything with the same picture into one group", () => {
+    const faces = ["usemtl a", "f 1/1 2/1 3/1", "usemtl b", "f 2/1 3/1 4/1", "usemtl a", "f 3/1 4/1 1/1"];
+    const mesh = parseObj(encode(["v 0 0 0", "v 1 0 0", "v 1 1 0", "v 0 1 0", "vt 0 0", ...faces].join("\n")), { e: 0, n: 0, h: 0 });
+
+    expect(mesh.groups).toEqual([
+      { material: "a", start: 0, count: 6 },
+      { material: "b", start: 6, count: 3 },
+    ]);
+
+    expect([...mesh.cornerPositions]).toEqual([0, 1, 2, 2, 3, 0, 1, 2, 3]);
   });
 });
 

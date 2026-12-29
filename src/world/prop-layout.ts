@@ -17,8 +17,8 @@ export interface PropLayout {
   bollards: Place[];
   walls: { points: [x: number, z: number][]; y: number; height: number }[];
   /** Faces its local z axis. */
-  monument: Turned;
-  fountain: Turned & { size: number };
+  monument: Turned | null;
+  fountain: (Turned & { size: number }) | null;
 }
 
 export interface Place {

@@ -32,6 +32,8 @@ const DROP = 0.12;
 const STEEPEST = 0.6;
 /** Running into something faster than this throws the pigeon off. */
 const CRASH = 4.6;
+/** Metres below the board in which there is some ground everywhere, except inside of scanned trees. */
+const DEPTHS = 60;
 
 /**
  * Jumping down from something, the board turns over once below the feet: the least metres to fall, the seconds before it
@@ -310,6 +312,13 @@ export class Skateboard {
     const movement = heading.clone().multiplyScalar(this.speed * dt).setY(this.climb * dt);
     const touched = this.collider.moveSphere(center, movement, RADIUS);
     let impact = 0;
+
+    // They are hollow, and the board is small enough to get in, so what has no ground is as solid as a wall.
+    if (!this.collider.groundBelow(center, DEPTHS)) {
+      center.copy(this.previous.position).setY(this.previous.position.y + LIFTED);
+      impact = Math.abs(this.speed);
+      this.climb = 0;
+    }
 
     for (const normal of touched) {
       const into = -normal.dot(heading) * this.speed;

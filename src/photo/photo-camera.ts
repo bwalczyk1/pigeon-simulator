@@ -1,7 +1,9 @@
 import { MathUtils, type PerspectiveCamera, Vector3 } from "three";
 import type { Input } from "../engine/input.ts";
+import { stayDry } from "../engine/pigeon-camera.ts";
 import { directionOf } from "../pigeon/pigeon-body.ts";
 import type { Collider } from "../world/collider.ts";
+import type { Waves } from "../world/shore.ts";
 
 const UP = new Vector3(0, 1, 0);
 
@@ -23,6 +25,8 @@ export class PhotoCamera {
   zoom = 1;
   /** Degrees. */
   tilt = 0;
+  /** Where there is a sea, the camera stays above it. */
+  waves: Waves | null = null;
   private yaw = 0;
   private pitch = 0;
   private fieldOfView = 62;
@@ -71,6 +75,7 @@ export class PhotoCamera {
     const pivot = this.reach(this.subject, this.offset);
     const backwards = directionOf(this.yaw, this.pitch).negate();
     camera.position.copy(this.reach(pivot, backwards.multiplyScalar(this.distance)));
+    stayDry(camera.position, this.waves);
     camera.rotation.set(this.pitch, this.yaw, MathUtils.degToRad(this.tilt), "YXZ");
     camera.fov = MathUtils.radToDeg(Math.atan(Math.tan(MathUtils.degToRad(this.fieldOfView) / 2) / this.zoom)) * 2;
     camera.updateProjectionMatrix();

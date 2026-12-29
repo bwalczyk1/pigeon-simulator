@@ -1,4 +1,6 @@
+import type { MealKind } from "./meals.ts";
 import type { Trick } from "./skateboard.ts";
+import type { SurfTrick } from "./surfboard.ts";
 
 /** Seconds within which another hit raises the multiplier. */
 export const COMBO_TIME = 12;
@@ -6,7 +8,7 @@ const HIGHEST_MULTIPLIER = 5;
 /** Extra points per metre of height. */
 const HEIGHT_BONUS = 2;
 
-export type Target = "bugler" | "lajkonik" | "carriage" | "christmasTree" | "stall" | "person" | "dirtyPerson" | "car" | "monument" | "table" | "ground";
+export type Target = "bugler" | "lajkonik" | "carriage" | "christmasTree" | "stall" | "kiosk" | "parasol" | "person" | "dirtyPerson" | "car" | "monument" | "table" | "ground";
 
 const VALUES: Record<Target, number> = {
   bugler: 1000,
@@ -14,6 +16,8 @@ const VALUES: Record<Target, number> = {
   carriage: 70,
   christmasTree: 120,
   stall: 50,
+  kiosk: 60,
+  parasol: 40,
   person: 100,
   dirtyPerson: 50,
   car: 30,
@@ -25,11 +29,27 @@ const VALUES: Record<Target, number> = {
 export const NEAR_MISS = 15;
 /** For taking off right in front of the hands of a child. */
 export const ESCAPE = 30;
+/** For leaving the water when a shark is on its way. */
+export const SHARK_ESCAPE = 50;
 export const MEAL = 5;
-/** What can be done with the skateboard. */
-export const TRICKS: Record<Trick, number> = { bench: 40, fountain: 40, hop: 60, down: 20, kickflip: 100, carriage: 500 };
+/** For food out of somebody's hands; corn is only there now and then. */
+const THEFT = 80;
+const RARE_THEFT: Partial<Record<MealKind, number>> = { corn: 150 };
+/** What can be done with the skateboard and the surfboard. */
+export const TRICKS: Record<Trick | SurfTrick, number> = {
+  bench: 40,
+  fountain: 40,
+  hop: 60,
+  down: 20,
+  kickflip: 100,
+  carriage: 500,
+  wave: 50,
+  spin: 120,
+  slalom: 70,
+  under: 90,
+};
 /** A flip counts twice in a row of hits and tricks. */
-const STEPS: Partial<Record<Trick, number>> = { kickflip: 2 };
+const STEPS: Partial<Record<Trick | SurfTrick, number>> = { kickflip: 2, spin: 2 };
 
 export interface Award {
   points: number;
@@ -88,9 +108,14 @@ export class Score {
     return this.chain(value + Math.round(Math.max(0, height)) * HEIGHT_BONUS);
   }
 
-  /** Counts something done with the skateboard, which belongs to the same row as the hits. */
-  trick(trick: Trick): Award {
+  /** Counts something done with a board, which belongs to the same row as the hits. */
+  trick(trick: Trick | SurfTrick): Award {
     return this.chain(TRICKS[trick], STEPS[trick]);
+  }
+
+  /** Counts food taken out of somebody's hands, which belongs to the same row, too. */
+  steal(kind: MealKind): Award {
+    return this.chain(RARE_THEFT[kind] ?? THEFT);
   }
 
   /** Makes the row longer and multiplies the points with it. */

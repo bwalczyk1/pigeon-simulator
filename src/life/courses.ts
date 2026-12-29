@@ -16,17 +16,8 @@ const AFTER_SUCCESS = 45;
 /** Longer jumps than this within a step are no flight. */
 const JUMP = 3;
 
-type Spot = [x: number, z: number];
-
-/** Above groups of trees in the Planty park, from the first ring to the last one. */
-const COURSES: Spot[][] = [
-  // North-west, along Podwale and Dunajewskiego streets.
-  [[-262, -208], [-252, -230], [-238, -254], [-226, -279], [-208, -300], [-190, -320], [-168, -334], [-146, -342]],
-  // South-west, below the university and Franciszkańska street.
-  [[-262, 172], [-240, 190], [-216, 208], [-204, 234], [-213, 262], [-234, 284], [-240, 311], [-220, 332], [-196, 344]],
-  // South-east, from Sienna street towards Wawel.
-  [[404, 108], [380, 124], [356, 141], [334, 158], [312, 174], [292, 192], [272, 212], [254, 234], [238, 257], [226, 283]],
-];
+/** Place of a ring; its height follows from the trees below. */
+export type CourseSpot = [x: number, z: number];
 
 export interface Ring {
   position: Vector3;
@@ -43,7 +34,7 @@ export type CourseEvent =
 const APPROACH = 60;
 
 /** Height of the trees around a place and half the way to its neighbours. */
-function highest(collider: Collider, [x, z]: Spot, neighbours: Spot[]): number {
+function highest(collider: Collider, [x, z]: CourseSpot, neighbours: CourseSpot[]): number {
   let height = -Infinity;
 
   const measure = (px: number, pz: number) => {
@@ -64,14 +55,14 @@ function highest(collider: Collider, [x, z]: Spot, neighbours: Spot[]): number {
 }
 
 /** Where the way to the first ring begins; half of it is looked at. */
-function before([[x, z], [nextX, nextZ]]: Spot[]): Spot {
+function before([[x, z], [nextX, nextZ]]: CourseSpot[]): CourseSpot {
   const length = Math.hypot(nextX - x, nextZ - z);
 
   return [x - ((nextX - x) / length) * APPROACH, z - ((nextZ - z) / length) * APPROACH];
 }
 
 /** Puts rings into the air so that nothing stands between them. Needs the collisions of the whole map. */
-export function createRings(collider: Collider, spots: Spot[]): Ring[] {
+export function createRings(collider: Collider, spots: CourseSpot[]): Ring[] {
   const positions = spots.map((spot, i) => {
     const neighbours = [spots[i - 1] ?? before(spots), spots[i + 1]].filter(Boolean);
 
@@ -166,8 +157,8 @@ export class Courses {
   readonly items: Course[];
   private readonly last = new Vector3();
 
-  constructor(collider: Collider) {
-    this.items = COURSES.map((spots) => new Course(createRings(collider, spots)));
+  constructor(collider: Collider, courses: readonly CourseSpot[][]) {
+    this.items = courses.map((spots) => new Course(createRings(collider, spots)));
   }
 
   get running(): Course | null {

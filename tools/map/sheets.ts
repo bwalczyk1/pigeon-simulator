@@ -5,27 +5,51 @@ import { join } from "node:path";
 import { promisify } from "node:util";
 import type { MapConfig } from "../../maps/map-config.ts";
 import { type ObjMesh, parseMtl, parseObj } from "./obj.ts";
+import type { Bounds } from "./open-space.ts";
 
 export const run = promisify(execFile);
 
-/** "7125_74238_55478" -> "74238_55478" */
+/** Column and row of a sheet: "7125_74238_55478" -> "74238_55478", "116273_Tile-154-52-1-1" -> "154_52" */
 export function tileKey(sheet: string): string {
-  return sheet.slice(sheet.indexOf("_") + 1);
+  const [, column, row] = /^\d+_(?:Tile-)?(\d+)[_-](\d+)/.exec(sheet) ?? [];
+
+  if (!row) {
+    throw new Error(`"${sheet}" is not the id of a sheet`);
+  }
+
+  return `${column}_${row}`;
+}
+
+/**
+ * The part of the map that belongs to a tile, in game space. Its sides are whole metres, so that the grids of all tiles
+ * fit together, whatever the size of the sheets is.
+ */
+export function tileBounds({ grid, origin }: MapConfig, key: string): Bounds {
+  const [column, row] = key.split("_").map(Number);
+  const west = grid.start.e + column * grid.step.e - origin.e;
+  const south = origin.n - grid.start.n - row * grid.step.n;
+
+  return {
+    minX: Math.round(west),
+    maxX: Math.round(west + grid.size.e),
+    minZ: Math.round(south - grid.size.n),
+    maxZ: Math.round(south),
+  };
 }
 
 /** Middle of a tile in game space. */
 export function tileCenter(config: MapConfig, key: string): { x: number; z: number } {
-  const [e, n] = key.split("_").map((part) => Number(part) * 100);
-  const half = config.sheetSize / 2;
+  const { minX, maxX, minZ, maxZ } = tileBounds(config, key);
 
-  return { x: e + half - config.origin.e, z: config.origin.n - (n + half) };
+  return { x: (minX + maxX) / 2, z: (minZ + maxZ) / 2 };
 }
 
-export function tileBounds(config: MapConfig, key: string) {
-  const { x, z } = tileCenter(config, key);
-  const half = config.sheetSize / 2;
+/** Everything a sheet may cover, which is more than its tile where the grid of the sheets is turned. */
+export function sheetBounds(config: MapConfig, sheet: string): Bounds {
+  const { minX, maxX, minZ, maxZ } = tileBounds(config, tileKey(sheet));
+  const { overhang } = config.grid;
 
-  return { minX: x - half, maxX: x + half, minZ: z - half, maxZ: z + half };
+  return { minX: minX - overhang, maxX: maxX + overhang, minZ: minZ - overhang, maxZ: maxZ + overhang };
 }
 
 export function outputDirectory(config: MapConfig): string {

@@ -9,13 +9,13 @@ export interface TransverseMercator {
   falseNorthing: number;
 }
 
-/** PL-2000 zone 7 (EPSG:2178), the coordinate system of the Kraków mesh sheets. */
-export const PL2000_ZONE_7: TransverseMercator = {
-  centralMeridian: 21,
+/** PL-2000 (EPSG:2176 to 2179), the coordinate system of all mesh sheets; Kraków lies in zone 7, the Tricity in zone 6. */
+export const pl2000 = (zone: number): TransverseMercator => ({
+  centralMeridian: zone * 3,
   scale: 0.999923,
-  falseEasting: 7500000,
+  falseEasting: zone * 1_000_000 + 500_000,
   falseNorthing: 0,
-};
+});
 
 /** Projects WGS84/ETRS89 degrees to metres; sub-centimetre accurate within a zone. */
 export function project(lat: number, lon: number, crs: TransverseMercator): { e: number; n: number } {

@@ -7,45 +7,17 @@
  * The tab has to be visible to measure, because hidden ones draw no frames.
  */
 import { Vector3 } from "three";
-import type { Game } from "../src/game.ts";
 import type { Meal } from "../src/life/meals.ts";
 import { CHILD_SIZE } from "../src/life/person.ts";
 import { passageWays } from "../src/props/passages.ts";
 import { BASIN_PLACE } from "../src/props/szczepanski-square.ts";
 import { ROUND_TIME } from "../src/round.ts";
 import type { PropLayout } from "../src/world/prop-layout.ts";
+import { expect, game, heightAt, land, type Result, run, start, wait } from "./browser-game.ts";
+import { SOPOT_CHECKS } from "./sopot-checks.ts";
 
-const game = (globalThis as unknown as { game: Game }).game;
 const { pigeon, view, life, world, input } = game;
 const { body } = pigeon;
-
-interface Result {
-  name: string;
-  ok: boolean;
-  detail: string;
-}
-
-const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
-
-/** Puts the pigeon into the air and looks in a direction. */
-function start(x: number, y: number, z: number, yaw = 0, speed = 0): void {
-  game.restart();
-  body.place(new Vector3(x, y, z), yaw);
-  body.velocity.set(-Math.sin(yaw) * speed, 0, -Math.cos(yaw) * speed);
-  view.yaw = yaw;
-  view.pitch = -0.1;
-}
-
-/** Sinks with the brakes on until something stops the pigeon. */
-function land(x: number, y: number, z: number): boolean {
-  start(x, y, z);
-
-  for (let i = 0; i < 80 && body.mode === "flying"; i++) {
-    game.simulate(0.1, "KeyS");
-  }
-
-  return body.mode === "grounded";
-}
 
 function touch(type: "touchstart" | "touchmove" | "touchend", x: number, y: number): void {
   const target = game.renderer.domElement;
@@ -55,16 +27,12 @@ function touch(type: "touchstart" | "touchmove" | "touchend", x: number, y: numb
   target.dispatchEvent(new TouchEvent(type, init));
 }
 
-/** Lets the game run and draw, no matter whether the browser draws this tab right now. */
-function run(seconds: number): void {
-  game.simulate(seconds);
-  game.render(1, 1 / 60);
-}
-
-/** One that nobody has eaten from; new ones appear after a while. */
+/** One below the open sky that nobody has eaten from; new ones appear after a while. */
 function wholePretzel(): Meal {
+  const isOutside = ({ x, y, z }: Meal) => !world.collider.raycast(new Vector3(x, y + 0.2, z), new Vector3(0, 1, 0), 8);
+
   for (let i = 0; i < 40; i++) {
-    const meal = life.meals!.items.find(({ kind, bites }) => kind === "pretzel" && bites === 4);
+    const meal = life.meals!.items.find((item) => item.kind === "pretzel" && item.bites === 4 && isOutside(item));
 
     if (meal) {
       return meal;
@@ -76,10 +44,27 @@ function wholePretzel(): Meal {
   throw new Error("no pretzel");
 }
 
-/** Highest point of the map below a place, not counting trees and the like. */
-const heightAt = (x: number, z: number) => world.collider.groundBelow(new Vector3(x, 150, z), 300)?.point.y ?? NaN;
+/** Plays without any record, and leaves the one of the player as it was. */
+function withoutRecord<T>(play: () => T): T {
+  const key = "pigeon-simulator.records";
+  const saved = { text: localStorage.getItem(key), points: game.records.points, combo: game.records.combo };
+  Object.assign(game.records, { points: 0, combo: 0 });
+  game.records.submit({ points: 0, combo: 0 });
 
-/** Names start with the stage, whose rows in docs/verification.md they cover. */
+  try {
+    return play();
+  } finally {
+    game.quit();
+    localStorage.removeItem(key);
+    Object.assign(game.records, { points: saved.points, combo: saved.combo });
+
+    if (saved.text !== null) {
+      localStorage.setItem(key, saved.text);
+    }
+  }
+}
+
+/** Those of the map of Kraków. Names start with the stage, whose rows in docs/verification.md they cover. */
 const CHECKS: Record<string, (layout: PropLayout) => string | Promise<string>> = {
   "1 menu starts, pauses and keeps the course"() {
     game.restart();
@@ -182,7 +167,7 @@ const CHECKS: Record<string, (layout: PropLayout) => string | Promise<string>> =
 
   "5 the pigeon lands on every kind of model"(layout) {
     const { monument, lamps, cafeUmbrellas, trees, flowerTents, benches, cars, pretzelCarts } = layout;
-    const targets = { monument, lamp: lamps[3], umbrella: cafeUmbrellas[5], tree: trees[2], tent: flowerTents[1], bench: benches[1] };
+    const targets = { monument: monument!, lamp: lamps[3], umbrella: cafeUmbrellas[5], tree: trees[2], tent: flowerTents[1], bench: benches[1] };
     const failed: string[] = [];
 
     for (const [name, at] of Object.entries({ ...targets, cart: pretzelCarts[0], car: cars[20] })) {
@@ -437,7 +422,8 @@ const CHECKS: Record<string, (layout: PropLayout) => string | Promise<string>> =
   },
 
   "6 the trumpeter plays, is hit by a dropping and by the pigeon"() {
-    const { bugler, score } = life;
+    const { score } = life;
+    const bugler = life.bugler!;
     const results: string[] = [];
 
     for (const way of ["dropping", "pigeon"]) {
@@ -558,11 +544,29 @@ const CHECKS: Record<string, (layout: PropLayout) => string | Promise<string>> =
 
   "6 the flock takes off when the pigeon rushes in"() {
     start(75, 40, 25);
-    game.simulate(1);
-    const company = life.flock.companies.find(({ birds }) => birds.every(({ isFlying }) => !isFlying));
-    expect(company !== undefined, "no group on the ground");
+    const west = new Vector3(-1, 0, 0);
+
+    /** A group on the ground with nothing between it and the pigeon. */
+    const find = () =>
+      life.flock.companies.find(({ birds }) => {
+        const { x, y, z } = birds[0].position;
+
+        return birds.every(({ isFlying }) => !isFlying) && [0.3, 1, 1.7].every((up) => !world.collider.raycast(new Vector3(x + 5.5, y + up, z), west, 5.5));
+      });
+
+    for (let i = 0; i < 60 && !find(); i++) {
+      game.simulate(1);
+      body.place(new Vector3(75, 40, 25), 0);
+    }
+
+    const company = find();
+    expect(company !== undefined, "no group on open ground");
     const { x, y, z } = company!.birds[0].position;
-    start(x + 5, y + 1.6, z, Math.PI / 2, 12);
+    // Without a new start, after which the birds would be somewhere else.
+    body.place(new Vector3(x + 5, y + 1.6, z), Math.PI / 2);
+    body.velocity.set(-12, 0, 0);
+    view.yaw = Math.PI / 2;
+    view.pitch = -0.1;
     game.simulate(1, "KeyW");
     const flying = company!.birds.filter(({ isFlying }) => isFlying).length;
     expect(flying === company!.birds.length, `${flying} fly`);
@@ -617,7 +621,7 @@ const CHECKS: Record<string, (layout: PropLayout) => string | Promise<string>> =
   "6g the Christmas market is there in winter only"() {
     const { settings } = game;
     const chosen = settings.get("christmas");
-    const market = world.square!.market!;
+    const market = world.furniture.market!;
     const [stall] = market.stalls;
 
     try {
@@ -680,6 +684,9 @@ const CHECKS: Record<string, (layout: PropLayout) => string | Promise<string>> =
 
       const [bench] = layout.benches.filter(({ x, z }) => Math.hypot(x + 157.9, z + 239.4) < 0.5);
       let height = 0;
+      // A tree stands on the straight way from the fountain to the bench.
+      ride(-160, -249, isAt(-160, -249, 1.2));
+      ride(-151.5, -246.5, isAt(-151.5, -246.5, 1.2));
 
       // Somebody may walk in the way.
       for (let tries = 0; tries < 4 && height < 0.4; tries++) {
@@ -827,10 +834,11 @@ const CHECKS: Record<string, (layout: PropLayout) => string | Promise<string>> =
       game.simulate(0.25);
 
       for (const { x, y, z } of procession.isOut ? [leader, ...procession.marchers] : []) {
-        const hit = world.collider.raycast(new Vector3(x, y + 2.7, z), new Vector3(0, -1, 0), 5);
+        // Splinters of the scan are thinner than the distance between these places.
+        const found = [-0.15, 0, 0.15].map((aside) => world.collider.raycast(new Vector3(x + aside, y + 2.7, z + aside), new Vector3(0, -1, 0), 5)?.kind);
 
-        if (hit?.kind !== "ground" && hit?.kind !== "carriage") {
-          blocked.push(`${hit?.kind} at ${x.toFixed(0)}, ${z.toFixed(0)}`);
+        if (found.every((kind) => kind !== "ground" && kind !== "carriage")) {
+          blocked.push(`${found[1]} at ${x.toFixed(0)}, ${z.toFixed(0)}`);
         }
       }
     }
@@ -946,22 +954,88 @@ const CHECKS: Record<string, (layout: PropLayout) => string | Promise<string>> =
   },
 
   "7 a round ends with a result and a record"() {
-    const saved = { points: game.records.points, combo: game.records.combo };
-    game.records.points = 0;
-    game.play("timed");
-    life.score.hit("person", 10);
-    game.simulate(ROUND_TIME - 1);
-    expect(game.playing, "ended too early");
-    game.simulate(1.1);
-    const text = document.querySelector(".menu")!.textContent!;
-    const best = game.records.points;
-    // Playing by itself must not leave a record behind.
-    Object.assign(game.records, saved);
-    game.records.submit({ points: 0, combo: 0 });
-    expect(game.mode === "finished" && text.includes("Koniec rundy") && text.includes("Nowy rekord"), `${game.mode}: ${text.slice(0, 60)}`);
-    expect(best >= 120, `record ${best}`);
+    return withoutRecord(() => {
+      game.play("timed");
+      life.score.hit("person", 10);
+      game.simulate(ROUND_TIME - 1);
+      expect(game.playing, "ended too early");
+      game.simulate(1.1);
+      const text = document.querySelector(".menu")!.textContent!;
+      const { points } = game.records;
+      expect(game.mode === "finished" && text.includes("Koniec rundy") && text.includes("Nowy rekord"), `${game.mode}: ${text.slice(0, 60)}`);
+      expect(points >= 120, `record ${points}`);
 
-    return `${best} points after ${ROUND_TIME} s`;
+      return `${points} points after ${ROUND_TIME} s`;
+    });
+  },
+
+  "7 a round that the player ends early counts, too"() {
+    const menu = document.querySelector(".menu")!;
+
+    const click = (label: string) => {
+      const node = [...menu.querySelectorAll<HTMLButtonElement>(".menu-actions button")].find(({ textContent }) => textContent === label);
+      expect(node !== undefined, `no button "${label}" in ${menu.textContent!.slice(0, 80)}`);
+      node!.click();
+    };
+
+    const fly = (kind: "timed" | "free", points: number) => {
+      game.play(kind);
+      game.simulate(3);
+      life.score.points = points;
+      game.pause();
+    };
+
+    return withoutRecord(() => {
+      fly("timed", 700);
+      click("Zakończ");
+      expect(game.mode === "finished" && /Koniec rundy!700 pkt.*Nowy rekord/.test(menu.textContent!), `${game.mode}: ${menu.textContent!.slice(0, 80)}`);
+      expect(game.records.points === 700, `record ${game.records.points} after the end`);
+      click("Menu główne");
+      expect(game.mode === "menu" && menu.textContent!.includes("Rekord rundy: 700 pkt"), menu.textContent!.slice(0, 80));
+
+      fly("timed", 800);
+      click("Od nowa");
+      expect(game.playing && game.records.points === 800 && life.score.points === 0, `record ${game.records.points} after a new start`);
+
+      fly("free", 900);
+      click("Zakończ");
+      expect(game.mode === "menu" && game.records.points === 800, `${game.mode}, record ${game.records.points} after an endless flight`);
+
+      return "ended early and started anew: both count; an endless flight does not";
+    });
+  },
+
+  "9h Sopot opens after enough points in a timed round"() {
+    const menu = document.querySelector(".menu")!;
+    const sopot = () => [...menu.querySelectorAll<HTMLButtonElement>(".seasons button")].find(({ textContent }) => textContent!.includes("Sopot"))!;
+
+    const fly = (kind: "timed" | "free", points: number, seconds = ROUND_TIME + 0.1) => {
+      game.play(kind);
+      life.score.points = points;
+      game.simulate(seconds);
+
+      if (game.playing) {
+        game.end();
+      }
+
+      const text = menu.textContent!;
+      game.quit();
+
+      return text;
+    };
+
+    return withoutRecord(() => {
+      game.quit();
+      expect(sopot().disabled && menu.textContent!.includes("Zdobądź 3000 pkt"), "not closed at the start");
+      fly("free", 9000);
+      expect(sopot().disabled, "opened by an endless flight");
+      const short = fly("timed", 2000);
+      expect(/Sopot: zabrakło \d+ pkt/.test(short) && sopot().disabled, `after a short round: ${short.slice(0, 120)}`);
+      const enough = fly("timed", 3000, 5);
+      expect(enough.includes("Nowa mapa odblokowana: Sopot") && !sopot().disabled, `after a good round: ${enough.slice(0, 120)}`);
+
+      return "closed, still closed after 2000 points and an endless flight, open after 3000 in a round that ended early";
+    });
   },
 
   "7 the keys belong to the game after a click in the menu"() {
@@ -988,7 +1062,7 @@ const CHECKS: Record<string, (layout: PropLayout) => string | Promise<string>> =
       start(75, 40, 25);
 
       // Until everything that comes and goes has been drawn, too.
-      for (let i = 0; i < 60 && life.bugler.act !== "playing"; i++) {
+      for (let i = 0; i < 60 && life.bugler!.act !== "playing"; i++) {
         game.simulate(1);
         body.place(new Vector3(75, 40, 25), 0);
       }
@@ -1018,20 +1092,14 @@ const CHECKS: Record<string, (layout: PropLayout) => string | Promise<string>> =
   },
 };
 
-function expect(condition: boolean, message: string): void {
-  if (!condition) {
-    throw new Error(message);
-  }
-}
-
 export async function check(only = ""): Promise<Result[]> {
-  const layout = await world.square!.layout;
+  const layout = await world.furniture.layout;
   const results: Result[] = [];
   // Otherwise the game would capture the mouse, and pause as soon as the browser takes it back.
   input.usesTouch = true;
   game.play();
 
-  for (const [name, run] of Object.entries(CHECKS)) {
+  for (const [name, run] of Object.entries(world.plan.id === "sopot-molo" ? SOPOT_CHECKS : CHECKS)) {
     if (!name.includes(only)) {
       continue;
     }

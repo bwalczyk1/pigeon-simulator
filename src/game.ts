@@ -8,12 +8,14 @@ import { Sound } from "./engine/sound.ts";
 import { Feedback } from "./feedback.ts";
 import { RING_RADIUS } from "./life/courses.ts";
 import { type Actions, Life } from "./life/life.ts";
+import { KRAKOW } from "./maps/krakow.ts";
+import type { MapPlan } from "./maps/map-plan.ts";
+import { addressOf, choosePlan, type Lock, lockOf, PLANS } from "./maps/plans.ts";
 import { isDownloaded, type News, takeNews } from "./news.ts";
 import { PhotoCamera } from "./photo/photo-camera.ts";
 import { PhotoPanel } from "./photo/photo-panel.ts";
 import { deliver, develop } from "./photo/picture.ts";
 import { Pigeon } from "./pigeon/pigeon.ts";
-import { TUNING } from "./pigeon/tuning.ts";
 import { Records } from "./records.ts";
 import { Round, type RoundKind } from "./round.ts";
 import { Settings } from "./settings.ts";
@@ -21,17 +23,12 @@ import { browserStore } from "./storage.ts";
 import { DebugPanel } from "./ui/debug-panel.ts";
 import { Hints } from "./ui/hints.ts";
 import { Hud, type HudState } from "./ui/hud.ts";
+import { FOOD_ICONS } from "./ui/texts.ts";
 import { Menu } from "./ui/menu.ts";
 import { TouchButtons } from "./ui/touch-buttons.ts";
+import { SEASON } from "./world/season.ts";
+import type { Waves } from "./world/shore.ts";
 import { World } from "./world/world.ts";
-
-const MAP = "krakow-rynek";
-
-/** East side of the square, looking west at the Cloth Hall. */
-const START = { position: new Vector3(75, 14, 25), yaw: 1.25 };
-
-/** Collision tiles needed before the pigeon can be let loose; the rest keeps loading. */
-const TILES_TO_START = 6;
 
 const DROP_KEYS = ["KeyQ", "Mouse2"];
 
@@ -41,7 +38,11 @@ const COUNTDOWN = 10;
 const SHORT_OF_DROPPINGS = 2;
 const FOOD_IN_REACH = 2;
 const RING_IN_REACH = 8;
+/** The surfboard helps against sharks only if it is close enough to swim there. */
+const BOARD = { inReach: 2, tooFar: 14 };
 const LAJKONIK_IN_REACH = 12;
+/** His calls would cover it from here on. */
+const CORN_IN_REACH = 28;
 /** A course shows where it begins from this distance on. */
 const COURSE_NEARBY = 170;
 
@@ -49,6 +50,11 @@ const COURSE_NEARBY = 170;
 const PHOTO_SIZE = { phone: 1920, computer: 2560 };
 
 type Mode = "menu" | "playing" | "paused" | "photo" | "finished";
+
+/** Like lockOf, but during development `&unlocked` in the address opens every map. */
+function findLock(plan: MapPlan): Lock | null {
+  return import.meta.env.DEV && new URLSearchParams(location.search).has("unlocked") ? null : lockOf(plan, browserStore());
+}
 
 export class Game {
   readonly input: Input;
@@ -90,27 +96,30 @@ export class Game {
     this.renderer = renderer;
     this.scene = scene;
     this.world = world;
-    this.records = new Records(browserStore());
+    this.records = new Records(browserStore(), world.plan.id);
     this.input = new Input(canvas);
     this.freeCamera = new FreeCamera(this.camera);
     this.view = new PigeonCamera(this.camera, world.collider);
-    this.pigeon = new Pigeon(scene, world.collider, world.area);
+    this.pigeon = new Pigeon(scene, world.collider, world.area, world.plan.species);
     this.life = new Life(scene, world);
     this.hud = new Hud(ui);
     this.buttons = new TouchButtons(ui, this.input);
-    this.feedback = new Feedback(this.hud, this.sound);
+    this.feedback = new Feedback(this.hud, this.sound, world.plan);
 
-    this.menu = new Menu(ui, world.manifest.name, settings, this.records, {
+    this.menu = new Menu(ui, world.plan, world.manifest.name, settings, this.records, {
       play: (kind) => this.play(kind),
       resume: () => this.resume(),
       restart: () => this.play(this.round.kind),
       photograph: () => this.photograph(),
-      quit: () => this.quit(),
+      quit: () => this.end(),
+      travel: (plan) => this.travel(plan),
+      lockOf: findLock,
     });
 
     this.photoCamera = new PhotoCamera(this.camera, world.collider);
+    this.useSea();
 
-    this.photoPanel = new PhotoPanel(ui, canvas, this.photoCamera, {
+    this.photoPanel = new PhotoPanel(ui, canvas, this.photoCamera, world.plan.words.greeting, {
       take: () => void this.takePhoto(),
       leave: () => this.leavePhotoMode(),
     });
@@ -130,25 +139,53 @@ export class Game {
     const scene = new Scene();
     const settings = new Settings(browserStore(), matchMedia("(pointer: coarse)").matches);
     // Has to look for the map of an earlier visit before this one downloads it.
-    const news = await takeNews(browserStore(), () => isDownloaded(World.manifestUrl(MAP)));
-    const world = await World.load(renderer, scene, MAP, settings);
+    const news = await takeNews(browserStore(), () => isDownloaded(World.manifestUrl(KRAKOW.id)));
+    const plan = choosePlan(location.search, settings.get("map"), (wanted) => findLock(wanted) === null);
+    const world = await World.load(renderer, scene, plan, settings);
     const game = new Game(canvas, ui, renderer, scene, world, settings, news);
-    void world.loadCollisions(START.position);
+    void world.loadCollisions(world.plan.start.position);
     startLoop(game);
 
     return game;
   }
 
   get ready(): boolean {
-    return this.world.collisionTiles >= TILES_TO_START;
+    return this.world.collisionTiles >= this.world.plan.tilesToStart;
   }
 
   get playing(): boolean {
     return this.mode === "playing";
   }
 
+  /** Whether a timed round is under way, be it paused or not. */
+  private get isInRound(): boolean {
+    return this.round.kind === "timed" && (this.playing || this.mode === "paused");
+  }
+
+  /** The bird rises in the wind above the beach and swims on the waves, and no camera gets wet. */
+  private useSea(): void {
+    const { shore } = this.world;
+    const { body } = this.pigeon;
+
+    if (shore) {
+      body.wind = (position) => shore.updraftAt(position);
+      const waves: Waves = (x, z) => shore.surfaceAt(x, z, SEASON.time.value);
+
+      for (const swimmer of [body, this.view, this.photoCamera]) {
+        swimmer.waves = waves;
+      }
+    }
+  }
+
+  /** Opens the page anew with another map, because the world and everybody in it are built once. */
+  private travel(plan: MapPlan): void {
+    this.settings.set("map", plan.id);
+    location.assign(addressOf(plan, location));
+  }
+
   /** Starts a new round or an endless flight. */
   play(kind: RoundKind = "free"): void {
+    this.keepResult();
     this.round.start(kind);
     this.restart();
     this.resume();
@@ -200,10 +237,21 @@ export class Game {
     world.update(camera.position, renderer.domElement.height, 0);
     renderer.render(this.scene, camera);
     // Has to happen before the browser shows the canvas, which empties it.
-    const picture = develop(renderer.domElement, this.photoPanel.look);
+    const picture = develop(renderer.domElement, this.photoPanel.look, this.world.plan.words.greeting);
     this.resize();
 
     return picture;
+  }
+
+  /** What the player asks for: a timed round counts as if its time were up, anything else just ends. */
+  end(): void {
+    if (this.isInRound) {
+      // The world was silent during the pause.
+      this.sound.start();
+      this.finish();
+    } else {
+      this.quit();
+    }
   }
 
   quit(): void {
@@ -303,10 +351,17 @@ export class Game {
     world.update(camera.position, renderer.domElement.height, isPhoto ? 0 : Math.min(frameDt, 0.1));
     this.life.render(camera.position, pigeon, playing, share, level, lifeDt);
     renderer.render(this.scene, camera);
-    const { skateboard } = this.life;
+    const { skateboard, surfboard } = this.life;
     const isRolling = playing && skateboard !== null && body.mode === "riding" && !skateboard.isAirborne;
     this.sound.update(camera.position, view.yaw, playing && body.mode !== "riding" ? body.speed : 0, camera.position.y);
     this.sound.roll(isRolling ? skateboard.speed : 0);
+
+    if (world.shore) {
+      const { x, y, z } = camera.position;
+      const distance = Math.hypot(Math.max(0, -world.shore.offshoreAt(x, z)), y * 0.8);
+      this.sound.sea(1 / (1 + (distance / 28) ** 2), surfboard?.isRidden && !surfboard.isAirborne ? surfboard.speed : 0);
+    }
+
     this.updateInterface(frameDt);
 
     if (playing && this.settings.get("quality") === "auto" && world.isSolid && this.resolution.update(frameDt)) {
@@ -380,7 +435,7 @@ export class Game {
     void this.sound.shutter();
 
     try {
-      await deliver(picture, this.input.usesTouch);
+      await deliver(picture, this.world.plan.words.fileName, this.input.usesTouch);
     } catch (error) {
       console.error("the photograph was not saved", error);
       this.photoPanel.say("Nie udało się zapisać zdjęcia. Spróbuj jeszcze raz.");
@@ -404,6 +459,7 @@ export class Game {
     const { input, pigeon, view } = this;
 
     if (input.wasPressed("KeyR")) {
+      this.keepResult();
       this.round.start(this.round.kind);
       this.restart();
     } else if (pigeon.body.position.y < -20) {
@@ -417,7 +473,7 @@ export class Game {
     view.turn(input, dt);
 
     if (pigeon.body.mode === "flying" || pigeon.body.mode === "riding") {
-      view.yaw -= input.axis("KeyA", "KeyD") * TUNING.flight.steerRate * dt;
+      view.yaw -= input.axis("KeyA", "KeyD") * pigeon.body.tuning.flight.steerRate * dt;
     }
 
     const controls = Pigeon.controlsFrom(input, view.yaw, view.pitch);
@@ -444,13 +500,23 @@ export class Game {
     }
   }
 
+  /** A round that the player starts anew does not end with a result, but its points count, too. */
+  private keepResult(): void {
+    if (this.isInRound) {
+      const { points, longestCombo: combo } = this.life.score;
+      this.records.submit({ points, combo });
+    }
+  }
+
   private finish(): void {
     const { points, hits, longestCombo: combo } = this.life.score;
+    const closed = PLANS.filter((plan) => findLock(plan));
     const isRecord = this.records.submit({ points, combo });
+    const opened = closed.find((plan) => !findLock(plan)) ?? null;
     this.leave("finished");
     this.sound.stopCall();
     this.sound.finish(isRecord);
-    this.menu.showResult({ points, hits, combo, isRecord });
+    this.menu.showResult({ points, hits, combo, isRecord, opened });
   }
 
   private leave(mode: Mode): void {
@@ -461,9 +527,10 @@ export class Game {
   }
 
   private respawn(): void {
-    this.pigeon.place(START.position, START.yaw);
-    this.pigeon.body.velocity.set(-Math.sin(START.yaw), 0, -Math.cos(START.yaw)).multiplyScalar(9);
-    this.view.yaw = START.yaw;
+    const { position, yaw } = this.world.plan.start;
+    this.pigeon.place(position, yaw);
+    this.pigeon.body.velocity.set(-Math.sin(yaw), 0, -Math.cos(yaw)).multiplyScalar(9);
+    this.view.yaw = yaw;
     this.view.pitch = -0.12;
     this.view.snap(this.cameraTarget());
   }
@@ -479,7 +546,7 @@ export class Game {
       document.body.classList.toggle("touch", input.usesTouch);
     }
 
-    this.menu.setProgress(Math.min(1, this.world.collisionTiles / TILES_TO_START));
+    this.menu.setProgress(Math.min(1, this.world.collisionTiles / this.world.plan.tilesToStart));
     this.buttons.update(playing && input.usesTouch, mode);
 
     if (playing) {
@@ -501,11 +568,11 @@ export class Game {
       timeLeft: round.timeLeft,
       course: course && { passed: course.passed, count: course.rings.length, timeLeft: course.timeLeft },
       marker: this.marker(),
-      hint: this.hints.choose({ body, stamina, eating, usesTouch: input.usesTouch, flapping: pigeon.isFlapping }, dt),
+      hint: this.hints.choose({ body, stamina, eating, usesTouch: input.usesTouch, flapping: pigeon.isFlapping, species: this.world.plan.species.id, updraft: body.wind?.(body.position) ?? 0 }, dt),
     };
   }
 
-  /** What the player needs to find: the next ring, food when there is little left, or the beginning of a course. */
+  /** What the player needs to find: the next ring, a way out of the water, food, or the beginning of a course. */
   private marker(): HudState["marker"] {
     const { life, pigeon } = this;
     const { position, mode } = pigeon.body;
@@ -524,10 +591,19 @@ export class Game {
       return at("⭕", above(courses.running.next!.position), RING_IN_REACH);
     }
 
+    if (life.sharks?.isHunting && life.surfboard) {
+      const { x, y, z } = life.surfboard.position;
+
+      return at("🏄", new Vector3(x, y + 1, z), BOARD.inReach, BOARD.tooFar);
+    }
+
     if (stamina.isHungry || stamina.droppings <= SHORT_OF_DROPPINGS) {
       const meal = life.meals?.nearest(position.x, position.z);
+      const lying = meal ? at(FOOD_ICONS[meal.kind], new Vector3(meal.x, meal.y + 0.4, meal.z), FOOD_IN_REACH) : null;
+      const snack = life.isThief ? life.nearestSnack(position) : null;
+      const held = snack ? at("🧇", snack, FOOD_IN_REACH) : null;
 
-      return meal ? at(meal.kind === "burger" ? "🍔" : "🥨", new Vector3(meal.x, meal.y + 0.4, meal.z), FOOD_IN_REACH) : null;
+      return held && (!lying || held.distance < lying.distance) ? held : lying;
     }
 
     const { procession } = life;
@@ -538,6 +614,17 @@ export class Game {
 
       if (lajkonik) {
         return lajkonik;
+      }
+    }
+
+    const { seller } = life;
+
+    if (life.isThief && seller?.isOut && !seller.isSoldOut) {
+      const { x, y, z, height } = seller;
+      const corn = at("🌽", new Vector3(x, y + height + 1.6, z), CORN_IN_REACH);
+
+      if (corn) {
+        return corn;
       }
     }
 

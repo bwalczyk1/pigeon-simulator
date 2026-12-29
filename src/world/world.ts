@@ -1,16 +1,21 @@
 import { DirectionalLight, HemisphereLight, type Scene, type Vector3, type WebGLRenderer } from "three";
-import { CLOTH_HALL_OPENINGS, ClothHall } from "../props/cloth-hall.ts";
-import { PASSAGE_OPENINGS, Passages } from "../props/passages.ts";
+import type { Target } from "../life/score.ts";
+import type { Landmark, MapPlan } from "../maps/map-plan.ts";
+import { WoodenPier } from "../props/pier.ts";
 import type { Settings } from "../settings.ts";
+import { Breeze } from "./breeze.ts";
 import { Collider } from "./collider.ts";
+import { Furniture } from "./furniture.ts";
 import { GeometryPool } from "./geometry-pool.ts";
 import type { LodSettings } from "./lod.ts";
+import { MAP_LOOK } from "./map-material.ts";
 import { MapTextures } from "./map-textures.ts";
 import { Openings } from "./opening.ts";
 import type { PropLayout } from "./prop-layout.ts";
 import { type LightSource, drawLampLights, LAMP_COLOR } from "./lamp-lights.ts";
 import { retry } from "./retry.ts";
 import { SEASON } from "./season.ts";
+import { Shore } from "./shore.ts";
 import { Sky } from "./sky.ts";
 import { Snowfall } from "./snowfall.ts";
 import { Square } from "./square.ts";
@@ -18,6 +23,7 @@ import { Streets } from "./streets.ts";
 import { SUN_DIRECTION } from "./sun.ts";
 import type { MapManifest } from "./tile-format.ts";
 import { TileStreamer } from "./tile-streamer.ts";
+import { Water } from "./water.ts";
 
 /** Lights for our own models: the sun, and the sky with what the ground gives back. */
 const LIGHTS: Record<"day" | "winter", { sun: [color: string, intensity: number]; sky: [above: string, below: string, intensity: number] }> = {
@@ -25,17 +31,18 @@ const LIGHTS: Record<"day" | "winter", { sun: [color: string, intensity: number]
   winter: { sun: ["#8ea3e6", 0.55], sky: ["#7f92d8", "#5b5f94", 1.05] },
 };
 
-/** Everything the scan closed although one can go through it. */
-const OPENINGS = new Openings([...CLOTH_HALL_OPENINGS, ...PASSAGE_OPENINGS]);
-
 /** Everything static: the scanned city, the sky and collisions. */
 export class World {
-  readonly collider = new Collider(OPENINGS);
+  readonly plan: MapPlan;
+  readonly collider: Collider;
   readonly tiles: TileStreamer;
   readonly square: Square | null;
   readonly streets: Streets;
-  private readonly hall = new ClothHall();
-  private readonly passages: Passages;
+  readonly furniture: Furniture;
+  readonly shore: Shore | null;
+  private readonly water: Water | null;
+  private readonly breeze: Breeze | null;
+  private readonly landmarks: Landmark[];
   readonly manifest: MapManifest;
   collisionTiles = 0;
   /** Lights only our own models; the scanned map is unlit. */
@@ -53,37 +60,51 @@ export class World {
     renderer: WebGLRenderer,
     scene: Scene,
     baseUrl: string,
+    plan: MapPlan,
     manifest: MapManifest,
     settings: Settings,
   ) {
+    const openings = new Openings(plan.openings);
+    this.plan = plan;
+    MAP_LOOK.exposure.value = plan.exposure;
+    this.collider = new Collider(openings);
     this.manifest = manifest;
     this.renderer = renderer;
     this.settings = settings;
     this.lod = { distances: settings.level.tileDistances, hysteresis: 20 };
     this.pool = new GeometryPool(baseUrl);
     this.textures = new MapTextures(renderer, baseUrl);
-    this.tiles = new TileStreamer(this.textures, manifest, this.pool, this.lod, OPENINGS);
-    this.square = manifest.square ? new Square(manifest.square, baseUrl, this.pool, this.textures) : null;
-    this.streets = new Streets(manifest, this.pool, this.textures);
-    this.passages = new Passages(manifest.square?.pavingAngle ?? 0);
-    this.snowfall = new Snowfall([this.hall.area, ...this.passages.roofs]);
+    this.tiles = new TileStreamer(this.textures, manifest, this.pool, this.lod, openings);
+    this.square = manifest.square ? new Square(manifest.square, this.pool, this.textures) : null;
+    this.furniture = new Furniture(plan, `${baseUrl}/${manifest.props ?? manifest.square?.props}`);
+    this.streets = new Streets(manifest, this.pool, this.textures, plan.paving);
+    this.shore = manifest.shore ? new Shore(manifest.shore) : null;
+    this.water = this.shore && new Water(this.shore);
+    this.breeze = this.shore && new Breeze(this.shore);
+    this.landmarks = plan.createLandmarks(manifest, this.shore);
+    this.snowfall = new Snowfall(this.landmarks.flatMap(({ roofs = [] }) => roofs));
     this.sky = new Sky(scene);
     this.sun.position.copy(SUN_DIRECTION);
-    scene.add(this.tiles.group, this.streets.group, this.hall.group, this.passages.group);
+    scene.add(this.tiles.group, this.streets.group, this.furniture.group, ...this.landmarks.map(({ group }) => group));
     scene.add(this.sun, this.skylight, this.snowfall.points);
     this.winter = settings.get("christmas");
 
+    if (this.water && this.breeze) {
+      scene.add(this.water.group, this.breeze.mesh);
+    }
+
     if (this.square) {
       scene.add(this.square.group);
-
-      Promise.all([this.square.loadSurface(), this.square.showProps(renderer)]).catch((error) => {
-        console.error("the square failed to load", error);
-      });
     }
+
+    Promise.all([this.square?.loadSurface(), this.furniture.show()])
+      .then(([, meshes]) => this.square?.castShadows(renderer, meshes))
+      .catch((error) => console.error("the square failed to load", error));
   }
 
   /** Switches between the October day of the photographs and a winter evening. */
-  set winter(isWinter: boolean) {
+  set winter(isWanted: boolean) {
+    const isWinter = isWanted && this.plan.hasWinter;
     const { sun, sky } = isWinter ? LIGHTS.winter : LIGHTS.day;
     SEASON.winter.value = Number(isWinter);
     this.sun.color.set(sun[0]);
@@ -93,10 +114,25 @@ export class World {
     this.skylight.intensity = sky[2];
     this.sky.winter = isWinter;
     this.snowfall.points.visible = isWinter;
+    this.furniture.winter = isWinter;
+  }
 
-    if (this.square) {
-      this.square.winter = isWinter;
+  /** What of the landmarks was hit from above. */
+  targetAt(x: number, z: number): Target | null {
+    for (const landmark of this.landmarks) {
+      const target = landmark.targetAt?.(x, z);
+
+      if (target) {
+        return target;
+      }
     }
+
+    return null;
+  }
+
+  /** The longest pier, if there is one. */
+  get pier(): WoodenPier | null {
+    return this.landmarks.find((landmark) => landmark instanceof WoodenPier) ?? null;
   }
 
   /** Whether the collisions of the whole map are loaded. */
@@ -106,6 +142,10 @@ export class World {
 
   /** Horizontal extent of the map in metres. */
   get area(): { minX: number; maxX: number; minZ: number; maxZ: number } {
+    if (this.plan.area) {
+      return this.plan.area;
+    }
+
     const half = this.manifest.tileSize / 2;
     const xs = this.manifest.tiles.map((tile) => tile.center.x);
     const zs = this.manifest.tiles.map((tile) => tile.center.z);
@@ -123,9 +163,8 @@ export class World {
     return [
       ...lamps.map(({ x, z }) => ({ x, z, reach: 15, color: LAMP_COLOR })),
       ...streetLamps.map(({ x, z }) => ({ x, z, reach: 11, color: LAMP_COLOR })),
-      ...(this.square?.market?.lights ?? []),
-      ...this.hall.gates.map(({ x, z }) => ({ x, z, reach: 9, color: LAMP_COLOR })),
-      ...this.passages.lights,
+      ...(this.furniture.market?.lights ?? []),
+      ...this.landmarks.flatMap(({ lights = [] }) => lights),
     ];
   }
 
@@ -133,32 +172,34 @@ export class World {
     return `${import.meta.env.BASE_URL}maps/${mapId}/manifest.json`;
   }
 
-  static async load(renderer: WebGLRenderer, scene: Scene, mapId: string, settings: Settings): Promise<World> {
-    const baseUrl = `${import.meta.env.BASE_URL}maps/${mapId}`;
-    const response = await retry(() => fetch(World.manifestUrl(mapId)));
+  static async load(renderer: WebGLRenderer, scene: Scene, plan: MapPlan, settings: Settings): Promise<World> {
+    const baseUrl = `${import.meta.env.BASE_URL}maps/${plan.id}`;
+    const response = await retry(() => fetch(World.manifestUrl(plan.id)));
 
     if (!response.ok || !response.headers.get("content-type")?.includes("json")) {
-      throw new Error(`map ${mapId} is not built, run "npm run map:build"`);
+      throw new Error(`map ${plan.id} is not built, run "npm run map:build"`);
     }
 
-    return new World(renderer, scene, baseUrl, await response.json(), settings);
+    return new World(renderer, scene, baseUrl, plan, await response.json(), settings);
   }
 
   async loadCollisions(start: Vector3): Promise<void> {
-    if (this.square) {
-      await this.square.loadCollision(this.collider);
-      drawLampLights(this.renderer, this.lightSources(await this.square.layout), this.area);
-    }
-
+    await this.square?.loadCollision(this.collider);
+    await this.furniture.loadCollision(this.collider);
+    drawLampLights(this.renderer, this.lightSources(await this.furniture.layout), this.area);
     await this.streets.loadCollisions(this.collider);
-    this.hall.addTo(this.collider);
-    this.passages.addTo(this.collider);
+
+    this.water?.addTo(this.collider);
+
+    for (const landmark of this.landmarks) {
+      landmark.addTo(this.collider);
+    }
 
     await this.collider.loadMap(this.manifest, this.pool, start, (done) => {
       this.collisionTiles = done;
     });
 
-    await this.square?.shadeProps(this.collider);
+    await this.furniture.shade(this.collider);
   }
 
   /** Nothing moves by itself when `dt` is 0. */
@@ -166,13 +207,18 @@ export class World {
     const { level } = this.settings;
     SEASON.time.value = (SEASON.time.value + dt) % 3600;
     this.snowfall.update(viewpoint, level.flakes, pictureHeight);
+    this.breeze?.update(viewpoint, dt);
     this.lod.distances = level.tileDistances;
     this.streets.reach = level.streetDistance;
     this.textures.update();
     this.tiles.update(viewpoint);
     this.streets.update(viewpoint);
-    this.square?.update(viewpoint, level);
-    this.hall.update(viewpoint, level.propDistance);
+    this.furniture.update(viewpoint, level);
+
+    for (const landmark of this.landmarks) {
+      landmark.update?.(viewpoint, level);
+    }
+
     this.sky.update(viewpoint);
   }
 }

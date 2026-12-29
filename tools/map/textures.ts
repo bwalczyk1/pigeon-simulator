@@ -1,11 +1,11 @@
 import { existsSync } from "node:fs";
-import { mkdir, rename, rm, writeFile } from "node:fs/promises";
+import { mkdir, readFile, rename, rm, writeFile } from "node:fs/promises";
 import { cpus } from "node:os";
 import { join } from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
 import sharp from "sharp";
-import { krakowRynek } from "../../maps/krakow-rynek/map.config.ts";
 import type { MapConfig } from "../../maps/map-config.ts";
+import { wantedMaps } from "../../maps/maps.ts";
 import { TEXTURE_MIPMAPS } from "../../src/world/tile-format.ts";
 import { archivePath, outputDirectory, run, sheetTextures, tileCenter, tileKey, unpackSheet } from "./sheets.ts";
 
@@ -19,15 +19,16 @@ export interface TextureLevel {
   /** Divides the original resolution. */
   divisor: number;
   quality: number;
-  /** Median filter size in pixels; gives the photographs a flat, painted look. */
-  flatten: number;
+  /** Median filter size in pixels; gives the photographs a slightly painted look. None when missing. */
+  flatten?: number;
   /** TEXTURE_MIPMAPS when missing. */
   mipmaps?: number;
 }
 
 export const TEXTURE_LEVELS: TextureLevel[] = [
-  { divisor: 1, quality: 160, flatten: 5 },
-  { divisor: 2, quality: 160, flatten: 3 },
+  { divisor: 1, quality: 160, flatten: 3 },
+  // Halving the photographs smooths them just as much.
+  { divisor: 2, quality: 160 },
 ];
 
 export function textureName(index: number, level: number): string {
@@ -49,7 +50,7 @@ export async function encode(source: string, target: string, level: TextureLevel
     .toBuffer();
 
   const raw = { ...base, channels: 3 as const };
-  const painted = await sharp(scaled, { raw, limitInputPixels: false }).median(flatten).raw().toBuffer();
+  const painted = flatten ? await sharp(scaled, { raw, limitInputPixels: false }).median(flatten).raw().toBuffer() : scaled;
 
   for (const [mipmap, file] of files.entries()) {
     const size = { width: Math.max(1, base.width >> mipmap), height: Math.max(1, base.height >> mipmap) };
@@ -76,9 +77,21 @@ export async function encode(source: string, target: string, level: TextureLevel
   await rename(partial, target);
 }
 
+/** Whether the finished tile has a clean surface only. Until it is built, nobody knows. */
+async function isCleared(target: string): Promise<boolean> {
+  const file = join(target, "tile.json");
+
+  return existsSync(file) && !JSON.parse(await readFile(file, "utf8"))?.textured;
+}
+
 async function buildSheetTextures(config: MapConfig, sheet: string, level: number): Promise<void> {
-  const directory = await unpackSheet(config, sheet);
   const target = join(outputDirectory(config), tileKey(sheet));
+
+  if (await isCleared(target)) {
+    return;
+  }
+
+  const directory = await unpackSheet(config, sheet);
   await mkdir(target, { recursive: true });
 
   for (const [index, { file }] of (await sheetTextures(directory)).entries()) {
@@ -127,5 +140,7 @@ export async function buildTextures(config: MapConfig): Promise<void> {
 }
 
 if (import.meta.main) {
-  await buildTextures(krakowRynek);
+  for (const config of wantedMaps(process.argv)) {
+    await buildTextures(config);
+  }
 }

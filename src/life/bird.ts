@@ -3,8 +3,8 @@ import { angleTo } from "../pigeon/pigeon-body.ts";
 import type { Ground, Spot } from "./ground.ts";
 import type { Meal, Meals } from "./meals.ts";
 
-/** Height of the body above the feet. */
-export const BIRD_HEIGHT = 0.12;
+/** Height of the body above the feet of a bird of the size of a pigeon. */
+const BIRD_HEIGHT = 0.12;
 
 const WALK_SPEED = 0.42;
 const HURRY_SPEED = 1.5;
@@ -16,7 +16,6 @@ const CRUISE_SPEED = 8.5;
 const TAKEOFF_TIME = 1.7;
 
 const { damp, lerp } = MathUtils;
-const ONE = new Vector3(1, 1, 1);
 
 interface Flight {
   from: Vector3;
@@ -35,6 +34,10 @@ export class Bird {
   readonly previous = new Vector3();
   /** Position and attitude as drawn. */
   readonly matrix = new Matrix4();
+  readonly size: number;
+  /** Of the body above the feet. */
+  readonly height: number;
+  private readonly scale: Vector3;
   yaw = 0;
   pitch = 0;
   roll = 0;
@@ -56,8 +59,12 @@ export class Bird {
   private untilBite = BITE_TIME;
   private flight: Flight | null = null;
 
-  constructor(random: () => number) {
+  /** `size` compared with a pigeon. */
+  constructor(random: () => number, size = 1) {
     this.random = random;
+    this.size = size;
+    this.height = BIRD_HEIGHT * size;
+    this.scale = new Vector3(size, size, size);
     this.beat = random() * 6;
   }
 
@@ -132,7 +139,7 @@ export class Bird {
   /** `alpha` is the position between the last two steps. */
   updateMatrix(alpha: number): void {
     const place = this.previous.clone().lerp(this.position, alpha);
-    this.matrix.compose(place, new Quaternion().setFromEuler(new Euler(this.pitch, this.yaw, this.roll, "YXZ")), ONE);
+    this.matrix.compose(place, new Quaternion().setFromEuler(new Euler(this.pitch, this.yaw, this.roll, "YXZ")), this.scale);
   }
 
   private fly(flight: Flight, dt: number): void {
@@ -164,7 +171,7 @@ export class Bird {
 
     this.position.set(
       from.x + dx * along - (dz / length) * bulge,
-      lerp(from.y, to.y + BIRD_HEIGHT, along) + Math.sin(share ** 0.75 * Math.PI) * height,
+      lerp(from.y, to.y + this.height, along) + Math.sin(share ** 0.75 * Math.PI) * height,
       from.z + dz * along + (dx / length) * bulge,
     );
 
@@ -243,7 +250,7 @@ export class Bird {
     const length = Math.hypot(dx, dz);
     const step = this.speed * dt;
     this.yaw += angleTo(this.yaw, Math.atan2(-dx, -dz)) * Math.min(1, 9 * dt);
-    this.stride += (step / STRIDE_LENGTH) * Math.PI;
+    this.stride += (step / (STRIDE_LENGTH * this.size)) * Math.PI;
 
     if (length <= step) {
       this.goal.shift();
@@ -287,7 +294,7 @@ export class Bird {
 
   private settle(spot: Spot, stop = true): void {
     this.spot = spot;
-    this.position.set(spot.x, spot.y + BIRD_HEIGHT, spot.z);
+    this.position.set(spot.x, spot.y + this.height, spot.z);
 
     if (stop) {
       this.goal = [];

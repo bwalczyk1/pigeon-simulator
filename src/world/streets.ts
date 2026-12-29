@@ -1,8 +1,9 @@
 import { Group, Mesh, Vector3 } from "three";
+import type { MapPlan } from "../maps/map-plan.ts";
 import type { Collider } from "./collider.ts";
 import type { GeometryPool } from "./geometry-pool.ts";
 import { type MapTextures, textureSize } from "./map-textures.ts";
-import { createPavingMaterial, NO_SHADOWS, STREET_SLAB } from "./paving-material.ts";
+import { createPavingMaterial, GRAINS, NO_SHADOWS, type PavingLook, STREET_SLAB } from "./paving-material.ts";
 import { NEXT_CHANCE } from "./retry.ts";
 import { type MapManifest, POSITION_STEP, type TileInfo } from "./tile-format.ts";
 import { createTexturedGeometry } from "./tile-geometry.ts";
@@ -21,13 +22,15 @@ export class Streets {
   private readonly tiles: StreetTile[];
   /** Tiles whose surface is not drawn yet. */
   private readonly missing: StreetTile[];
+  private readonly slab: PavingLook["slab"];
   private loading = false;
 
-  constructor(manifest: MapManifest, pool: GeometryPool, textures: MapTextures) {
+  constructor(manifest: MapManifest, pool: GeometryPool, textures: MapTextures, paving: MapPlan["paving"] = "slabs") {
+    this.slab = paving === "slabs" ? STREET_SLAB : GRAINS;
     this.manifest = manifest;
     this.pool = pool;
     this.textures = textures;
-    this.tiles = manifest.tiles.flatMap(({ center, street }) => (street ? [{ center, street }] : []));
+    this.tiles = [...manifest.tiles, ...(manifest.cleared ?? [])].flatMap(({ center, street }) => (street ? [{ center, street }] : []));
     this.missing = [...this.tiles];
   }
 
@@ -82,7 +85,7 @@ export class Streets {
       maxZ: center.z + half,
     };
 
-    const material = createPavingMaterial({ bounds, angle, slab: STREET_SLAB }, map, { value: NO_SHADOWS });
+    const material = createPavingMaterial({ bounds, angle, slab: this.slab }, map, { value: NO_SHADOWS });
     const mesh = new Mesh(createTexturedGeometry(decoded), material);
     mesh.position.set(center.x, 0, center.z);
     mesh.scale.setScalar(POSITION_STEP);

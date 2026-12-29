@@ -1,6 +1,7 @@
 import { BoxGeometry, PlaneGeometry, Vector3 } from "three";
 import { describe, expect, it } from "vitest";
 import { createBird } from "../src/life/bird-model.ts";
+import { PIGEON } from "../src/pigeon/species.ts";
 import { Flock } from "../src/life/flock.ts";
 import { Ground } from "../src/life/ground.ts";
 import { Meals } from "../src/life/meals.ts";
@@ -22,7 +23,7 @@ describe("Flock", () => {
   const ground = new Ground(createWorld());
 
   const settled = (random = randomFrom(3)) => {
-    const flock = new Flock(ground, 24, random);
+    const flock = new Flock(ground, 24, PIGEON, random);
 
     for (let i = 0; i < 60 * 4; i++) {
       flock.step({ x: 50, z: 50 }, 16, null, [], [], STEP);
@@ -83,11 +84,25 @@ describe("Flock", () => {
 
     expect(flock.birds.every(({ x, z }) => Math.hypot(x + 80, z + 80) < 115)).toBe(true);
   });
+
+  it("never vanishes in front of the player, even when its new home is far away", () => {
+    const flock = settled();
+    const [{ birds }] = flock.companies;
+    const center = { x: birds[0].x, z: birds[0].z };
+    flock.companies[0].home = { ...flock.companies[0].home, x: center.x + 200 };
+    const before = birds.map(({ x, z }) => ({ x, z }));
+
+    for (let i = 0; i < 60; i++) {
+      flock.step(center, 16, null, [], [], STEP);
+    }
+
+    expect(birds.every(({ x, z }, i) => Math.hypot(x - before[i].x, z - before[i].z) < 5)).toBe(true);
+  });
 });
 
 describe("bird model", () => {
   it("has the size of the player's pigeon", () => {
-    const geometry = createBird();
+    const geometry = createBird(PIGEON.look);
     geometry.computeBoundingBox();
     const { min, max } = geometry.boundingBox!;
 

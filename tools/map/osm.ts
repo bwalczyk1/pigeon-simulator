@@ -2,7 +2,7 @@ import { existsSync } from "node:fs";
 import { mkdir, readFile, rename, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import type { MapConfig } from "../../maps/map-config.ts";
-import { PL2000_ZONE_7, project } from "./coordinates.ts";
+import { pl2000, project } from "./coordinates.ts";
 
 const API = "https://overpass-api.de/api/interpreter";
 
@@ -25,9 +25,11 @@ interface RawElement {
   members?: { role: string; geometry?: { lat: number; lon: number }[] }[];
 }
 
-function buildQuery({ osmBounds, square }: MapConfig): string {
+function buildQuery({ osmBounds, square, sea }: MapConfig): string {
   const { south, west, north, east } = osmBounds;
-  const outlines = square ? [...square.outlines, square.fountain].map((id) => `way(${id});`).join("") : "";
+  const wanted = [...(square ? [...square.outlines, square.fountain] : []), ...(sea?.coast ?? [])];
+  // These may reach beyond the map or begin outside of it.
+  const outlines = wanted.map((id) => `way(${id})(-90,-180,90,180);`).join("");
 
   return `
     [out:json][timeout:60][bbox:${south},${west},${north},${east}];
@@ -42,6 +44,7 @@ function buildQuery({ osmBounds, square }: MapConfig): string {
       way[building];
       relation[building];
       way[landuse=grass];
+      way[natural=beach];
       way[leisure~"^(park|garden)$"];
       way["building:part"];
       way[barrier=wall];
@@ -81,9 +84,11 @@ export async function loadOsm(config: MapConfig): Promise<OsmObject[]> {
 
   const { elements } = JSON.parse(await readFile(file, "utf8")) as { elements: RawElement[] };
 
+  const system = pl2000(config.zone);
+
   const toGame = (points: { lat: number; lon: number }[]) =>
     points.map((point): Point => {
-      const { e, n } = project(point.lat, point.lon, PL2000_ZONE_7);
+      const { e, n } = project(point.lat, point.lon, system);
 
       return [e - config.origin.e, config.origin.n - n];
     });

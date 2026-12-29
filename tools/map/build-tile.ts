@@ -1,9 +1,10 @@
 import { mkdir, readFile, writeFile } from "node:fs/promises";
-import { basename, join } from "node:path";
+import { join } from "node:path";
 import sharp from "sharp";
 import type { MapConfig } from "../../maps/map-config.ts";
+import { mapNamed } from "../../maps/maps.ts";
 import { SUN_DIRECTION } from "../../src/world/sun.ts";
-import type { GeometryInfo, TexturedLevel, TileInfo } from "../../src/world/tile-format.ts";
+import type { ClearedTile, GeometryInfo, TexturedLevel, TileInfo } from "../../src/world/tile-format.ts";
 import { cornersOf, type FoundCar } from "./cars.ts";
 import { cutMesh } from "./cut.ts";
 import { flattenWalls } from "./flatten.ts";
@@ -14,29 +15,22 @@ import {
   encodeTextured,
   groupByMaterial,
   simplify,
+  simplifyTextured,
   surface,
   weld,
 } from "./geometry.ts";
 import { Grid } from "./grid.ts";
 import type { ObjMesh } from "./obj.ts";
-import { cutValue, FIELD_STEP, loadOpenSpace, type OpenSpace, wallFoot, workDirectory } from "./open-space.ts";
+import { cutValue, FIELD_STEP, loadField, loadOpenSpace, type OpenSpace, wallFoot, workDirectory } from "./open-space.ts";
 import type { Point } from "./osm.ts";
 import { cleanPhoto, drawShadow, hull } from "./photo.ts";
+import { cutWater, DEEPEST } from "./sea.ts";
 import { loadSheet, outputDirectory, sheetTextures, tileBounds, tileCenter, tileKey, unpackSheet } from "./sheets.ts";
 import { buildSurface, SURFACE_ERROR } from "./square.ts";
 import { mapBounds } from "./streets.ts";
 import { encode, textureName } from "./textures.ts";
 import { renderTopView } from "./top-view.ts";
 import { sampleVertexColors } from "./vertex-colors.ts";
-
-/** Share of the source triangles and the largest allowed surface error in metres. */
-const TEXTURED_LEVELS = [
-  { share: 0, maxError: 0.02 },
-  { share: 0.3, maxError: 0.25 },
-];
-
-const COLORED_LEVEL = { share: 0.25, maxError: 0.5 };
-const COLLISION_LEVEL = { share: 0, maxError: 0.05 };
 
 /** Removes the parts of a sheet that are replaced by the smooth surfaces of the square and the streets. */
 function cutOpenSpaces(mesh: ObjMesh, spaces: OpenSpace[]): ObjMesh {
@@ -81,13 +75,14 @@ async function buildStreet(config: MapConfig, key: string, target: string, map: 
   };
 
   const space = { inside: map.inside.crop(around), ground: map.ground.crop(around) };
-  const mesh = weld(buildSurface(bounds, space), { x, z });
+  const lowest = config.sea ? config.sea.level - DEEPEST : -Infinity;
+  const mesh = weld(buildSurface(bounds, space, lowest), { x, z });
 
   if (mesh.indices.length === 0) {
     return null;
   }
 
-  const surface = encodeTextured(mesh, simplify(mesh, 0, SURFACE_ERROR));
+  const surface = encodeTextured(mesh, simplify(mesh, { share: 0, maxError: SURFACE_ERROR }));
   await writeFile(join(target, "street.bin"), surface.bytes);
 
   const directory = workDirectory(config, "streets");
@@ -116,8 +111,8 @@ async function buildStreet(config: MapConfig, key: string, target: string, map: 
   };
 }
 
-/** Converts one source sheet into all geometry files of a tile. */
-export async function buildTile(config: MapConfig, sheet: string): Promise<TileInfo> {
+/** Converts one source sheet into all geometry files of a tile. Returns null when nothing is left of it. */
+export async function buildTile(config: MapConfig, sheet: string): Promise<TileInfo | ClearedTile | null> {
   const key = tileKey(sheet);
   const center = tileCenter(config, key);
   const target = join(outputDirectory(config), key);
@@ -138,15 +133,23 @@ export async function buildTile(config: MapConfig, sheet: string): Promise<TileI
   const textureFiles = new Map(textures.map(({ material, file }) => [material, file]));
   const straight = flattenWalls(await loadSheet(config, sheet));
   const streets = await loadOpenSpace(config, "streets", mapBounds(config));
-  const { square } = config;
-  const mesh = cutOpenSpaces(straight, square ? [await loadOpenSpace(config, "square", square.bounds), streets] : [streets]);
+  const { square, sea, detail } = config;
+  const land = cutOpenSpaces(straight, square ? [await loadOpenSpace(config, "square", square.bounds), streets] : [streets]);
+  const field = (name: string) => loadField(config, "streets", name, mapBounds(config));
+  const mesh = sea ? cutWater(land, await field("offshore"), await field("waterline"), sea.level) : land;
+  const street = await buildStreet(config, key, target, streets);
+
+  if (mesh.cornerPositions.length === 0) {
+    return street && { key, center, street };
+  }
+
   const textureOrder = new Map(textures.map(({ material }, index) => [material, index]));
   const welded = weld(mesh, center);
   const bare = surface(mesh, center);
   const textured: TexturedLevel[] = [];
 
-  for (const [level, { share, maxError }] of TEXTURED_LEVELS.entries()) {
-    const { indices, groups } = groupByMaterial(simplify(welded, share, maxError), welded.materials);
+  for (const [level, simplification] of detail.textured.entries()) {
+    const { indices, groups } = groupByMaterial(simplifyTextured(welded, simplification), welded.materials);
     const info = await save(`g${level}.bin`, encodeTextured(welded, indices));
 
     textured.push({
@@ -160,14 +163,15 @@ export async function buildTile(config: MapConfig, sheet: string): Promise<TileI
   }
 
   const colors = await sampleVertexColors(mesh, textureFiles);
-  const coloredIndices = simplify(bare, COLORED_LEVEL.share, COLORED_LEVEL.maxError);
-  const collisionIndices = simplify(bare, COLLISION_LEVEL.share, COLLISION_LEVEL.maxError);
+  const coloredIndices = simplify(bare, detail.colored);
+  const collisionIndices = simplify(bare, detail.collision);
   let minY = Infinity;
   let maxY = -Infinity;
 
-  for (let i = 1; i < bare.positions.length; i += 3) {
-    minY = Math.min(minY, bare.positions[i]);
-    maxY = Math.max(maxY, bare.positions[i]);
+  // What was cut off is still among the positions, but no triangle uses it.
+  for (const point of bare.indices) {
+    minY = Math.min(minY, bare.positions[point * 3 + 1]);
+    maxY = Math.max(maxY, bare.positions[point * 3 + 1]);
   }
 
   return {
@@ -176,7 +180,7 @@ export async function buildTile(config: MapConfig, sheet: string): Promise<TileI
     minY,
     maxY,
     textured,
-    street: await buildStreet(config, key, target, streets),
+    street,
     colored: await save("far.bin", encodeColored(bare.positions, colors, coloredIndices)),
     collision: await save("collision.bin", encodeCollision(bare.positions, collisionIndices)),
   };
@@ -184,8 +188,7 @@ export async function buildTile(config: MapConfig, sheet: string): Promise<TileI
 
 // Runs as a child process of build.ts, so that several tiles are built at once.
 if (import.meta.main) {
-  const { krakowRynek } = await import("../../maps/krakow-rynek/map.config.ts");
-  const sheet = process.argv[2];
-  const info = await buildTile(krakowRynek, sheet);
-  await writeFile(join(outputDirectory(krakowRynek), basename(info.key), "tile.json"), JSON.stringify(info, null, 2));
+  const config = mapNamed(process.argv[2]);
+  const info = await buildTile(config, process.argv[3]);
+  await writeFile(join(outputDirectory(config), tileKey(process.argv[3]), "tile.json"), JSON.stringify(info, null, 2));
 }

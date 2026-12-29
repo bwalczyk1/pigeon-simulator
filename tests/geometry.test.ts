@@ -1,7 +1,7 @@
 import { MeshoptDecoder } from "meshoptimizer";
 import { describe, expect, it } from "vitest";
 import { POSITION_STEP, VERTEX_STRIDE } from "../src/world/tile-format.ts";
-import { encodeTextured, groupByMaterial, simplify, surface, weld } from "../tools/map/geometry.ts";
+import { encodeTextured, groupByMaterial, simplify, simplifyTextured, surface, weld } from "../tools/map/geometry.ts";
 import type { ObjMesh } from "../tools/map/obj.ts";
 
 const CENTER = { x: 0, z: 0 };
@@ -76,7 +76,7 @@ describe("simplify", () => {
   it("removes triangles but never touches the tile border", () => {
     const size = 24;
     const bare = surface(bumpyGrid(size), CENTER);
-    const simplified = simplify(bare, 0.2, 0.3);
+    const simplified = simplify(bare, { share: 0.2, maxError: 0.3 });
 
     expect(simplified.length).toBeLessThan(bare.indices.length * 0.5);
     expect(borderVertices(bare.positions, simplified, size)).toEqual(borderVertices(bare.positions, bare.indices, size));
@@ -84,12 +84,64 @@ describe("simplify", () => {
 
   it("keeps every triangle within one material", () => {
     const mesh = weld(bumpyGrid(24), CENTER);
-    const simplified = simplify(mesh, 0.2, 0.3);
+    const simplified = simplify(mesh, { share: 0.2, maxError: 0.3 });
 
     for (let i = 0; i < simplified.length; i += 3) {
       const materials = new Set([0, 1, 2].map((k) => mesh.materials[simplified[i + k]]));
 
       expect(materials.size).toBe(1);
+    }
+  });
+});
+
+describe("simplifyTextured", () => {
+  /** The bumpy square with a picture that was cut into pieces of 2 x 2 quads, a little apart from each other. */
+  function patchwork(size: number) {
+    const mesh = bumpyGrid(size);
+    const uvs: number[] = [];
+
+    for (let corner = 0; corner < mesh.cornerPositions.length; corner += 6) {
+      const quad = [0, 1, 2, 3, 4, 5].map((k) => mesh.cornerPositions[corner + k]);
+      const column = Math.min(...quad.map((at) => at % (size + 1)));
+      const row = Math.min(...quad.map((at) => Math.floor(at / (size + 1))));
+
+      for (const at of quad) {
+        uvs.push((at % (size + 1) + (column >> 1) * 0.04) / (size * 2), (Math.floor(at / (size + 1)) + (row >> 1) * 0.04) / (size * 2));
+      }
+    }
+
+    const count = mesh.cornerPositions.length;
+
+    return weld(
+      { ...mesh, uvs: Float32Array.from(uvs), cornerUvs: Uint32Array.from({ length: count }, (_, i) => i), groups: [{ material: "a", start: 0, count }] },
+      CENTER,
+    );
+  }
+
+  it("only looks at the shape unless the map asks for more", () => {
+    const mesh = patchwork(24);
+
+    expect(simplifyTextured(mesh, { share: 0, maxError: 0.3 })).toEqual(simplify(mesh, { share: 0, maxError: 0.3 }));
+  });
+
+  it("keeps a picture in its place that is stretched unevenly over a flat wall", () => {
+    const { positions, uvs, ...rest } = patchwork(24);
+
+    const wall = {
+      ...rest,
+      positions: positions.map((value, i) => (i % 3 === 1 ? 0 : value)),
+      uvs: uvs.map((value, i) => (i % 2 === 0 ? value + 0.004 * Math.sin(value * 90) : value)),
+    };
+
+    const plain = simplifyTextured(wall, { share: 0, maxError: 0.05 });
+    const careful = simplifyTextured(wall, { share: 0, maxError: 0.05, pictureWeight: 300 });
+
+    expect(careful.length).toBeGreaterThan(plain.length * 1.5);
+
+    // Every triangle still shows one piece of the picture, which is two quads wide.
+    for (let i = 0; i < careful.length; i += 3) {
+      const columns = [0, 1, 2].map((k) => wall.uvs[careful[i + k] * 2]);
+      expect(Math.max(...columns) - Math.min(...columns)).toBeLessThan(2.4 / 48);
     }
   });
 });

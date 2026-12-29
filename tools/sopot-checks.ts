@@ -1,0 +1,323 @@
+/** Checks of the map of Sopot, run by browser-checks.ts when that map is open. */
+import { Vector3 } from "three";
+import type { PropLayout } from "../src/world/prop-layout.ts";
+import { SEASON } from "../src/world/season.ts";
+import { expect, game, heightAt, land, run, start } from "./browser-game.ts";
+
+const { pigeon, view, life, world } = game;
+const { body } = pigeon;
+
+/** The game with its waves moving on, which normally happens while drawing. */
+function sail(seconds: number, ...keys: string[]): void {
+  for (let i = 0; i < seconds * 20; i++) {
+    SEASON.time.value += 0.05;
+    game.simulate(0.05, ...keys);
+  }
+}
+
+export const SOPOT_CHECKS: Record<string, (layout: PropLayout) => string | Promise<string>> = {
+  "2 all tiles are shown"() {
+    const { levels } = world.tiles;
+    expect(levels.length > 40 && levels.every((level) => level >= 0), `levels ${levels.join("")}`);
+
+    return `${levels.length} tiles, levels ${levels.join("")}`;
+  },
+
+  "2 landmarks stand where they should"() {
+    const heights = { grandHotel: heightAt(-232, -105), lighthouse: heightAt(-95, 123), pier: heightAt(140, -83), sea: heightAt(250, 60) };
+    expect(heights.grandHotel > 18 && heights.lighthouse > 18 && Math.abs(heights.pier - 3.1) < 0.1 && Math.abs(heights.sea) < 0.1, JSON.stringify(heights));
+
+    return Object.entries(heights).map(([name, height]) => `${name} ${height.toFixed(1)} m`).join(", ");
+  },
+
+  "2 nothing hangs above the sea"() {
+    let highest = 0;
+
+    // Between the beach and the marina only the pier and what stands on it rise from the water.
+    for (let x = 60; x <= 280; x++) {
+      for (let z = -200; z <= 60; z++) {
+        highest = Math.max(highest, heightAt(x, z) || 0);
+      }
+    }
+
+    expect(highest < 12, `something at ${highest.toFixed(1)} m`);
+
+    return `nothing above ${highest.toFixed(1)} m`;
+  },
+
+  "3 the marina rises from the water"() {
+    const places = { breakwater: heightAt(430, -165), restaurant: heightAt(322, -191), ship: heightAt(378, -240) };
+    expect(Object.values(places).every((height) => height > 1.2), JSON.stringify(places));
+
+    return Object.entries(places).map(([name, height]) => `${name} ${height.toFixed(1)} m`).join(", ");
+  },
+
+  "4 the gull lands, walks and takes off"() {
+    expect(land(-75, 9, 62), `${body.mode} on the square`);
+    const { x, z } = body.position;
+    game.simulate(1, "KeyW");
+    const walked = Math.hypot(body.position.x - x, body.position.z - z);
+    expect(walked > 0.5, `walked ${walked.toFixed(2)} m`);
+    game.input.press("Space");
+    game.simulate(0.05);
+    game.input.release("Space");
+    game.simulate(0.5, "KeyW");
+    expect(body.mode === "flying", body.mode);
+
+    return `walked ${walked.toFixed(1)} m and took off`;
+  },
+
+  "9a the gull swims and walks ashore"() {
+    start(40, 3, -30);
+    const { shore } = world;
+    // Straight out from the beach beside the pier.
+    body.place(new Vector3(105, 1.5, 0), 0);
+    sail(3, "KeyS");
+    expect(body.mode === "swimming", `${body.mode}, ${shore!.offshoreAt(body.position.x, body.position.z).toFixed(1)} m from the beach`);
+    view.yaw = Math.PI / 2;
+    const from = body.position.x;
+    sail(3, "KeyW");
+    const swum = from - body.position.x;
+    expect(swum > 1 && swum < 4, `swam ${swum.toFixed(1)} m in 3 s`);
+
+    for (let i = 0; i < 40 && body.mode === "swimming"; i++) {
+      sail(1, "KeyW");
+    }
+
+    expect(body.mode === "grounded", `${body.mode} at the beach`);
+
+    return `swam ${(swum / 3).toFixed(1)} m/s and walked ashore`;
+  },
+
+  "9b the wind above the beach carries the gull"() {
+    start(-30, 12, -75, 0.66, 10);
+    let highest = 0;
+
+    for (let i = 0; i < 24; i++) {
+      // North along the coast with the sea on the right side, without beating the wings.
+      const { x, z } = body.position;
+      const offshore = world.shore!.offshoreAt(x, z);
+      view.yaw = 0.66 + Math.max(-0.5, Math.min(0.5, (offshore + 20) * 0.03));
+      view.pitch = -0.06;
+      game.simulate(0.5);
+      highest = Math.max(highest, body.position.y);
+    }
+
+    expect(highest > 18, `only up to ${highest.toFixed(1)} m`);
+
+    return `from 12 m up to ${highest.toFixed(0)} m`;
+  },
+
+  "9c food can be stolen, and its owner runs after the gull"() {
+    const { crowd, grudge, score } = life;
+    start(-75, 12, 62);
+    game.simulate(1);
+
+    for (const { x, y, z } of crowd.people.filter(({ snack, size, isCalm }) => snack && size > 0.9 && isCalm)) {
+      const before = score.points;
+
+      if (world.collider.raycast(new Vector3(x, y + 1.2, z + 5), new Vector3(0, 0, -1), 4.4)) {
+        continue;
+      }
+
+      body.place(new Vector3(x, y + 1.2, z + 5), 0);
+      body.velocity.set(0, 0, -9);
+      view.yaw = 0;
+      view.pitch = 0;
+
+      for (let i = 0; i < 12 && !life.loot; i++) {
+        game.simulate(0.05, "KeyW");
+      }
+
+      if (life.loot) {
+        const { kind } = life.loot;
+        // Somebody else may have stood in the way.
+        const victim = crowd.everybody.find((person) => person === grudge.items.at(-1)?.person);
+        expect(victim !== undefined, "nobody is angry");
+        expect(victim!.snack === null && score.points >= before + 80, `${score.points - before} points, ${victim!.snack ?? "nothing"} left`);
+        // Sits down close by and waits for what comes.
+        body.place(new Vector3(victim!.x + 4, victim!.y + body.radius, victim!.z), 0, "grounded");
+        let shooed = false;
+
+        for (let i = 0; i < 90 && !shooed; i++) {
+          game.simulate(0.1);
+          shooed = (body.mode as string) === "flying";
+        }
+
+        return `${kind}, ${score.points - before} points${shooed ? ", chased away" : ""}`;
+      }
+    }
+
+    throw new Error("nobody could be robbed");
+  },
+
+  "9d the surfboard is boarded and rides the waves"() {
+    const board = life.surfboard!;
+    start(board.home.x, 8, board.home.z);
+    game.simulate(0.1);
+    body.place(board.position.clone().setY(board.position.y + 0.8), 0);
+    sail(1, "KeyS");
+    expect(body.mode === "riding", `${body.mode} at ${body.position.toArray().map((value) => value.toFixed(1)).join(" ")}`);
+    // Along the coast, away from the pier.
+    view.yaw = -2.6;
+    sail(6, "KeyW");
+    const { speed } = board;
+    expect(speed > 3.5 && body.mode === "riding", `${speed.toFixed(1)} m/s, ${body.mode}`);
+    game.input.press("Space");
+    game.simulate(0.05);
+    game.input.release("Space");
+    expect(board.isAirborne, "did not jump");
+    sail(2);
+    run(0.1);
+
+    return `${speed.toFixed(1)} m/s, jumped`;
+  },
+
+  "9e the way below the pier is free"() {
+    const { from: [ax, az], to: [bx, bz] } = world.pier!.lane;
+    const yaw = Math.atan2(-(bx - ax), -(bz - az));
+    const length = Math.hypot(bx - ax, bz - az);
+    const [dx, dz] = [(bx - ax) / length, (bz - az) / length];
+    start(ax + dx * 60, 1.9, az + dz * 60, yaw, 12);
+    view.pitch = 0.04;
+    let lowest = Infinity;
+
+    for (let i = 0; i < 300 && body.position.x < bx - 25; i++) {
+      // Back to the middle of the way whenever the gull has left it.
+      const aside = (body.position.z - az) * dx - (body.position.x - ax) * dz;
+      view.yaw = yaw + Math.max(-0.15, Math.min(0.15, aside * 0.15));
+      // In the middle between the highest waves and the beams.
+      view.pitch = Math.max(-0.15, Math.min(0.15, (1.9 - body.position.y) * 0.25));
+      game.simulate(0.05, "KeyW");
+      lowest = Math.min(lowest, body.speed);
+    }
+
+    expect(body.position.x > bx - 30 && lowest > 5, `stopped at ${body.position.x.toFixed(0)} of ${bx.toFixed(0)}, ${lowest.toFixed(1)} m/s`);
+    expect(body.position.y < 2.8, `${body.position.y.toFixed(1)} m high`);
+
+    return `flew ${(length - 85).toFixed(0)} m below the deck`;
+  },
+
+  "9f the seller of corn comes, shouts and can be robbed"() {
+    const seller = life.seller!;
+    const { score } = life;
+    const waitThere = () => body.place(new Vector3(112, 9, 110), 0);
+    start(112, 9, 110);
+    seller.untilWalk = 0;
+    let time = 0;
+
+    for (; time < 90 && !(seller.isOut && Math.hypot(seller.x - 112, seller.z - 110) < 20); time++) {
+      waitThere();
+      run(1);
+    }
+
+    expect(seller.isOut && world.shore!.offshoreAt(seller.x, seller.z) < -2, `not there after ${time} s`);
+    const calls = [...document.querySelectorAll(".popup.speech")].map(({ textContent }) => textContent);
+    expect(calls.some((text) => /kukurydz/i.test(text!)), `heard ${calls.join(", ") || "nothing"}`);
+    const before = score.points;
+    const hasCorn = () => life.loot?.kind === "corn";
+
+    for (let i = 0; i < 10 && !hasCorn(); i++) {
+      // Straight at his hand from the front.
+      const [sin, cos] = [Math.sin(seller.yaw), Math.cos(seller.yaw)];
+      body.place(new Vector3(seller.x - sin * 4 + cos * 0.17, seller.y + 1.25, seller.z - cos * 4 - sin * 0.17), seller.yaw + Math.PI);
+      body.velocity.set(sin * 9, 0, cos * 9);
+      view.yaw = seller.yaw + Math.PI;
+      view.pitch = 0;
+
+      for (let j = 0; j < 12 && !hasCorn(); j++) {
+        game.simulate(0.05, "KeyW");
+      }
+    }
+
+    expect(hasCorn() && seller.snack === null && score.points >= before + 150, `${life.loot?.kind}, ${score.points - before} points`);
+    const { stock } = seller;
+    waitThere();
+
+    for (let i = 0; i < 25 && !seller.snack; i++) {
+      waitThere();
+      game.simulate(1);
+    }
+
+    expect(seller.snack === "corn" && seller.stock === stock, "he has nothing new in his hand");
+
+    return `came within ${time} s, lost a cob for ${score.points - before} points, ${stock} left`;
+  },
+
+  "9g sharks come for a gull that stays on the water, and can be escaped"() {
+    const sharks = life.sharks!;
+    const { score, stamina } = life;
+
+    const settle = () => {
+      body.place(new Vector3(160, 1.2, 30), 0);
+      sail(2, "KeyS");
+      expect(body.mode === "swimming", body.mode);
+    };
+
+    const waitUntil = (isDone: () => boolean, longest: number) => {
+      let time = 0;
+
+      for (; time < longest && !isDone(); time += 0.05) {
+        sail(0.05);
+      }
+
+      return time;
+    };
+
+    start(160, 3, 30);
+    settle();
+    const arrival = waitUntil(() => sharks.isHunting, 25) + 2;
+    sail(3);
+    expect(arrival > 13 && arrival < 18 && sharks.items.every(({ isHidden }) => !isHidden), `${sharks.state} after ${arrival.toFixed(0)} s`);
+    const { energy } = stamina;
+    const bite = waitUntil(() => body.mode === "held", 25) + 3;
+    expect(body.mode === "held" && stamina.energy < energy, `${body.mode} after ${bite.toFixed(0)} s`);
+    waitUntil(() => body.mode === "flying", 4);
+    expect(body.mode === "flying" && body.velocity.y > 2, `${body.mode} after the bite`);
+
+    // Now with the eyes open.
+    sharks.reset();
+    settle();
+    sharks.onWater = 14.5;
+    waitUntil(() => sharks.state === "attacking", 25);
+    sail(0.4);
+    const before = score.points;
+    game.input.press("Space");
+    game.simulate(0.05);
+    game.input.release("Space");
+    view.pitch = 0.3;
+
+    for (let i = 0; i < 60 && sharks.state !== "leaving"; i++) {
+      sail(0.05, "KeyW");
+    }
+
+    expect(sharks.state === "leaving" && score.points === before + 50, `${sharks.state}, ${score.points - before} points`);
+
+    return `came after ${arrival.toFixed(0)} s, bit ${bite.toFixed(0)} s later, missed for ${score.points - before} points`;
+  },
+
+  "9e people stroll on the pier and nobody walks on water"() {
+    start(140, 9, -83);
+
+    for (let i = 0; i < 20; i++) {
+      game.simulate(1);
+      body.place(new Vector3(140, 9, -83), 0);
+    }
+
+    const { people } = life.crowd;
+    const onPier = people.filter(({ x, z }) => world.pier!.below(x, z) !== null);
+    const wet = people.filter(({ x, y, z }) => world.shore!.offshoreAt(x, z) > 1 && y < 1);
+    expect(onPier.length > 8 && wet.length === 0, `${onPier.length} on the pier, ${wet.length} in the water`);
+
+    return `${onPier.length} of ${people.length} on the pier`;
+  },
+
+  "7 every shader compiles"() {
+    run(0.2);
+    const programs = game.renderer.info.programs as unknown as { cacheKey: string; diagnostics?: { runnable: boolean } }[];
+    const broken = programs.filter(({ diagnostics }) => diagnostics && !diagnostics.runnable);
+    expect(broken.length === 0, broken.map(({ cacheKey }) => cacheKey.slice(0, 40)).join(", "));
+
+    return `${programs.length} programs`;
+  },
+};

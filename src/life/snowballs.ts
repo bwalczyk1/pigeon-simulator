@@ -20,7 +20,8 @@ const SPEED = 15;
 /** Metres by which a ball may miss a pigeon that keeps its course, and how much more for every metre per second. */
 const ERROR = { least: 0.15, perSpeed: 0.03 };
 const BALL_RADIUS = 0.085;
-const HIT_DISTANCE = TUNING.radius + BALL_RADIUS + 0.1;
+/** Added to the radius of the bird. */
+const HIT_DISTANCE = BALL_RADIUS + 0.1;
 /** Passing closer than this counts as dodged. */
 const CLOSE = 0.95;
 const LONGEST_FLIGHT = 4;
@@ -241,7 +242,7 @@ export class Snowballs {
     const distance = closest.distanceTo(body.position);
     position.add(step);
 
-    if (distance < HIT_DISTANCE && body.mode === "flying" && (!obstacle || obstacle.distance > share * length)) {
+    if (distance < body.radius + HIT_DISTANCE && body.mode === "flying" && (!obstacle || obstacle.distance > share * length)) {
       this.burst(item, closest);
       body.knock(velocity.clone().multiplyScalar(PUSH));
       this.rest();

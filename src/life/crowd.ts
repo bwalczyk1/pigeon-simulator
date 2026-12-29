@@ -3,7 +3,8 @@ import { daylight } from "../world/shade.ts";
 import { ActorMesh, type ActorLook } from "./actor-mesh.ts";
 import type { Ground, Spot } from "./ground.ts";
 import { Person, PERSON_RADIUS } from "./person.ts";
-import { createPerson, PERSON_DEFORMATION, PERSON_KINDS, PERSON_MODELS, type PersonKind } from "./person-model.ts";
+import type { MealKind } from "./meals.ts";
+import { createPerson, PERSON_DEFORMATION, type PersonKind, SNACKS } from "./person-model.ts";
 
 /** People live around the player; whoever is left behind turns up again on the other side. */
 const REACH = 115;
@@ -23,12 +24,24 @@ const SKIN = ["#f6cfae", "#eebb94", "#d99c72", "#a8714a", "#7a4c30", "#f8d9c0"];
 
 export interface Pedestrian extends Person {
   readonly kind: PersonKind;
-  /** Drops the pretzel; returns false when there is none. */
-  letGo(): boolean;
+  /** Something to eat in the hands. */
+  readonly snack: MealKind | null;
+  /** Loses the snack, which is returned. */
+  letGo(): MealKind | null;
 }
 
-class Walker extends Person implements Pedestrian {
+/** The colours that everybody has their own of. */
+export interface Dressed {
+  readonly shirt: Color;
+  readonly trousers: Color;
+  readonly hair: Color;
+  readonly skin: Color;
+}
+
+class Walker extends Person implements Pedestrian, Dressed {
   kind: PersonKind;
+  /** What somebody is before being robbed. */
+  private readonly own: PersonKind;
   readonly shirt: Color;
   readonly trousers: Color;
   readonly hair: Color;
@@ -39,31 +52,31 @@ class Walker extends Person implements Pedestrian {
     super(random, isChild ? 0.62 + random() * 0.12 : 0.93 + random() * 0.14);
     const pick = (colors: string[]) => new Color(colors[Math.floor(random() * colors.length)]);
     this.kind = kind;
+    this.own = kind;
     this.shirt = pick(SHIRTS);
     this.trousers = pick(TROUSERS);
     this.hair = pick(HAIR);
     this.skin = pick(SKIN);
   }
 
-  letGo(): boolean {
-    if (this.kind !== "snacker") {
-      return false;
-    }
-
-    this.kind = "robbed";
-
-    return true;
+  get snack(): MealKind | null {
+    return SNACKS[this.kind] ?? null;
   }
 
-  /** Buys a new pretzel. */
+  letGo(): MealKind | null {
+    const { snack } = this;
+    this.kind = snack ? "robbed" : this.kind;
+
+    return snack;
+  }
+
+  /** Buys something new to eat. */
   restock(): void {
-    if (this.kind === "robbed") {
-      this.kind = "snacker";
-    }
+    this.kind = this.own;
   }
 }
 
-const LOOK: ActorLook<Walker> = {
+export const PERSON_LOOK: ActorLook<Person & Dressed> = {
   deformation: PERSON_DEFORMATION,
 
   tints: {
@@ -85,8 +98,11 @@ const LOOK: ActorLook<Walker> = {
 export class Crowd {
   readonly group = new Group();
   readonly people: Walker[] = [];
+  /** Those with a way of their own, who are not drawn here but belong to the crowd in everything else. */
+  guests: readonly Pedestrian[] = [];
   private readonly meshes = new Map<PersonKind, ActorMesh<Walker>>();
   private readonly ground: Ground;
+  private readonly kinds: readonly PersonKind[];
   private readonly random: () => number;
   /** People still looking for a place to appear. */
   private readonly waiting: Walker[] = [];
@@ -94,15 +110,21 @@ export class Crowd {
   /** Places that attract people, like the stalls of a market. */
   attractions: readonly { x: number; z: number }[] = [];
 
-  constructor(ground: Ground, capacity: number, random: () => number = Math.random) {
+  /** `kinds` tells who comes to this place. */
+  constructor(ground: Ground, capacity: number, kinds: readonly PersonKind[], random: () => number = Math.random) {
     this.ground = ground;
+    this.kinds = kinds;
     this.random = random;
 
-    for (const kind of PERSON_MODELS) {
-      const mesh = new ActorMesh(createPerson(kind), LOOK, capacity);
+    for (const kind of [...kinds, "robbed"] as const) {
+      const mesh = new ActorMesh<Walker>(createPerson(kind), PERSON_LOOK, capacity);
       this.meshes.set(kind, mesh);
       this.group.add(mesh.group);
     }
+  }
+
+  get everybody(): Pedestrian[] {
+    return [...this.people, ...this.guests];
   }
 
   step(center: { x: number; z: number }, wanted: number, dt: number): void {
@@ -139,11 +161,11 @@ export class Crowd {
   }
 
   /** The person whose body contains a point, if any. */
-  at({ x, y, z }: { x: number; y: number; z: number }, margin = 0): Walker | null {
+  at({ x, y, z }: { x: number; y: number; z: number }, margin = 0): Pedestrian | null {
     const reach = PERSON_RADIUS + margin;
 
     return (
-      this.people.find(
+      this.everybody.find(
         (person) =>
           y > person.y - margin &&
           y < person.y + person.height + margin &&
@@ -154,7 +176,7 @@ export class Crowd {
 
   private populate(center: { x: number; z: number }, wanted: number, nearest = ARRIVAL, tries = TRIES_PER_STEP): void {
     while (this.people.length + this.waiting.length < wanted) {
-      this.waiting.push(new Walker(PERSON_KINDS[this.created++ % PERSON_KINDS.length], this.random));
+      this.waiting.push(new Walker(this.kinds[this.created++ % this.kinds.length], this.random));
     }
 
     for (let i = this.people.length - 1; i >= 0; i--) {
@@ -198,7 +220,7 @@ export class Crowd {
   }
 
   private keepApart(dt: number): void {
-    const { people } = this;
+    const people = this.everybody;
 
     for (const [i, a] of people.entries()) {
       for (let j = i + 1; j < people.length; j++) {

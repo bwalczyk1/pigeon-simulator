@@ -10,7 +10,7 @@ import type { ObjMesh } from "./obj.ts";
 import { type Bounds, findClutter, findOpenSpace, type OpenSpace, saveOpenSpace } from "./open-space.ts";
 import { loadOsm } from "./osm.ts";
 import { cleanPhoto } from "./photo.ts";
-import { findProps, type StreetLayout } from "./props.ts";
+import { findProps, NO_PROPS, type StreetLayout } from "./props.ts";
 import { outputDirectory } from "./sheets.ts";
 import { encode } from "./textures.ts";
 import { renderTopView } from "./top-view.ts";
@@ -30,8 +30,8 @@ const OVERLAP_DEPTH = 0.04;
 
 const directory = (config: MapConfig) => join(outputDirectory(config), "square");
 
-/** Smooth ground of an open space within some bounds; the texture covers exactly these. */
-export function buildSurface(bounds: Bounds, { inside, ground }: OpenSpace): ObjMesh {
+/** Smooth ground of an open space within some bounds, as far as it is above `lowest`; the texture covers exactly these. */
+export function buildSurface(bounds: Bounds, { inside, ground }: OpenSpace, lowest = -Infinity): ObjMesh {
   const columns = Math.round((bounds.maxX - bounds.minX) / SURFACE_STEP) + 1;
   const rows = Math.round((bounds.maxZ - bounds.minZ) / SURFACE_STEP) + 1;
   const positions = new Float64Array(columns * rows * 3);
@@ -55,7 +55,7 @@ export function buildSurface(bounds: Bounds, { inside, ground }: OpenSpace): Obj
   const cornerPositions = Uint32Array.from(corners);
   const groups = [{ material: "square", start: 0, count: corners.length }];
   const sheet: ObjMesh = { positions, uvs, cornerPositions, cornerUvs: cornerPositions, groups };
-  const mesh = cutMesh(sheet, (x, _, z) => -OVERLAP - inside.sample(x, z));
+  const mesh = cutMesh(sheet, (x, y, z) => Math.max(-OVERLAP - inside.sample(x, z), lowest - y));
 
   // Close to the edge the surface dives below the scan, which has its own picture of the ground there.
   for (let i = 0; i < mesh.positions.length; i += 3) {
@@ -80,7 +80,7 @@ export async function buildSquare(
   await mkdir(directory(config), { recursive: true });
 
   const mesh = weld(buildSurface(bounds, space), center);
-  const surface = encodeTextured(mesh, simplify(mesh, 0, SURFACE_ERROR), SQUARE_STEPS);
+  const surface = encodeTextured(mesh, simplify(mesh, { share: 0, maxError: SURFACE_ERROR }), SQUARE_STEPS);
   await writeFile(join(directory(config), "surface.bin"), surface.bytes);
 
   const { width, height } = view.heights;
@@ -108,14 +108,19 @@ export async function buildSquare(
   return { info, space, props: findProps(square, osm, space, clutter) };
 }
 
-export async function writeProps(config: MapConfig, props: PropLayout, streets: StreetLayout | null): Promise<void> {
+/** Saves where everything stands on the square, if there is one, and in the streets. Returns the name of the file. */
+export async function writeProps(config: MapConfig, square: PropLayout | null, streets: StreetLayout): Promise<string> {
+  const props = square ?? NO_PROPS;
   const layout = { ...props };
 
-  for (const [kind, places] of Object.entries(streets ?? {})) {
+  for (const [kind, places] of Object.entries(streets)) {
     Object.assign(layout, { [kind]: [...(props[kind as keyof StreetLayout] as unknown[]), ...places] });
   }
 
-  await writeFile(join(directory(config), "props.json"), JSON.stringify(layout));
+  const file = square ? "square/props.json" : "props.json";
+  await writeFile(join(outputDirectory(config), file), JSON.stringify(layout));
+
+  return file;
 }
 
 const photoFile = (config: MapConfig) => join("data/work", config.id, "square", "photo.png");

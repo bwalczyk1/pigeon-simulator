@@ -3,8 +3,8 @@ import { mkdir, rename, stat } from "node:fs/promises";
 import { join } from "node:path";
 import { Readable } from "node:stream";
 import { pipeline } from "node:stream/promises";
-import { krakowRynek } from "../../maps/krakow-rynek/map.config.ts";
 import type { MapConfig } from "../../maps/map-config.ts";
+import { wantedMaps } from "../../maps/maps.ts";
 
 const PARALLEL_DOWNLOADS = 4;
 const MAX_ATTEMPTS = 4;
@@ -88,5 +88,7 @@ export async function fetchSheets(config: MapConfig): Promise<void> {
 }
 
 if (import.meta.main) {
-  await fetchSheets(krakowRynek);
+  for (const config of wantedMaps(process.argv)) {
+    await fetchSheets(config);
+  }
 }

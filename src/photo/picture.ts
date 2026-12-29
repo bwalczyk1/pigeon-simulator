@@ -2,7 +2,6 @@ import { applyFilter, type Filter } from "./filters.ts";
 
 /** Border of a postcard as shares of the shorter side; the one below has room for a greeting. */
 export const FRAME = { side: 0.045, bottom: 0.13 };
-export const GREETING = "Pozdrowienia z Krakowa!";
 const PAPER = "#fffdf6";
 const INK = "#3a3550";
 
@@ -12,7 +11,7 @@ export interface Look {
 }
 
 /** Copies what was just drawn, with the filter and the border that the player chose. */
-export function develop(source: HTMLCanvasElement, { filter, isPostcard }: Look): HTMLCanvasElement {
+export function develop(source: HTMLCanvasElement, { filter, isPostcard }: Look, greeting: string): HTMLCanvasElement {
   const { width, height } = source;
   const picture = document.createElement("canvas");
   picture.width = width;
@@ -38,29 +37,29 @@ export function develop(source: HTMLCanvasElement, { filter, isPostcard }: Look)
     context.font = `700 ${Math.round(bottom * 0.4)}px ui-rounded, "SF Pro Rounded", system-ui, sans-serif`;
     context.textAlign = "center";
     context.textBaseline = "middle";
-    context.fillText(GREETING, width / 2, height - bottom * 0.5, width - side * 2);
+    context.fillText(greeting, width / 2, height - bottom * 0.5, width - side * 2);
   }
 
   return picture;
 }
 
 /** "golab-krakow-2026-12-27-154210.jpg" */
-export function fileName(now: Date): string {
+export function fileName(beginning: string, now: Date): string {
   const parts = [now.getFullYear(), now.getMonth() + 1, now.getDate()].map((part) => String(part).padStart(2, "0"));
   const time = [now.getHours(), now.getMinutes(), now.getSeconds()].map((part) => String(part).padStart(2, "0"));
 
-  return `golab-krakow-${parts.join("-")}-${time.join("")}.jpg`;
+  return `${beginning}-${parts.join("-")}-${time.join("")}.jpg`;
 }
 
 /** Hands the picture to the share sheet of a phone, or saves it as a file. */
-export async function deliver(picture: HTMLCanvasElement, isPhone: boolean): Promise<void> {
+export async function deliver(picture: HTMLCanvasElement, beginning: string, isPhone: boolean): Promise<void> {
   const blob = await new Promise<Blob | null>((resolve) => picture.toBlob(resolve, "image/jpeg", 0.92));
 
   if (!blob) {
     throw new Error("the picture is too large");
   }
 
-  const file = new File([blob], fileName(new Date()), { type: blob.type });
+  const file = new File([blob], fileName(beginning, new Date()), { type: blob.type });
 
   if (isPhone && navigator.canShare?.({ files: [file] })) {
     try {

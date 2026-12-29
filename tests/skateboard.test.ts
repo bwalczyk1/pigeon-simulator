@@ -11,9 +11,16 @@ import { Collider } from "../src/world/collider.ts";
 const DT = 1 / 60;
 
 /** A pigeon on the board, which stands at a place and points north, with the shape of a prop on the way. */
-function createScene({ at = new Vector3(), bench = 0, benches = 1, aside = 0, wall = 0 } = {}) {
+function createScene({ at = new Vector3(), bench = 0, benches = 1, aside = 0, wall = 0, hollow = 0 } = {}) {
   const collider = new Collider();
-  collider.addGeometry(new PlaneGeometry(900, 900).rotateX(-Math.PI / 2), new Vector3(), "ground");
+
+  if (hollow) {
+    // A gap of 60 cm right across the way.
+    collider.addGeometry(new PlaneGeometry(900, 450).rotateX(-Math.PI / 2), new Vector3(0, 0, 225 - hollow), "ground");
+    collider.addGeometry(new PlaneGeometry(900, 450).rotateX(-Math.PI / 2), new Vector3(0, 0, -225 - hollow - 0.6), "ground");
+  } else {
+    collider.addGeometry(new PlaneGeometry(900, 900).rotateX(-Math.PI / 2), new Vector3(), "ground");
+  }
 
   if (bench) {
     // As high and as long as the benches of the map.
@@ -290,6 +297,23 @@ describe("Skateboard", () => {
     expect(board.position.z).toBeLessThan(z - 4.6);
     expect(board.position.y).toBeCloseTo(0, 1);
     expect(body.mode).toBe("riding");
+  });
+
+  it("never falls out of the world where the scan is hollow", () => {
+    const fast = createScene({ hollow: 14 });
+    fast.run(5, { walkForward: 1 });
+    expect(fast.types()).toContain("crashed");
+    expect(fast.board.position.y).toBeCloseTo(0, 1);
+    expect(fast.board.position.z).toBeGreaterThan(-14.1);
+
+    const slow = createScene({ hollow: 1.5 });
+    slow.run(4, { walkForward: 1 });
+    expect(slow.types()).toEqual(["mounted"]);
+    expect(slow.body.mode).toBe("riding");
+    expect(slow.board.position.y).toBeCloseTo(0, 1);
+    expect(slow.board.position.z).toBeGreaterThan(-1.6);
+    slow.run(2, { walkForward: 1, aimYaw: Math.PI });
+    expect(slow.board.position.z).toBeGreaterThan(1);
   });
 
   it("throws the pigeon off when it hits a wall at full speed", () => {

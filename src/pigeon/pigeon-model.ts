@@ -1,8 +1,10 @@
 import { type BufferGeometry, Group, type Material, MathUtils, Mesh, type Object3D } from "three";
 import { isWinter } from "../world/season.ts";
 import { createOutlineMaterial, createToonMaterial } from "../world/toon.ts";
+import { Paddling } from "./paddling.ts";
 import { SantaHat } from "./santa-hat.ts";
 import { createEye, createHead, createLeg, createNeck, createTailFeather, createTorso } from "./shapes.ts";
+import type { BirdLook } from "./species.ts";
 import { MOUNT_HEIGHT, Wing, type WingPose } from "./wing.ts";
 
 export interface PigeonPose {
@@ -16,6 +18,8 @@ export interface PigeonPose {
   /** Climb angle of the body, compensated by the neck. */
   pitch: number;
   pecking: boolean;
+  /** Set while it is on the water: how hard it paddles, from 0 on the spot to 1 at full speed. */
+  swimming: number | null;
   /** Set while it stands sideways on a skateboard. */
   skating: { airborne: boolean; flipping: boolean } | null;
 }
@@ -26,7 +30,7 @@ const STRIDE_LENGTH = 0.13;
 /** On a skateboard the head looks ahead while the body stands sideways. */
 const SIDEWAYS = 1.15;
 
-/** Cartoon pigeon built from simple shapes. Its front faces -z, its feet are at y = -0.12. */
+/** Cartoon bird built from simple shapes. Its front faces -z, its feet are at y = -0.12. */
 export class PigeonModel {
   readonly object = new Group();
   private readonly torso = new Group();
@@ -37,11 +41,13 @@ export class PigeonModel {
   private readonly legs: Group[] = [];
   private readonly tail = new Group();
   private readonly tailFeathers: Group[] = [];
-  private readonly wings = [new Wing(1), new Wing(-1)];
+  private readonly wings: Wing[];
   private readonly wingMounts: Group[] = [];
   private readonly wingPose: WingPose = { shoulder: 0, bend: 0, twist: 0, fold: 1, sweep: 0 };
   private readonly toon = createToonMaterial("none", 0.42);
   private readonly outline = createOutlineMaterial();
+  /** What the bird has just stolen, at the tip of its beak. */
+  private readonly loot: Mesh;
   private readonly hat = new SantaHat([this.toon, this.outline]);
   private time = 0;
   /** Number of downstrokes so far. */
@@ -51,6 +57,7 @@ export class PigeonModel {
   private stride = 0;
   private walkAmount = 0;
   private legTuck = 0;
+  private readonly paddling = new Paddling();
   private tailSpread = 0;
   private peck = 0;
   private squash = 0;
@@ -61,35 +68,40 @@ export class PigeonModel {
   /** 0 to 1: how much the wings keep the balance when the skateboard jumps. */
   private balance = 0;
 
-  constructor() {
-    this.torsoParts = this.addPart(this.torso, createTorso());
+  constructor(look: BirdLook) {
+    this.wings = [new Wing(1, look), new Wing(-1, look)];
+    this.torsoParts = this.addPart(this.torso, createTorso(look));
     this.object.add(this.torso);
 
     this.neck.position.set(0, 0.025, -0.062);
-    this.addPart(this.neck, createNeck());
+    this.addPart(this.neck, createNeck(look));
     this.torso.add(this.neck);
 
     this.head.position.set(0, 0.095, 0);
-    this.addPart(this.head, createHead());
+    this.addPart(this.head, createHead(look));
     this.head.add(this.hat.object);
+    this.loot = new Mesh(undefined, this.toon);
+    this.loot.position.set(0, -0.03, -look.skull * 0.875 - look.beak.length);
+    this.loot.visible = false;
+    this.head.add(this.loot);
     this.neck.add(this.head);
 
     for (const side of [1, -1]) {
       const eye = new Group();
       eye.position.set(side * 0.04, 0.014, -0.032);
       eye.rotation.set(0.05, side * -0.78, 0);
-      this.addPart(eye, createEye(), false);
+      this.addPart(eye, createEye(look), false);
       this.eyes.push(eye);
       this.head.add(eye);
 
       const leg = new Group();
       leg.position.set(side * 0.036, -0.056, 0.012);
-      this.addPart(leg, createLeg());
+      this.addPart(leg, createLeg(look));
       this.legs.push(leg);
       this.torso.add(leg);
     }
 
-    const feather = createTailFeather();
+    const feather = createTailFeather(look);
     this.tail.position.set(0, 0.022, 0.115);
     this.torso.add(this.tail);
 
@@ -119,6 +131,17 @@ export class PigeonModel {
     for (const [index, mount] of this.wingMounts.entries()) {
       const side = index === 0 ? 1 : -1;
       mount.position.set(enabled ? side * 0.13 : 0, enabled ? -0.02 : MOUNT_HEIGHT, enabled ? -0.27 : 0);
+    }
+  }
+
+  /** Shows food in the beak that gets smaller, `share` being what is left of it. */
+  carry(food: BufferGeometry | null, share: number): void {
+    this.loot.visible = food !== null && share > 0;
+
+    if (food) {
+      this.loot.geometry = food;
+      this.loot.scale.setScalar(0.62 * Math.sqrt(Math.max(0.05, share)));
+      this.loot.rotation.set(0.5, 0.4, Math.sin(this.time * 24) * 0.25);
     }
   }
 
@@ -203,15 +226,16 @@ export class PigeonModel {
     this.stride += (pose.speed / STRIDE_LENGTH) * Math.PI * (pose.grounded ? dt : 0);
     // The feet get out of the way of a board that turns over.
     this.legTuck = damp(this.legTuck, pose.skating?.flipping ? 0.7 : pose.grounded ? 0 : pose.braking ? -0.55 : 1.35, 9, dt);
+    this.paddling.update(pose.swimming, dt);
 
     for (const [index, leg] of this.legs.entries()) {
       const phase = this.stride + index * Math.PI;
       const lift = Math.max(0, Math.cos(phase)) * this.walkAmount;
-      leg.rotation.x = this.legTuck + Math.sin(phase) * 0.62 * this.walkAmount;
+      leg.rotation.x = this.legTuck + Math.sin(phase) * 0.62 * this.walkAmount + this.paddling.legAt(index);
       leg.position.y = -0.056 + lift * 0.016;
     }
 
-    this.torso.rotation.z = Math.sin(this.stride) * 0.09 * this.walkAmount;
+    this.torso.rotation.z = Math.sin(this.stride) * 0.09 * this.walkAmount + this.paddling.sway;
   }
 
   private updateHead(pose: PigeonPose, dt: number): void {

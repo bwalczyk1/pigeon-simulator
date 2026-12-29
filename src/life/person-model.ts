@@ -1,6 +1,8 @@
 import { BufferAttribute, type BufferGeometry } from "three";
 import { ball, box, column, join, limb, ring, turnedShape, type Vector } from "../props/parts.ts";
+import { createCob } from "./corn-model.ts";
 import { type Deformation, TURNS } from "./deform.ts";
+import type { MealKind } from "./meals.ts";
 
 /** What moves together, matching the numbers in the shader. */
 export const BODY = 0;
@@ -31,14 +33,30 @@ export const SHOULDER = 1.2;
 export const NECK = 1.3;
 export const HEAD_HEIGHT = 1.51;
 
-/** Somebody "robbed" is a snacker without the pretzel. */
-export type PersonKind = "stroller" | "lady" | "tourist" | "snacker" | "robbed";
+/** The eaters have something in their hands, and so has the seller; somebody "robbed" or an "emptySeller" has nothing left. */
+export type PersonKind =
+  | "stroller"
+  | "lady"
+  | "tourist"
+  | "robbed"
+  | "snacker"
+  | "waffleEater"
+  | "iceCreamEater"
+  | "friesEater"
+  | "cornSeller"
+  | "emptySeller";
 
-/** Who comes to the square. */
-export const PERSON_KINDS: PersonKind[] = ["stroller", "lady", "tourist", "snacker"];
+/** What falls or is taken from their hands. */
+export const SNACKS: Partial<Record<PersonKind, MealKind>> = {
+  snacker: "pretzel",
+  waffleEater: "waffle",
+  iceCreamEater: "iceCream",
+  friesEater: "fries",
+  cornSeller: "corn",
+};
 
-/** Where a snacker holds the pretzel, relative to the feet. */
-export const PRETZEL: Vector = [0.17, 1.08, -0.32];
+/** Where somebody holds the snack, relative to the feet. */
+export const SNACK_PLACE: Vector = [0.17, 1.08, -0.32];
 
 export function tag(geometry: BufferGeometry, limbIndex: number, slot = OWN): BufferGeometry {
   const { count } = geometry.attributes.position;
@@ -68,18 +86,84 @@ function arm(side: -1 | 1): BufferGeometry[] {
   ];
 }
 
-/** Forearm in front of the chest, holding something to eat. */
-function snackingArm(): BufferGeometry[] {
-  const [x, y, z] = PRETZEL;
+/** Forearm in front of the chest, holding something to eat, which is made around the origin. */
+function snackingArm(snack: BufferGeometry[]): BufferGeometry[] {
+  const [x, y, z] = SNACK_PLACE;
 
   return [
     tag(limb([0.2, SHOULDER, 0], [0.29, 0.94, -0.04], 0.062, WHITE, 8), BODY, SHIRT),
     tag(limb([0.29, 0.94, -0.04], [x + 0.03, y - 0.05, z + 0.09], 0.055, WHITE, 8), BODY, SHIRT),
     tag(ball(0.066, WHITE, [x + 0.01, y - 0.03, z + 0.05]), BODY, SKIN),
-    tag(ring(0.085, 0.034, "#d98d3c", 14).translate(x, y + 0.05, z), BODY),
-    tag(ring(0.085, 0.014, "#f3dba4", 14).translate(x, y + 0.055, z - 0.026), BODY),
+    ...snack.map((part) => tag(part.translate(x, y + 0.05, z), BODY)),
   ];
 }
+
+const pretzel = () => [ring(0.085, 0.034, "#d98d3c", 14), ring(0.085, 0.014, "#f3dba4", 14).translate(0, 0.005, -0.026)];
+
+/** Waffle with whipped cream and a strawberry. */
+const waffle = () => [
+  box([0.2, 0.03, 0.24], "#d9984a", [0, 0, 0]),
+  ...[-0.05, 0.05].map((at) => box([0.205, 0.012, 0.02], "#b87832", [0, 0.022, at])),
+  ball(0.075, "#fffaf2", [0, 0.055, 0.02], [1.1, 0.7, 1.2]),
+  ball(0.05, "#fffaf2", [0.02, 0.1, 0.03]),
+  ball(0.03, "#e23b3b", [0.02, 0.145, 0.02]),
+];
+
+const iceCream = () => [
+  column({ bottom: 0.008, top: 0.05, height: 0.16, sides: 10 }, "#dba25a", [0, -0.05, 0]),
+  ball(0.062, "#fbe3ea", [0, 0.14, 0]),
+  ball(0.052, "#8a5a3c", [0.01, 0.215, 0]),
+];
+
+const fries = () => [
+  column({ bottom: 0.045, top: 0.075, height: 0.12, sides: 8 }, "#e5433a", [0, -0.04, 0]),
+  ...Array.from({ length: 11 }, (_, i) => {
+    const angle = i * 2.4;
+    const [x, z] = [Math.cos(angle) * 0.045, Math.sin(angle) * 0.045];
+
+    return limb([x * 0.7, 0.03, z * 0.7], [x * 1.3, 0.14 + (i % 3) * 0.02, z * 1.3], 0.011, i % 2 === 0 ? "#f7cf57" : "#f1bd3c", 4);
+  }),
+];
+
+/** Cob on a stick. */
+const cob = () => [
+  limb([0, -0.1, 0], [0, 0, 0], 0.012, "#c79a5b", 5),
+  createCob({ length: 0.26, radius: 0.052, rows: 10, kernels: 8, leaves: 4 }).translate(0, 0.02, 0),
+];
+
+const TRAY: Vector = [0, 0.86, -0.36];
+
+/** Tray that hangs from the neck, full of cobs. */
+function cornTray(): BufferGeometry[] {
+  const [x, y, z] = TRAY;
+
+  // They lean back, so that somebody in front of him sees them best, and leave room for his hand.
+  const cobs = Array.from({ length: 5 }, (_, i) =>
+    createCob({ length: 0.2, radius: 0.038, rows: 8, kernels: 6, leaves: 3 })
+      .rotateY(((i * 2) % 5) * 0.2 - 0.4)
+      .rotateX(0.75)
+      .rotateZ((2 - i) * 0.09)
+      .translate(x + i * 0.071 - 0.18, y + 0.16 + (i % 2) * 0.012, z - 0.06),
+  );
+
+  return [
+    box([0.43, 0.13, 0.29], "#e4574c", TRAY),
+    box([0.45, 0.03, 0.31], "#fffaf0", [x, y + 0.13, z]),
+    box([0.36, 0.05, 0.02], "#fffaf0", [x, y + 0.04, z - 0.15]),
+    ...cobs,
+    ...[-1, 1].map((side) => limb([side * 0.1, SHOULDER + 0.1, -0.02], [side * 0.19, y + 0.14, z + 0.1], 0.016, "#fffaf0", 5)),
+  ].map((part) => tag(part, BODY));
+}
+
+/** Somebody in a cap with a snack in one hand. */
+const eater = (snack: BufferGeometry[]) => [
+  torso(SHIRT_PROFILE, SHIRT),
+  ...legs(TROUSERS, 0.088),
+  ...arm(-1),
+  ...snackingArm(snack),
+  ...head(),
+  ...shortHair(),
+];
 
 export function torso(profile: [number, number][], slot: number): BufferGeometry {
   return tag(turnedShape(profile, WHITE, 14).scale(1, 1, 0.76), BODY, slot);
@@ -171,15 +255,23 @@ const MODELS: Record<PersonKind, () => BufferGeometry[]> = {
     tag(column({ bottom: 0.036, height: 0.05, sides: 12 }, "#7f8aa0").rotateX(-Math.PI / 2).translate(0, 1.01, -0.2), BODY),
   ],
 
-  snacker: () => [
+  snacker: () => [...eater(pretzel()), ...cap()],
+  waffleEater: () => [...eater(waffle()), ...cap()],
+  iceCreamEater: () => [...eater(iceCream()), ...cap()],
+  friesEater: () => [...eater(fries()), ...cap()],
+
+  cornSeller: () => [
     torso(SHIRT_PROFILE, SHIRT),
     ...legs(TROUSERS, 0.088),
     ...arm(-1),
-    ...snackingArm(),
+    ...snackingArm(cob()),
     ...head(),
     ...shortHair(),
-    ...cap(),
+    ...strawHat(),
+    ...cornTray(),
   ],
+
+  emptySeller: () => [torso(SHIRT_PROFILE, SHIRT), ...legs(TROUSERS, 0.088), ...arm(-1), ...arm(1), ...head(), ...shortHair(), ...strawHat(), ...cornTray()],
 
   robbed: () => [
     torso(SHIRT_PROFILE, SHIRT),
