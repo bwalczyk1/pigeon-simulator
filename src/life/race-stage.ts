@@ -6,8 +6,9 @@ import type { Collider } from "../world/collider.ts";
 import { daylight } from "../world/shade.ts";
 import { createOutlineMaterial, createToonMaterial } from "../world/toon.ts";
 import { ActorMesh } from "./actor-mesh.ts";
+import { hatNumber } from "./hat-models.ts";
 import { type Race, ROW, STAGE } from "./race.ts";
-import { createPointer, createRacer, createStage, racerDeformation } from "./race-models.ts";
+import { createPointer, createRacer, createStage, hatMotion, racerDeformation } from "./race-models.ts";
 import type { Rival } from "./rival.ts";
 
 const CLEAN = new Color(0, 0, 0);
@@ -33,18 +34,18 @@ export class RaceStage {
     this.isSunny = isSunny;
 
     this.racers = new ActorMesh<Rival>(
-      createRacer(look),
+      createRacer(look, race.rivals.some(({ character }) => character.hat)),
       {
         deformation: racerDeformation(look),
 
         tints: {
-          scarf: ({ scarf }) => scarf,
+          scarf: ({ color }) => color,
           mess: ({ isDirty }) => (isDirty ? MESSY : CLEAN),
         },
 
         pose: (rival, matrix, motion, light) => {
           matrix.copy(rival.matrix);
-          motion.set(rival.beat, rival.air, rival.peck, 0);
+          motion.set(rival.beat, rival.air, rival.peck, hatMotion(hatNumber(rival.character.hat)));
           daylight(rival.isHome ? Number(this.isSunny) : 1, light).multiply(rival.feathers);
         },
       },
@@ -69,8 +70,8 @@ export class RaceStage {
     this.pointers.instanceMatrix.setUsage(DynamicDrawUsage);
     this.pointers.frustumCulled = false;
 
-    for (const [i, { scarf }] of race.rivals.entries()) {
-      this.pointers.setColorAt(i, scarf);
+    for (const [i, { color }] of race.rivals.entries()) {
+      this.pointers.setColorAt(i, color);
     }
 
     this.group.add(this.model, this.contour, this.racers.group, this.pointers);
