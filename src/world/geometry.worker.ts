@@ -1,15 +1,14 @@
 import { BufferAttribute, BufferGeometry } from "three";
 import { MeshBVH, type SerializedBVH } from "three-mesh-bvh";
-import { type DecodedGeometry, loadGeometry } from "./geometry-decoder.ts";
-import { COLLISION_STRIDE, type GeometryInfo, POSITION_STEP, VERTEX_STRIDE } from "./tile-format.ts";
+import { type DecodedGeometry, loadGeometry, loadLayers } from "./geometry-decoder.ts";
+import { type GeometryInfo, type LayerInfo, POSITION_STEP, POSITION_STRIDE, VERTEX_STRIDE } from "./tile-format.ts";
 
-export type GeometryRequest = {
-  id: number;
-  /** "surface" is a collision mesh made of drawable geometry. */
-  kind: "visual" | "collision" | "surface";
-  baseUrl: string;
-  info: GeometryInfo;
-};
+/** "surface" is a collision mesh made of drawable geometry. */
+export type GeometryTask =
+  | { kind: "visual" | "collision" | "surface"; info: GeometryInfo }
+  | { kind: "layers"; layers: LayerInfo[] };
+
+export type GeometryRequest = GeometryTask & { id: number; baseUrl: string };
 
 export interface CollisionData {
   positions: Float32Array<ArrayBuffer>;
@@ -24,14 +23,13 @@ export type GeometryResponse =
 const post = (response: GeometryResponse, transfer: Transferable[] = []) =>
   (self as unknown as Worker).postMessage(response, transfer);
 
-async function loadCollision(request: GeometryRequest): Promise<CollisionData> {
-  const stride = request.kind === "surface" ? VERTEX_STRIDE : COLLISION_STRIDE;
-  const { vertices, indices } = await loadGeometry(request.baseUrl, request.info, stride);
-  const { steps = [POSITION_STEP, POSITION_STEP, POSITION_STEP] } = request.info;
+async function loadCollision(baseUrl: string, info: GeometryInfo, stride: number): Promise<CollisionData> {
+  const { vertices, indices } = await loadGeometry(baseUrl, info, stride);
+  const { steps = [POSITION_STEP, POSITION_STEP, POSITION_STEP] } = info;
   const packed = new Int16Array(vertices);
-  const positions = new Float32Array(request.info.vertices * 3);
+  const positions = new Float32Array(info.vertices * 3);
 
-  for (let vertex = 0; vertex < request.info.vertices; vertex++) {
+  for (let vertex = 0; vertex < info.vertices; vertex++) {
     for (let axis = 0; axis < 3; axis++) {
       positions[vertex * 3 + axis] = packed[(vertex * stride) / 2 + axis] * steps[axis];
     }
@@ -46,11 +44,16 @@ async function loadCollision(request: GeometryRequest): Promise<CollisionData> {
 
 self.addEventListener("message", async ({ data: request }: MessageEvent<GeometryRequest>) => {
   try {
-    if (request.kind === "visual") {
-      const visual = await loadGeometry(request.baseUrl, request.info, VERTEX_STRIDE);
+    if (request.kind === "visual" || request.kind === "layers") {
+      const visual =
+        request.kind === "layers"
+          ? await loadLayers(request.baseUrl, request.layers)
+          : await loadGeometry(request.baseUrl, request.info, VERTEX_STRIDE);
+
       post({ id: request.id, visual }, [visual.vertices, visual.indices.buffer]);
     } else {
-      const collision = await loadCollision(request);
+      const stride = request.kind === "surface" ? VERTEX_STRIDE : POSITION_STRIDE;
+      const collision = await loadCollision(request.baseUrl, request.info, stride);
 
       post({ id: request.id, collision }, [
         collision.positions.buffer,

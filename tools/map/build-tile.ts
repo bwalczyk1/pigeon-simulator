@@ -4,12 +4,11 @@ import sharp from "sharp";
 import type { MapConfig } from "../../maps/map-config.ts";
 import { mapNamed } from "../../maps/maps.ts";
 import { SUN_DIRECTION } from "../../src/world/sun.ts";
-import type { ClearedTile, GeometryInfo, TexturedLevel, TileInfo } from "../../src/world/tile-format.ts";
+import type { ClearedTile, TexturedLevel, TileInfo } from "../../src/world/tile-format.ts";
 import { cornersOf, type FoundCar } from "./cars.ts";
 import { cutMesh } from "./cut.ts";
 import { flattenWalls } from "./flatten.ts";
 import {
-  type EncodedGeometry,
   encodeCollision,
   encodeColored,
   encodeTextured,
@@ -20,6 +19,7 @@ import {
   weld,
 } from "./geometry.ts";
 import { Grid } from "./grid.ts";
+import { encodeLayers } from "./layers.ts";
 import type { ObjMesh } from "./obj.ts";
 import { cutValue, FIELD_STEP, loadField, loadOpenSpace, type OpenSpace, wallFoot, workDirectory } from "./open-space.ts";
 import type { Point } from "./osm.ts";
@@ -118,15 +118,10 @@ export async function buildTile(config: MapConfig, sheet: string): Promise<TileI
   const target = join(outputDirectory(config), key);
   await mkdir(target, { recursive: true });
 
-  const save = async (file: string, geometry: EncodedGeometry): Promise<GeometryInfo> => {
-    await writeFile(join(target, file), geometry.bytes);
+  const save = async <T>(file: string, { bytes, ...info }: T & { bytes: Uint8Array }) => {
+    await writeFile(join(target, file), bytes);
 
-    return {
-      file: `${key}/${file}`,
-      vertices: geometry.vertices,
-      indices: geometry.indices,
-      vertexBytes: geometry.vertexBytes,
-    };
+    return { file: `${key}/${file}`, ...info };
   };
 
   const textures = await sheetTextures(await unpackSheet(config, sheet));
@@ -146,21 +141,19 @@ export async function buildTile(config: MapConfig, sheet: string): Promise<TileI
   const textureOrder = new Map(textures.map(({ material }, index) => [material, index]));
   const welded = weld(mesh, center);
   const bare = surface(mesh, center);
-  const textured: TexturedLevel[] = [];
+  const levels = detail.textured.map((simplification) => groupByMaterial(simplifyTextured(welded, simplification), welded.materials));
+  const [half, rest] = encodeLayers(welded, levels[0].indices, levels[1].indices);
+  const layers = [await save("half.bin", half), await save("rest.bin", rest)];
 
-  for (const [level, simplification] of detail.textured.entries()) {
-    const { indices, groups } = groupByMaterial(simplifyTextured(welded, simplification), welded.materials);
-    const info = await save(`g${level}.bin`, encodeTextured(welded, indices));
+  const textured = levels.map(({ groups }, level): TexturedLevel => ({
+    layers: layers.slice(0, layers.length - level),
 
-    textured.push({
-      ...info,
-      groups: groups.map(({ material, start, count }) => ({
-        start,
-        count,
-        texture: `${key}/${textureName(textureOrder.get(mesh.groups[material].material)!, level)}`,
-      })),
-    });
-  }
+    groups: groups.map(({ material, start, count }) => ({
+      start,
+      count,
+      texture: `${key}/${textureName(textureOrder.get(mesh.groups[material].material)!, level)}`,
+    })),
+  }));
 
   const colors = await sampleVertexColors(mesh, textureFiles);
   const coloredIndices = simplify(bare, detail.colored);
