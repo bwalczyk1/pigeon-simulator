@@ -1,4 +1,5 @@
 import type { SeaConfig } from "../../maps/map-config.ts";
+import { SEABED_SLOPE } from "../../src/world/shore.ts";
 import type { ShoreInfo } from "../../src/world/tile-format.ts";
 import { cutMesh } from "./cut.ts";
 import { blur, Grid } from "./grid.ts";
@@ -12,8 +13,6 @@ const SHALLOWS = 30;
 const REACH = 40;
 /** The beach begins to slope towards the water this many metres before the coastline. */
 const BEACH = 9;
-/** Metres that the ground falls with every metre on its way into the water. */
-const SLOPE = 0.07;
 /** The bottom of the sea ends where the water hides it. */
 export const DEEPEST = 1.4;
 /** Railings and lamps stick out of the outline of a pier, and the scan has melted them into something even wider. */
@@ -84,7 +83,7 @@ export const isOnPier = ({ shore }: Sea, point: Point): boolean => shore.piers.s
 export function slopeIntoSea(ground: Grid, { level, offshore }: Sea): Grid {
   return ground.map((height, i) => {
     const distance = offshore.data[i];
-    const slope = level - Math.min(DEEPEST + 1, distance * SLOPE);
+    const slope = level - Math.min(DEEPEST + 1, distance * SEABED_SLOPE);
     const share = Math.max(0, Math.min(1, 1 + distance / BEACH));
     const smooth = share * share * (3 - 2 * share);
 

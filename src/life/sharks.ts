@@ -188,7 +188,7 @@ class Shark {
     const missing = OFFSHORE.closest - this.shore.offshoreAt(position.x, position.z);
 
     if (missing > 0) {
-      const { x, z } = seawards(this.shore, position);
+      const { x, z } = this.shore.seawardsAt(position);
       position.x += x * missing;
       position.z += z * missing;
     }
@@ -215,15 +215,6 @@ class Shark {
 }
 
 const angleAround = ({ x, z }: Vector3, { position }: Shark) => Math.atan2(position.z - z, position.x - x);
-
-/** Direction in which the beach gets farther away. */
-function seawards(shore: Shore, { x, z }: { x: number; z: number }): Vector3 {
-  const reach = 0.5;
-  const dx = shore.offshoreAt(x + reach, z) - shore.offshoreAt(x - reach, z);
-  const dz = shore.offshoreAt(x, z + reach) - shore.offshoreAt(x, z - reach);
-
-  return new Vector3(dx, 0, dz).normalize();
-}
 
 /** Come for a gull that sits on the water for too long. The surfboard and the air are safe. */
 export class Sharks {
@@ -321,7 +312,7 @@ export class Sharks {
       return [];
     }
 
-    const out = seawards(this.shore, body.position);
+    const out = this.shore.seawardsAt(body.position);
 
     for (const [index, shark] of this.items.entries()) {
       // One from each side of the open sea.
@@ -481,7 +472,7 @@ export class Sharks {
 
   private leave(dt: number): void {
     for (const shark of this.items) {
-      const away = seawards(this.shore, shark.position).add(shark.position.clone().sub(this.aim).setY(0).normalize());
+      const away = this.shore.seawardsAt(shark.position).add(shark.position.clone().sub(this.aim).setY(0).normalize());
       const depth = this.time < FAREWELL ? DEPTH.cruise : DEPTH.dived;
       shark.swim(shark.position.clone().addScaledVector(away, 20), { speed: SPEED.leave, depth }, dt);
       settle(shark, dt);
@@ -512,7 +503,7 @@ export class Sharks {
       return place;
     }
 
-    const { x, z } = seawards(this.shore, place);
+    const { x, z } = this.shore.seawardsAt(place);
 
     return { x: place.x + x * missing, z: place.z + z * missing };
   }

@@ -1,4 +1,4 @@
-import { MathUtils } from "three";
+import { MathUtils, Vector3 } from "three";
 import type { ShoreInfo } from "./tile-format.ts";
 
 /**
@@ -9,6 +9,9 @@ export const SWELL = { height: 1.2, length: 20, speed: 2.7, from: 2, full: 11, f
 
 /** Height of the water at a place right now. */
 export type Waves = (x: number, z: number) => number;
+
+/** Metres that the bottom of the sea falls with every metre from the coastline, as the map tools have made it. */
+export const SEABED_SLOPE = 0.07;
 
 /** The wind from the sea has to rise above the beach. Metres per second, and distances from the coastline. */
 const UPDRAFT = { speed: 2.9, inland: 62, offshore: 26, bottom: 1.5, top: 46, ceiling: 64 };
@@ -53,6 +56,15 @@ export class Shore {
     }
 
     return side >= 0 ? nearest : -nearest;
+  }
+
+  /** Direction in which the beach gets farther away. */
+  seawardsAt({ x, z }: { x: number; z: number }): Vector3 {
+    const reach = 0.5;
+    const dx = this.offshoreAt(x + reach, z) - this.offshoreAt(x - reach, z);
+    const dz = this.offshoreAt(x, z + reach) - this.offshoreAt(x, z - reach);
+
+    return new Vector3(dx, 0, dz).normalize();
   }
 
   /** Height of the water, with its waves. The same formula as in SWELL_FUNCTION. */
