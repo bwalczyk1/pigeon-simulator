@@ -90,6 +90,14 @@ lies a skateboard with a little physics of its own:
 
 ![The pigeon jumping onto a bench with a skateboard](docs/images/skateboard.jpg)
 
+Whoever sits down between the five pigeons with scarves beside the monument takes part in the Great Pretzel Race: through
+the Cloth Hall, around the towers of St. Mary's, along Floriańska street, below the bridge over Pijarska street and back
+above the roofs and the Planty park to a finish made of dough. The rivals follow smooth curves through the same rings, each
+with a character: one tires, one takes a short cut, one cannot pass by food. They slow down in corners and on the way up
+like the player, wait a little for somebody who falls behind, and lose time when a dropping hits them.
+
+![Six pigeons taking off for the Great Pretzel Race](docs/images/race.jpg)
+
 ### The photo mode
 
 The world stops, and the player walks around the pigeon with a camera. The same colour matrices make the filters on the
@@ -114,7 +122,7 @@ Hall or uses the touch controls. GitHub Actions run the tests and the build afte
 | `src/engine` | game loop, input, cameras, sound |
 | `src/world` | loading and drawing the map, collisions |
 | `src/pigeon` | flight, walking, model and animation of the player |
-| `src/life` | people, flocks, carriages, food, droppings, obstacle courses, snowballs, both boards and points |
+| `src/life` | people, flocks, carriages, food, droppings, obstacle courses, the race, snowballs, both boards and points |
 | `src/maps` | what the game knows about each map: the bird, the start, who and what can be met |
 | `src/photo` | photo mode: camera, filters and saving |
 | `src/props` | models made by code: monument, stalls, cars, lamps, the Cloth Hall, open gates, the Christmas market, the pier |
