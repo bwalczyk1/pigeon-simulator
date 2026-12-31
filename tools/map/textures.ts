@@ -4,6 +4,7 @@ import { readFile, rename, rm, writeFile } from "node:fs/promises";
 import { cpus } from "node:os";
 import { join } from "node:path";
 import { gunzipSync } from "node:zlib";
+import { MeshoptDecoder } from "meshoptimizer";
 import sharp from "sharp";
 import type { MapConfig } from "../../maps/map-config.ts";
 import { wantedMaps } from "../../maps/maps.ts";
@@ -76,6 +77,7 @@ export async function encode(source: string, target: string, settings: TextureSe
 /** Uvs of all triangles in the levels of a tile, by the picture that they show. */
 async function findSeen(config: MapConfig, { textured }: TileInfo): Promise<Map<string, number[]>> {
   const seen = new Map<string, number[]>();
+  await MeshoptDecoder.ready;
 
   for (const { layers, groups } of textured) {
     const files = await Promise.all(layers.map(({ file }) => readFile(join(outputDirectory(config), file))));
