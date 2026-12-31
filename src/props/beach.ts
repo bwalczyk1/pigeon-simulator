@@ -4,7 +4,7 @@ import type { Landmark } from "../maps/map-plan.ts";
 import type { Collider } from "../world/collider.ts";
 import type { Place } from "../world/prop-layout.ts";
 import type { Shore } from "../world/shore.ts";
-import { createKiosk, createLifeguardTower, createParasol, createWickerChair, KIOSK, type Treat } from "./beach-models.ts";
+import { createKiosk, createLifeguardTower, createParasol, createWickerChair, KIOSK, towelPlace, type Treat } from "./beach-models.ts";
 import { randomFrom } from "./parts.ts";
 import type { PropModel } from "./prop-model.ts";
 import { type Instance, type PropReach, PropSet } from "./prop-set.ts";
@@ -15,6 +15,11 @@ export interface KioskPlace {
   z: number;
   yaw: number;
   treat: Treat;
+}
+
+/** Something to lie on, longer along z before it is turned; the place is the middle of its upper side. */
+export interface Towel extends Place {
+  yaw: number;
 }
 
 /** Part of the beach where things stand: distances from the coastline, and the room between them. */
@@ -38,6 +43,7 @@ class Items extends PropSet {
 /** Everything that stands on the sand in summer, and the booths. Placed as soon as the ground is known. */
 export class Beach implements Landmark {
   readonly group = new Group();
+  readonly towels: Towel[] = [];
   private readonly shore: Shore;
   private readonly kiosks: readonly KioskPlace[];
   /** Where nothing else may stand. */
@@ -65,7 +71,14 @@ export class Beach implements Landmark {
     const chairs = spots.filter((_, i) => i % 3 === 0);
 
     for (const [i, colors] of PARASOLS.entries()) {
-      sets.push([createParasol(i + 2, colors), parasols.filter((_, k) => k % PARASOLS.length === i).map((at) => ({ at, yaw: random() * Math.PI * 2 }))]);
+      const instances = parasols.filter((_, k) => k % PARASOLS.length === i).map((at) => ({ at, yaw: random() * Math.PI * 2 }));
+      const { x, y, z, yaw: turn } = towelPlace(i + 2);
+      sets.push([createParasol(i + 2, colors), instances]);
+
+      for (const { at, yaw } of instances) {
+        const [sin, cos] = [Math.sin(yaw), Math.cos(yaw)];
+        this.towels.push({ x: at.x + x * cos + z * sin, y: at.y + y, z: at.z + z * cos - x * sin, yaw: yaw + turn });
+      }
     }
 
     for (const [i, color] of CUSHIONS.entries()) {
@@ -97,7 +110,7 @@ export class Beach implements Landmark {
       return "kiosk";
     }
 
-    return this.resting.some((spot) => Math.hypot(spot.x - x, spot.z - z) < 1.5) ? "parasol" : null;
+    return this.resting.some((spot) => Math.hypot(spot.x - x, spot.z - z) < 1.9) ? "parasol" : null;
   }
 
   private findSpots(collider: Collider, random: () => number): Place[] {

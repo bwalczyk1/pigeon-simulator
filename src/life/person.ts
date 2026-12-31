@@ -46,13 +46,13 @@ export class Person {
   calm = 0;
   /** Metres per second when nothing is the matter. */
   protected pace: number;
-  private readonly random: () => number;
+  protected readonly random: () => number;
   private spot: Spot = { x: 0, y: 0, z: 0, sunny: true };
   private way: Spot[] = [];
   /** Seconds left in the current mood. */
-  private timer = 0;
-  private ducking = 0;
-  private dirty = 0;
+  protected timer = 0;
+  protected ducking = 0;
+  protected dirty = 0;
   /** Sidestep that keeps people from walking through each other. */
   private nudgeX = 0;
   private nudgeZ = 0;
@@ -88,6 +88,13 @@ export class Person {
 
   get isDirty(): boolean {
     return this.dirty > 0;
+  }
+
+  /** Whether a point is inside of the body, or no further away from it than `margin`. */
+  contains({ x, y, z }: { x: number; y: number; z: number }, margin = 0): boolean {
+    const reach = (PERSON_RADIUS + margin) * Math.max(0.8, this.size);
+
+    return y > this.y - margin && y < this.y + this.height + margin && Math.hypot(x - this.x, z - this.z) < reach;
   }
 
   place(spot: Spot): void {

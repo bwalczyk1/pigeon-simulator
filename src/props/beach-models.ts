@@ -88,6 +88,16 @@ export function createKiosk(treat: Treat): PropModel {
 }
 
 const PARASOL = { height: 2.05, radius: 1.15 };
+const TOWEL = { width: 0.85, length: 1.95, thickness: 0.045 };
+
+/** Where the towel beside a parasol lies, with its longer side along z before it is turned. */
+export function towelPlace(seed: number): { x: number; y: number; z: number; yaw: number } {
+  const random = randomFrom(seed);
+  const beside = 1.15 + random() * 0.2;
+  const yaw = random() * 0.5 - 0.25;
+
+  return { x: beside * Math.cos(yaw), y: TOWEL.thickness, z: -beside * Math.sin(yaw), yaw };
+}
 
 /** Parasol stuck into the sand at an angle, with a towel, a ball and a bag below. */
 export function createParasol(seed: number, [main, second]: [string, string]): PropModel {
@@ -107,15 +117,18 @@ export function createParasol(seed: number, [main, second]: [string, string]): P
 
   const top = join([...canopy, ball(0.045, WHITE, [0, 0.39, 0])]);
   const pole = column({ bottom: 0.025, height: height + 0.3, sides: 8 }, POLE);
-  const towel = box([0.85, 0.025, 1.75], second, [0.95 + random() * 0.2, 0.02, 0.1]).rotateY(random() * 0.5 - 0.25);
-  const stripe = box([0.87, 0.01, 0.2], WHITE, [1, 0.045, 0.55]);
+  const place = towelPlace(seed);
+
+  const towel = [
+    box([TOWEL.width, 0.025, TOWEL.length], second, [0, TOWEL.thickness - 0.025, 0]),
+    ...[-1, 1].map((end) => box([TOWEL.width + 0.02, 0.01, 0.16], WHITE, [0, TOWEL.thickness - 0.005, end * 0.8])),
+  ].map((part) => part.rotateY(place.yaw).translate(place.x, 0, place.z));
 
   return {
     geometry: join([
       pole.rotateZ(lean),
       top.translate(0, height, 0).rotateZ(lean),
-      towel,
-      stripe,
+      ...towel,
       ball(0.16, main, [-0.7 - random() * 0.3, 0.15, 0.7]),
       ball(0.05, WHITE, [-0.75, 0.3, 0.72]),
       lump(0.2, second, [0.35, 0.14, -0.75], 1),

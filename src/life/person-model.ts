@@ -6,8 +6,8 @@ import type { MealKind } from "./meals.ts";
 
 /** What moves together, matching the numbers in the shader. */
 export const BODY = 0;
-const LEFT_LEG = 1;
-const RIGHT_LEG = 2;
+export const LEFT_LEG = 1;
+export const RIGHT_LEG = 2;
 export const LEFT_ARM = 3;
 export const RIGHT_ARM = 4;
 export const HEAD = 5;
@@ -193,7 +193,7 @@ export function shortHair(): BufferGeometry[] {
   return [tag(ball(0.222, WHITE, [0, HEAD_HEIGHT + 0.05, 0.035], [0.98, 0.9, 0.95]), HEAD, HAIR)];
 }
 
-function longHair(): BufferGeometry[] {
+export function longHair(): BufferGeometry[] {
   return [
     ...shortHair(),
     tag(ball(0.2, WHITE, [0, HEAD_HEIGHT - 0.12, 0.085], [0.98, 1.25, 0.62]), HEAD, HAIR),

@@ -16,6 +16,8 @@ const HIT_LABELS: Record<Target, string[]> = {
   lajkonik: ["Lajkonik trafiony!", "Rok szczęścia!"],
   person: ["Trafiony!", "Prosto w głowę!", "Celnie!"],
   dirtyPerson: ["I jeszcze raz!", "Poprawka!"],
+  swimmer: ["Trafiony, zatopiony!", "Kąpiel z niespodzianką!"],
+  sunbather: ["Opalenizna w kropki!", "Faktor 50!", "Olejek do opalania!"],
   carriage: ["Kurs z niespodzianką!", "Dorożka do mycia!"],
   christmasTree: ["Nowa bombka na choince!", "Bombka!"],
   stall: ["Grzaniec z wkładką!", "Promocja świąteczna!"],
@@ -43,6 +45,13 @@ const COMPLAINTS = [
 
 /** What people say about it. */
 export const complaintsAbout = (species: Species["id"]): string[] => [...COMPLAINTS, BIRDS[species].shout];
+
+/** The same from those who wear nothing but a swimsuit. */
+export const SWIMMER_COMPLAINTS = ["Fuj!", "Ratownik!", "Bleee…", "A woda była taka czysta!", "Dobrze, że tu się umyję!", "Mewy!!!"];
+export const SUNBATHER_COMPLAINTS = ["Fuj!", "To nie ten krem!", "Mój ręcznik!", "A tak dobrze się leżało!", "Serio?!", "Mewy!!!"];
+
+/** What they shout when there are sharks. */
+export const SHARK_CRIES = ["Rekin!!!", "Ratunku!", "Wszyscy z wody!", "Szybko, na brzeg!"];
 
 /** What people say who have lost their food. */
 const LOSSES: Record<MealKind, string[]> = {

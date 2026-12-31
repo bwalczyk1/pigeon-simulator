@@ -2,7 +2,7 @@ import { Color, Group, MathUtils, type Vector3 } from "three";
 import { daylight } from "../world/shade.ts";
 import { ActorMesh, type ActorLook } from "./actor-mesh.ts";
 import type { Ground, Spot } from "./ground.ts";
-import { Person, PERSON_RADIUS } from "./person.ts";
+import { Person } from "./person.ts";
 import type { MealKind } from "./meals.ts";
 import { createPerson, PERSON_DEFORMATION, type PersonKind, SNACKS } from "./person-model.ts";
 
@@ -23,7 +23,6 @@ const HAIR = ["#3a2a20", "#5b3a22", "#8a5a2c", "#d9a94a", "#22201f", "#b0b0b4", 
 const SKIN = ["#f6cfae", "#eebb94", "#d99c72", "#a8714a", "#7a4c30", "#f8d9c0"];
 
 export interface Pedestrian extends Person {
-  readonly kind: PersonKind;
   /** Something to eat in the hands. */
   readonly snack: MealKind | null;
   /** Loses the snack, which is returned. */
@@ -38,6 +37,16 @@ export interface Dressed {
   readonly skin: Color;
 }
 
+const pick = (colors: string[], random: () => number) => new Color(colors[Math.floor(random() * colors.length)]);
+
+/** Colours for somebody new; `shirts` can be anything that is worn instead of one. */
+export const dress = (random: () => number, shirts = SHIRTS): Dressed => ({
+  shirt: pick(shirts, random),
+  trousers: pick(TROUSERS, random),
+  hair: pick(HAIR, random),
+  skin: pick(SKIN, random),
+});
+
 class Walker extends Person implements Pedestrian, Dressed {
   kind: PersonKind;
   /** What somebody is before being robbed. */
@@ -50,13 +59,13 @@ class Walker extends Person implements Pedestrian, Dressed {
   constructor(kind: PersonKind, random: () => number) {
     const isChild = kind !== "tourist" && random() < CHILDREN;
     super(random, isChild ? 0.62 + random() * 0.12 : 0.93 + random() * 0.14);
-    const pick = (colors: string[]) => new Color(colors[Math.floor(random() * colors.length)]);
     this.kind = kind;
     this.own = kind;
-    this.shirt = pick(SHIRTS);
-    this.trousers = pick(TROUSERS);
-    this.hair = pick(HAIR);
-    this.skin = pick(SKIN);
+    const { shirt, trousers, hair, skin } = dress(random);
+    this.shirt = shirt;
+    this.trousers = trousers;
+    this.hair = hair;
+    this.skin = skin;
   }
 
   get snack(): MealKind | null {
@@ -161,17 +170,8 @@ export class Crowd {
   }
 
   /** The person whose body contains a point, if any. */
-  at({ x, y, z }: { x: number; y: number; z: number }, margin = 0): Pedestrian | null {
-    const reach = PERSON_RADIUS + margin;
-
-    return (
-      this.everybody.find(
-        (person) =>
-          y > person.y - margin &&
-          y < person.y + person.height + margin &&
-          Math.hypot(x - person.x, z - person.z) < reach * Math.max(0.8, person.size),
-      ) ?? null
-    );
+  at(point: { x: number; y: number; z: number }, margin = 0): Pedestrian | null {
+    return this.everybody.find((person) => person.contains(point, margin)) ?? null;
   }
 
   private populate(center: { x: number; z: number }, wanted: number, nearest = ARRIVAL, tries = TRIES_PER_STEP): void {

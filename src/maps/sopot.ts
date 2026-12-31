@@ -49,7 +49,7 @@ export const SOPOT: MapPlan = {
   // These are half as long and wide as those of Kraków.
   tilesToStart: 16,
   openings: [],
-  attractions: ["surfboard", "sharks", "cornSeller"],
+  attractions: ["surfboard", "sharks", "cornSeller", "bathers"],
   people: ["waffleEater", "lady", "iceCreamEater", "tourist", "friesEater", "stroller"],
   hasWinter: false,
   exposure: 0.86,

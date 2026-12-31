@@ -2,7 +2,7 @@ import { Vector3 } from "three";
 import type { Sound } from "./engine/sound.ts";
 import { CALL } from "./life/bugler.ts";
 import type { LifeEvent } from "./life/life.ts";
-import type { Award } from "./life/score.ts";
+import type { Award, Target } from "./life/score.ts";
 import type { SurfTrick } from "./life/surfboard.ts";
 import type { MapPlan } from "./maps/map-plan.ts";
 import type { Pigeon } from "./pigeon/pigeon.ts";
@@ -25,6 +25,7 @@ import {
   PROCESSION_STARTED,
   SELLER_CALLS,
   SELLER_CAME,
+  SHARK_CRIES,
   SHARK_ESCAPE_LABELS,
   SHARKS_CAME,
   SHOO_LABELS,
@@ -32,6 +33,8 @@ import {
   SOLD_OUT_CALLS,
   SPAT_LABELS,
   STRIPPED_LABELS,
+  SUNBATHER_COMPLAINTS,
+  SWIMMER_COMPLAINTS,
   THEFT_LABELS,
   TRICK_LABELS,
   WIPEOUT_LABELS,
@@ -46,6 +49,14 @@ const COO_PAUSE = [7, 18] as const;
 
 /** Boards on the water do not clack. */
 const SURF_TRICKS = new Set<string>(["wave", "spin", "slalom", "under"] satisfies SurfTrick[]);
+
+/** Those who have something of their own to say about a dropping. */
+const COMPLAINTS: Partial<Record<Target, string[]>> = {
+  bugler: BUGLER_COMPLAINTS,
+  lajkonik: LAJKONIK_COMPLAINTS,
+  swimmer: SWIMMER_COMPLAINTS,
+  sunbather: SUNBATHER_COMPLAINTS,
+};
 
 type Hit = Extract<LifeEvent, { type: "hit" }>;
 
@@ -172,6 +183,10 @@ export class Feedback {
 
       case "sharksCame":
         hud.notice(SHARKS_CAME);
+        break;
+
+      case "swimmerFled":
+        hud.popup(pick(SHARK_CRIES), above(event.position, 0.45), "speech");
         break;
 
       case "sharkBit":
@@ -328,7 +343,7 @@ export class Feedback {
 
     if (person && !robbed.has(person)) {
       sound.yell(position, person.size);
-      hud.popup(pick(isBugler ? BUGLER_COMPLAINTS : target === "lajkonik" ? LAJKONIK_COMPLAINTS : complaintsAbout(this.plan.species.id)), above(position, 0.45), "speech");
+      hud.popup(pick(COMPLAINTS[target] ?? complaintsAbout(this.plan.species.id)), above(position, 0.45), "speech");
     }
 
     if (award.points > 0) {

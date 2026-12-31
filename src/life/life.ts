@@ -28,10 +28,17 @@ import { type SharkEvent, Sharks } from "./sharks.ts";
 import { type SkateEvent, Skateboard, type Trick } from "./skateboard.ts";
 import { Snowballs } from "./snowballs.ts";
 import { Stamina } from "./stamina.ts";
+import { Sunbather, Sunbathers } from "./sunbathers.ts";
 import { Surfboard, type SurfEvent, type SurfTrick } from "./surfboard.ts";
+import { Bay, Swimmer, Swimmers } from "./swimmers.ts";
 
 const MOST_PEOPLE = 160;
 const MOST_BIRDS = 48;
+/** As many swimmers as this share of the people on land, and how many of them shout when sharks come. */
+const SWIMMING = 0.16;
+const SHOUTING = 3;
+/** Metres from the player within which swimmers and sunbathers belong to the crowd; those further away are only seen. */
+const COMPANY = 45;
 const SHADOW = new Color("#9a9fb8");
 const BIRD_SHADOW_RANGE = 60;
 
@@ -82,6 +89,7 @@ export type LifeEvent =
   | Exclude<SkateEvent | SurfEvent, { type: "trick" }>
   | { type: Exclude<SharkEvent["type"], "sharkMissed">; position: Vector3 }
   | { type: "sharkMissed"; position: Vector3; award: Award }
+  | { type: "swimmerFled"; position: Vector3 }
   | { type: BaubleEvent["type"]; position: Vector3; award: Award }
   | { type: "birdLeft"; position: Vector3 }
   | { type: "callStarted"; position: Vector3 }
@@ -120,6 +128,8 @@ export class Life {
   surfboard: Surfboard | null = null;
   sharks: Sharks | null = null;
   seller: CornSeller | null = null;
+  swimmers: Swimmers | null = null;
+  sunbathers: Sunbathers | null = null;
   /** On the Christmas tree, in winter only. */
   baubles: Baubles | null = null;
   private sellerStage: SellerStage | null = null;
@@ -127,7 +137,7 @@ export class Life {
   private readonly stage: BuglerStage | null = null;
   procession: Procession | null = null;
   private readonly parade: ProcessionStage | null = null;
-  private readonly shadows = new Decals("shadow", MOST_PEOPLE + MOST_BIRDS + 18);
+  private readonly shadows = new Decals("shadow", MOST_PEOPLE + MOST_BIRDS + 60);
   private readonly ground: Ground;
   private readonly world: World;
   private layout: PropLayout | null = null;
@@ -188,6 +198,7 @@ export class Life {
     this.sharks?.reset();
     this.seller?.reset();
     this.baubles?.reset();
+    this.sunbathers?.reset();
     this.crowd.guests = [];
     this.courses?.reset();
     this.untilDrop = 0;
@@ -223,11 +234,14 @@ export class Life {
       }
 
       this.crowd.fill(position, level.people);
+      this.swimmers?.fill(position, Math.round(level.people * SWIMMING));
       this.flock.gather(position, level.pigeons, this.meals);
     }
 
     const events: LifeEvent[] = [];
     this.world.furniture.market?.step(dt);
+    this.bathe(position, level.people, events, dt);
+    this.crowd.guests = this.guestsAround(position);
     this.crowd.step(position, level.people, dt);
     this.crumble(dt);
     this.meals?.step(dt);
@@ -288,6 +302,9 @@ export class Life {
     if (this.procession) {
       this.parade?.render(this.procession, this.isQuiet, viewpoint, level.contourDistance);
     }
+
+    this.swimmers?.update(viewpoint, level.contourDistance);
+    this.sunbathers?.update(viewpoint, level.contourDistance);
 
     if (this.seller) {
       this.sellerStage?.render(this.seller, viewpoint, level.contourDistance);
@@ -392,7 +409,7 @@ export class Life {
       this.group.add(this.skateboard.group);
     }
 
-    const { shore, pier } = this.world;
+    const { shore, pier, beach } = this.world;
 
     if (plan.attractions.includes("surfboard") && shore && pier) {
       this.surfboard = new Surfboard(collider, shore, pier, (x, z) => shore.surfaceAt(x, z, SEASON.time.value));
@@ -402,6 +419,12 @@ export class Life {
     if (plan.attractions.includes("sharks") && shore) {
       this.sharks = new Sharks(collider, shore, (x, z) => shore.surfaceAt(x, z, SEASON.time.value));
       this.group.add(this.sharks.group);
+    }
+
+    if (plan.attractions.includes("bathers") && shore && beach) {
+      this.swimmers = new Swimmers(new Bay(collider, shore, (x, z) => shore.surfaceAt(x, z, SEASON.time.value)), Math.ceil(MOST_PEOPLE * SWIMMING));
+      this.sunbathers = new Sunbathers(beach.towels);
+      this.group.add(this.swimmers.group, this.sunbathers.group);
     }
 
     if (plan.attractions.includes("cornSeller") && shore) {
@@ -419,11 +442,23 @@ export class Life {
   }
 
   private sells(player: Vector3, dt: number): SellerEvent[] {
-    const { seller } = this;
-    const events = seller?.visit(this.ground, player, dt) ?? [];
-    this.crowd.guests = seller?.isOut ? [seller] : [];
+    return this.seller?.visit(this.ground, player, dt) ?? [];
+  }
 
-    return events;
+  /** Sharks scare everybody out of the water, but they only have eyes for the gull. */
+  private bathe(player: Vector3, people: number, events: LifeEvent[], dt: number): void {
+    const danger = this.sharks && this.sharks.state !== "away" ? player : null;
+    const alarmed = this.swimmers?.step(player, Math.round(people * SWIMMING), danger, dt) ?? [];
+    events.push(...alarmed.slice(0, SHOUTING).map(({ x, y, z, height }): LifeEvent => ({ type: "swimmerFled", position: new Vector3(x, y + height, z) })));
+    this.sunbathers?.step(dt);
+  }
+
+  /** Those who have a way or a place of their own, but can be met and hit like anybody else. */
+  private guestsAround({ x, z }: Vector3): Pedestrian[] {
+    const { seller } = this;
+    const bathers = [...(this.swimmers?.people ?? []), ...(this.sunbathers?.people ?? [])];
+
+    return [...(seller?.isOut ? [seller] : []), ...bathers.filter((person) => Math.hypot(person.x - x, person.z - z) < COMPANY)];
   }
 
   private somebodyAt(point: Vector3): Victim | null {
@@ -466,7 +501,9 @@ export class Life {
     }
 
     if (person) {
-      return person.isDirty ? "dirtyPerson" : "person";
+      const unspoilt = person instanceof Swimmer ? "swimmer" : person instanceof Sunbather ? "sunbather" : "person";
+
+      return person.isDirty ? "dirtyPerson" : unspoilt;
     }
 
     if (surface?.kind === "car" || surface?.kind === "carriage") {
@@ -795,8 +832,12 @@ export class Life {
   private drawShadows(viewpoint: Vector3): void {
     let count = 0;
 
-    for (const { x, y, z, size } of this.crowd.everybody) {
-      this.shadows.set(count++, { position: new Vector3(x, y, z), radius: 0.42 * size, color: SHADOW });
+    for (const person of this.crowd.everybody) {
+      // The feet of a swimmer are below the water.
+      if (!(person instanceof Swimmer)) {
+        const { x, y, z, size } = person;
+        this.shadows.set(count++, { position: new Vector3(x, y, z), radius: 0.42 * size, color: SHADOW });
+      }
     }
 
     for (const bird of this.flock.birds) {

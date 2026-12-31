@@ -296,6 +296,91 @@ export const SOPOT_CHECKS: Record<string, (layout: PropLayout) => string | Promi
     return `came after ${arrival.toFixed(0)} s, bit ${bite.toFixed(0)} s later, missed for ${score.points - before} points`;
   },
 
+  "9h people swim, dive with a dropping and flee from sharks"() {
+    const swimmers = life.swimmers!;
+    const { shore } = world;
+    const offshore = ({ x, z }: { x: number; z: number }) => shore!.offshoreAt(x, z);
+    const wait = () => body.place(new Vector3(130, 9, 60), 0);
+    start(130, 9, 60);
+    sail(1);
+    const { people } = swimmers;
+    expect(people.length >= 5 && people.every((person) => offshore(person) > 1), `${people.length} in the water`);
+    const from = people.map(({ x, z }) => ({ x, z }));
+
+    for (let i = 0; i < 6; i++) {
+      wait();
+      sail(1);
+    }
+
+    const moving = people.filter(({ x, z }, i) => from[i] && Math.hypot(x - from[i].x, z - from[i].z) > 1).length;
+    expect(moving > 2, `only ${moving} move`);
+    let hits = 0;
+
+    for (let i = 0; i < 25 && hits === 0; i++) {
+      const target = [...people].filter(({ isBelowWater, isDirty }) => !isBelowWater && !isDirty).sort((a, b) => Math.hypot(a.x - 130, a.z - 60) - Math.hypot(b.x - 130, b.z - 60))[i % 4];
+      const before = life.score.points;
+      life.stamina.eat();
+      body.place(new Vector3(target.x, target.y + target.height + 1.6, target.z), 0);
+      body.velocity.set(0, 0, 0);
+      game.simulate(1 / 60, "KeyQ");
+      sail(0.7);
+
+      if (life.score.points - before >= 100) {
+        hits++;
+        sail(1.6);
+        expect(target.isBelowWater || !target.isDirty || target.kind === "child", "did not wash it off");
+      }
+    }
+
+    expect(hits === 1, "nobody was hit");
+    const sharks = life.sharks!;
+    body.place(new Vector3(160, 1.2, 30), 0);
+    sail(2, "KeyS");
+    sharks.onWater = 14.8;
+    sail(14);
+    const near = people.filter(({ x, z }) => Math.hypot(x - body.position.x, z - body.position.z) < 65);
+    const deep = near.filter((person) => offshore(person) > 7);
+    expect(near.length > 0 && deep.length === 0, `${deep.length} of ${near.length} are still in the deep water`);
+
+    return `${people.length} in the water, ${moving} moved, ${near.length} fled from the sharks`;
+  },
+
+  "9i people sunbathe on the towels and jump up when they are hit"() {
+    const { people } = life.sunbathers!;
+    expect(people.length > 25 && people.length <= world.beach!.towels.length, `${people.length} people`);
+    let tries = 0;
+
+    for (const person of people) {
+      const { x, y, z } = person;
+      const isOpen = (height: number) => !world.collider.raycast(new Vector3(x, y + height, z), new Vector3(0, -1, 0), height - 0.5);
+
+      if (!isOpen(8) || person.upright > 0.1) {
+        continue;
+      }
+
+      tries++;
+      start(x, y + 4, z);
+      game.simulate(1 / 60);
+      const before = life.score.points;
+      body.place(new Vector3(x, y + 4, z), 0);
+      body.velocity.set(0, 0, 0);
+      game.simulate(1 / 60, "KeyQ");
+      body.place(new Vector3(x + 9, y + 9, z), 0);
+      game.simulate(1);
+
+      if (person.isDirty) {
+        const won = life.score.points - before;
+        expect(won >= 100 && person.upright > 0.8, `${won} points, ${person.upright.toFixed(1)} upright`);
+        game.simulate(10);
+        expect(person.upright < 0.1, "does not lie down again");
+
+        return `${people.length} on ${world.beach!.towels.length} towels, ${won} points`;
+      }
+    }
+
+    throw new Error(`nobody was hit in ${tries} tries`);
+  },
+
   "9e people stroll on the pier and nobody walks on water"() {
     start(140, 9, -83);
 

@@ -1,6 +1,7 @@
 import { DirectionalLight, HemisphereLight, type Scene, type Vector3, type WebGLRenderer } from "three";
 import type { Target } from "../life/score.ts";
 import type { Landmark, MapPlan } from "../maps/map-plan.ts";
+import { Beach } from "../props/beach.ts";
 import { WoodenPier } from "../props/pier.ts";
 import type { Settings } from "../settings.ts";
 import { Breeze } from "./breeze.ts";
@@ -133,6 +134,11 @@ export class World {
   /** The longest pier, if there is one. */
   get pier(): WoodenPier | null {
     return this.landmarks.find((landmark) => landmark instanceof WoodenPier) ?? null;
+  }
+
+  /** What stands and lies on the sand, if there is any. */
+  get beach(): Beach | null {
+    return this.landmarks.find((landmark) => landmark instanceof Beach) ?? null;
   }
 
   /** Whether the collisions of the whole map are loaded. */
