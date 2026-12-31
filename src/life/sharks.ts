@@ -24,7 +24,7 @@ const FAREWELL = 1.2;
 const SPEED = { cruise: 4.4, aim: 1.6, attack: 7.2, leave: 5.5 };
 const TURN_RATE = { cruise: 1.7, attack: 5 };
 /** Metres between the surface and the middle of the body: with the fin in the air, at the bite, and out of sight. */
-const DEPTH = { cruise: 0.42, bite: -0.04, hold: -0.14, dived: 1.9 };
+export const DEPTH = { cruise: 0.42, bite: -0.04, hold: -0.14, dived: 1.9 };
 /** How fast it gets there, and at the end of an attack. */
 const DIVING = { usual: 2.6, attack: 9 };
 /** Whoever dives this deep cannot be seen any more. */
@@ -64,7 +64,7 @@ interface Swimming {
 }
 
 /** One of them: how it moves, wherever it wants to go. */
-class Shark {
+export class Shark {
   readonly position = new Vector3();
   yaw = 0;
   pitch = 0;
@@ -73,6 +73,7 @@ class Shark {
   speed = 0;
   /** Metres per second upwards while it is in the air. */
   climb: number | null = null;
+  private leapSpeed = LEAP.speed;
   private stroke = 0;
   private untilLook = 0;
   private isCovered = false;
@@ -146,16 +147,18 @@ class Shark {
     this.stroke += 9 * dt;
   }
 
-  leap(): void {
-    this.climb = LEAP.climb;
+  /** `climb` and `speed` are metres per second, upwards and ahead. */
+  leap({ climb, speed } = LEAP): void {
+    this.climb = climb;
+    this.leapSpeed = speed;
   }
 
   /** Flies through the air; returns whether it is back in the water. */
   fall(dt: number): boolean {
     const { position } = this;
     this.climb! -= GRAVITY * dt;
-    position.x -= Math.sin(this.yaw) * LEAP.speed * dt;
-    position.z -= Math.cos(this.yaw) * LEAP.speed * dt;
+    position.x -= Math.sin(this.yaw) * this.leapSpeed * dt;
+    position.z -= Math.cos(this.yaw) * this.leapSpeed * dt;
     this.stayOffshore();
     position.y += this.climb! * dt;
     this.pitch = damp(this.pitch, clamp(this.climb! * 0.22, -1, 0.95), 9, dt);
@@ -510,7 +513,7 @@ export class Sharks {
 }
 
 /** Closes its mouth and swims level again. */
-function settle(shark: Shark, dt: number): void {
+export function settle(shark: Shark, dt: number): void {
   shark.mouth = damp(shark.mouth, 0, 6, dt);
   shark.pitch = damp(shark.pitch, 0, 5, dt);
 }
