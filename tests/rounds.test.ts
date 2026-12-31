@@ -40,6 +40,18 @@ describe("Records", () => {
     expect(new Records(store)).toMatchObject({ points: 300, combo: 4 });
   });
 
+  it("keeps the fastest race beside the points", () => {
+    const store = memory();
+    const records = new Records(store);
+    records.submit({ points: 300, combo: 2 });
+
+    expect(records.submitRace(130.2)).toBe(true);
+    expect(records.submitRace(131)).toBe(false);
+    expect(records.submitRace(119.5)).toBe(true);
+    expect(new Records(store)).toMatchObject({ points: 300, combo: 2, race: 119.5 });
+    expect(new Records(store, "sopot-molo").race).toBe(0);
+  });
+
   it("does not celebrate nothing", () => {
     expect(new Records(null).submit({ points: 0, combo: 0 })).toBe(false);
   });

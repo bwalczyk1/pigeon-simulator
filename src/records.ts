@@ -4,10 +4,12 @@ import { load, save, type Store } from "./storage.ts";
 const KEY = "pigeon-simulator.records";
 const FIRST_MAP = "krakow-rynek";
 
-/** Best results of timed rounds on one map, kept in the browser. */
+/** Best results on one map, kept in the browser. */
 export class Records {
   points: number;
   combo: number;
+  /** Seconds of the fastest race, or 0 before the first one. */
+  race: number;
   private readonly store: Store | null;
 
   private readonly key: string;
@@ -15,7 +17,7 @@ export class Records {
   constructor(store: Store | null, map = FIRST_MAP) {
     this.store = store;
     this.key = map === FIRST_MAP ? KEY : `${KEY}.${map}`;
-    ({ points: this.points, combo: this.combo } = load(store, this.key, { points: 0, combo: 0 }));
+    ({ points: this.points, combo: this.combo, race: this.race } = load(store, this.key, { points: 0, combo: 0, race: 0 }));
   }
 
   /** Returns whether the points are a new record. */
@@ -23,8 +25,22 @@ export class Records {
     const isRecord = points > this.points;
     this.points = Math.max(this.points, points);
     this.combo = Math.max(this.combo, combo);
-    save(this.store, this.key, { points: this.points, combo: this.combo });
+    this.save();
 
     return isRecord;
+  }
+
+  /** The same for the seconds of a race, which count in endless flights, too. */
+  submitRace(seconds: number): boolean {
+    const isRecord = this.race === 0 || seconds < this.race;
+    this.race = isRecord ? seconds : this.race;
+    this.save();
+
+    return isRecord;
+  }
+
+  private save(): void {
+    const { points, combo, race } = this;
+    save(this.store, this.key, { points, combo, race });
   }
 }
