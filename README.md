@@ -79,6 +79,7 @@ People and other pigeons live around the player and find their ways by asking th
 is and what stands in the way. All of one kind are drawn at once, and their limbs move in the vertex shader, which keeps
 150 people and a flock cheap. They react: people duck, complain, run away and drop their pretzels, children try to catch
 the pigeon, and flocks take off. In winter, children throw snowballs that are aimed at where the pigeon is going to be.
+A pigeon that flies into the Christmas tree brings down its baubles, which bounce off the branches and break.
 
 Horse-drawn carriages circle the square on a path that was searched for between everything that stands there. They are
 solid while they move: people step aside, and the pigeon can land on one and ride along. Above the Planty park, rings
