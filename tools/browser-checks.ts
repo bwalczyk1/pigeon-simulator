@@ -948,10 +948,18 @@ const CHECKS: Record<string, (layout: PropLayout) => string | Promise<string>> =
     run(0.1);
     const walked = body.position.distanceTo(from);
     expect(walked > 0.3 && body.mode === "grounded", `walked ${walked}, ${body.mode}`);
-    touch("touchstart", 150, 200);
-    touch("touchend", 150, 200);
+    let pause = Infinity;
+
+    // A busy computer may stop between the two events, and then they are no tap.
+    for (let i = 0; i < 5 && pause > 150; i++) {
+      const begun = performance.now();
+      touch("touchstart", 150, 200);
+      touch("touchend", 150, 200);
+      pause = performance.now() - begun;
+    }
+
     run(0.1);
-    expect((body.mode as string) === "flying", "a tap does not take off");
+    expect((body.mode as string) === "flying", `a tap of ${pause.toFixed(0)} ms does not take off, ${body.mode}`);
 
     return `swipe ${swiped.toFixed(2)} rad, resting ${rested.toFixed(2)} rad, walked ${walked.toFixed(1)} m, took off`;
   },
