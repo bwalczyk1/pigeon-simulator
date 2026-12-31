@@ -98,6 +98,12 @@ like the player, wait a little for somebody who falls behind, and lose time when
 
 ![Six pigeons taking off for the Great Pretzel Race](docs/images/race.jpg)
 
+The gulls of Sopot have a race of their own, for the Golden Chip and a little harder: through a tunnel of piles below the
+pier, across the marina and the open sea, and back with the wind above the beach. Low above the water, waves and leaping
+sharks wait for everybody, not only for the player.
+
+![Six gulls taking off for the race in Sopot](docs/images/race-sopot.jpg)
+
 ### The photo mode
 
 The world stops, and the player walks around the pigeon with a camera. The same colour matrices make the filters on the
