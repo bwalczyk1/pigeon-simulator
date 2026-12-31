@@ -25,14 +25,15 @@ import {
   NEAR_MISS_LABEL,
   pick,
   PROCESSION_STARTED,
-  RACE_ANNOUNCED,
   RACE_LOST,
   RACE_STARTED,
+  raceAnnouncement,
   raceLabels,
   raceResult,
   remarkOf,
   SELLER_CALLS,
   SELLER_CAME,
+  SHARK_AHEAD,
   SHARK_CRIES,
   SHARK_ESCAPE_LABELS,
   SHARKS_CAME,
@@ -199,6 +200,10 @@ export class Feedback {
         hud.popup(pick(SHARK_CRIES), above(event.position, 0.45), "speech");
         break;
 
+      case "sharkAhead":
+        hud.popup(SHARK_AHEAD, event.position, "speech");
+        break;
+
       case "sharkBit":
         sound.splash();
         sound.bump();
@@ -296,7 +301,7 @@ export class Feedback {
         break;
 
       case "raceAnnounced":
-        hud.notice(RACE_ANNOUNCED);
+        hud.notice(raceAnnouncement(this.plan.race!.words));
         break;
 
       case "raceCounted":
@@ -316,7 +321,7 @@ export class Feedback {
 
       case "raceFinished":
         sound.finish(event.place === 1);
-        hud.popup(`${event.award.points > 0 ? `+${event.award.points} ` : ""}${pick(raceLabels(event.place))}`, event.position, "points", POINTS_COLOR);
+        hud.popup(`${event.award.points > 0 ? `+${event.award.points} ` : ""}${pick(raceLabels(event.place, this.plan.race!.words))}`, event.position, "points", POINTS_COLOR);
         hud.notice(raceResult(event.place, event.time, event.isRecord), RESULT_TIME);
         break;
 

@@ -1,11 +1,11 @@
-import { BoxGeometry, type BufferGeometry, Color, ConeGeometry, Curve, TubeGeometry, Vector3 } from "three";
+import { BoxGeometry, type BufferGeometry, Color, ConeGeometry, Curve, TorusGeometry, TubeGeometry, Vector3 } from "three";
 import { paint } from "../engine/paint.ts";
 import type { BirdLook } from "../pigeon/species.ts";
 import { box, column, join, lump, randomFrom, ring } from "../props/parts.ts";
 import type { PropModel } from "../props/prop-model.ts";
 import { birdDeformation, createBird, NECK, tag } from "./bird-model.ts";
 import type { Deformation } from "./deform.ts";
-import { STAGE } from "./race.ts";
+import { type RacePlan, STAGE } from "./race.ts";
 
 /** What a racing pigeon wears, following the numbers of the parts of a bird. */
 const SCARF = 7;
@@ -116,6 +116,35 @@ export function createPretzelRing(radius: number, thickness: number): BufferGeom
   return join([...dough, ...seeds]);
 }
 
+/** Ring that is thrown to somebody in the water, standing upright, with a rope around it. */
+export function createBuoyRing(radius: number, thickness: number): BufferGeometry {
+  const [long, short] = [(Math.PI * 2 * 0.68) / 4, (Math.PI * 2 * 0.32) / 4];
+
+  const parts = [0, 1, 2, 3].flatMap((i) => {
+    const start = (i * Math.PI) / 2;
+
+    return [
+      paint(new TorusGeometry(radius, thickness, 10, 12, long).rotateZ(start), new Color("#ef5b3c")),
+      paint(new TorusGeometry(radius, thickness * 1.06, 10, 6, short).rotateZ(start + long), new Color(WHITE)),
+    ];
+  });
+
+  return join([...parts, paint(new TorusGeometry(radius + thickness * 1.15, thickness * 0.16, 5, 48), new Color("#e9d9b4"))]);
+}
+
+/** What the winner of a race flies through, for a hoop of some radius. */
+export const createFinish = (finish: RacePlan["finish"], radius: number, thickness: number): BufferGeometry =>
+  finish === "pretzel" ? createPretzelRing(radius, thickness) : createBuoyRing(radius, thickness);
+
+/** The prize of the gulls, larger than life and made of pure gold. */
+function createGoldenChip(): BufferGeometry {
+  return join([
+    paint(new BoxGeometry(0.15, 0.78, 0.15).rotateY(0.5).rotateZ(-0.16), new Color("#ffcf33")),
+    paint(new BoxGeometry(0.153, 0.05, 0.153).translate(0, 0.38, 0).rotateY(0.5).rotateZ(-0.16), new Color("#fff0b0")),
+    column({ bottom: 0.2, top: 0.14, height: 0.1 }, DARK, [0, -0.5, 0]),
+  ]);
+}
+
 /** Small arrow that points down at a rival far away; everybody has another colour. */
 export const createPointer = (): BufferGeometry => paint(new ConeGeometry(0.5, 0.8, 5).rotateX(Math.PI).translate(0, 0.4, 0), new Color(WHITE));
 
@@ -124,9 +153,9 @@ const BANNER = { height: 0.5, squares: 14 };
 
 /**
  * Round stage with a chequered edge, looking to -z: a place for everybody, painted yellow where the player belongs,
- * and a banner between two posts with a pretzel below it. `seats` are the distances to the right of its middle.
+ * and a banner between two posts with a small copy of the finish. `seats` are the distances to the right of its middle.
  */
-export function createStage(seats: readonly number[], free: number, ahead: number): PropModel {
+export function createStage(seats: readonly number[], free: number, ahead: number, finish: RacePlan["finish"]): PropModel {
   const { radius, height } = STAGE;
   const sides = 40;
 
@@ -142,7 +171,7 @@ export function createStage(seats: readonly number[], free: number, ahead: numbe
   const mat = (side: number, color: string) => column({ bottom: 0.21, height: 0.014, sides: 20 }, color, [side, height, -ahead]);
 
   const posts = [-1, 1].flatMap((side) => [
-    column({ bottom: 0.055, height: POSTS.height, sides: 10 }, "#e8413c", [side * POSTS.side, height, -POSTS.ahead]),
+    column({ bottom: 0.055, height: POSTS.height, sides: 10 }, finish === "pretzel" ? "#e8413c" : "#2f86c9", [side * POSTS.side, height, -POSTS.ahead]),
     lump(0.11, "#ffcf33", [side * POSTS.side, height + POSTS.height + 0.06, -POSTS.ahead], 1),
   ]);
 
@@ -161,7 +190,8 @@ export function createStage(seats: readonly number[], free: number, ahead: numbe
   });
 
   const board = box([POSTS.side * 2, BANNER.height, 0.05], WHITE, [0, top - BANNER.height, -POSTS.ahead]);
-  const pretzel = createPretzelRing(0.34, 0.085).translate(0, top - BANNER.height / 2, -POSTS.ahead);
+  const emblem = createFinish(finish, 0.34, 0.085).translate(0, top - BANNER.height / 2, -POSTS.ahead);
+  const prize = finish === "pretzel" ? [] : [createGoldenChip().translate(0, top + 0.52, -POSTS.ahead)];
 
   return {
     geometry: join([
@@ -172,11 +202,12 @@ export function createStage(seats: readonly number[], free: number, ahead: numbe
       mat(free, "#ffd34d"),
       ...posts,
       ...banner,
-      pretzel,
+      emblem,
+      ...prize,
     ]),
 
     // Without the paint on it, whose edges would get contours of their own.
-    silhouette: join([column({ bottom: radius, height, sides }, WHITE), ...posts, board, pretzel]),
+    silhouette: join([column({ bottom: radius, height, sides }, WHITE), ...posts, board, emblem, ...prize]),
     collision: join([column({ bottom: radius, height, sides: 24 }, WHITE), ...posts, board]),
   };
 }

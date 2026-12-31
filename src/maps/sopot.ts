@@ -5,6 +5,7 @@ import { Beach, kioskFood, type KioskPlace } from "../props/beach.ts";
 import { isWithin, WoodenPier } from "../props/pier.ts";
 import { KRAKOW } from "./krakow.ts";
 import type { MapPlan } from "./map-plan.ts";
+import { CHIP_RACE } from "./sopot-race.ts";
 
 const COURSES: CourseSpot[][] = [
   // South along the beach, where the wind carries.
@@ -55,6 +56,7 @@ export const SOPOT: MapPlan = {
   exposure: 0.86,
   paving: "grains",
   courses: COURSES,
+  race: CHIP_RACE,
   // A good way out at sea, where no tiles are.
   area: { minX: -498, maxX: 640, minZ: -520, maxZ: 404 },
   meetingPoints: [...STROLL, ...KIOSKS],

@@ -38,14 +38,14 @@ export class RaceStage {
         deformation: racerDeformation(look),
 
         tints: {
-          scarf: ({ character }) => character.scarf,
+          scarf: ({ scarf }) => scarf,
           mess: ({ isDirty }) => (isDirty ? MESSY : CLEAN),
         },
 
         pose: (rival, matrix, motion, light) => {
           matrix.copy(rival.matrix);
           motion.set(rival.beat, rival.air, rival.peck, 0);
-          daylight(rival.isHome ? Number(this.isSunny) : 1, light).multiply(rival.character.feathers);
+          daylight(rival.isHome ? Number(this.isSunny) : 1, light).multiply(rival.feathers);
         },
       },
       race.rivals.length,
@@ -53,7 +53,7 @@ export class RaceStage {
 
     const seats = race.rivals.map((_, i) => (i < ROW.free ? i : i + 1));
     const sideOf = (seat: number) => (seat - race.rivals.length / 2) * ROW.distance;
-    const { geometry, silhouette = geometry, collision } = createStage(seats.map(sideOf), sideOf(ROW.free), ROW.ahead);
+    const { geometry, silhouette = geometry, collision } = createStage(seats.map(sideOf), sideOf(ROW.free), ROW.ahead, race.plan.finish);
     const place = new Matrix4().makeRotationY(race.plan.stage.yaw).setPosition(race.stage.x, race.stage.y - STAGE.height, race.stage.z);
     collision.deleteAttribute("color");
     collision.deleteAttribute("normal");
@@ -69,8 +69,8 @@ export class RaceStage {
     this.pointers.instanceMatrix.setUsage(DynamicDrawUsage);
     this.pointers.frustumCulled = false;
 
-    for (const [i, { character }] of race.rivals.entries()) {
-      this.pointers.setColorAt(i, character.scarf);
+    for (const [i, { scarf }] of race.rivals.entries()) {
+      this.pointers.setColorAt(i, scarf);
     }
 
     this.group.add(this.model, this.contour, this.racers.group, this.pointers);

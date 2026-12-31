@@ -4,7 +4,8 @@ import { join } from "../props/parts.ts";
 import { createOutlineMaterial, createToonMaterial } from "../world/toon.ts";
 import { createSilhouette } from "./actor-mesh.ts";
 import { HOOP, type Ring, RING_RADIUS, type VisibleRing } from "./courses.ts";
-import { createPretzelRing } from "./race-models.ts";
+import type { RacePlan } from "./race.ts";
+import { createFinish } from "./race-models.ts";
 
 const GOLD = "#ffcf33";
 const RED = "#ff6a4d";
@@ -38,7 +39,7 @@ function createArrow(): BufferGeometry {
 interface Shown {
   group: Group;
   hoop: Group;
-  pretzel: Group;
+  finish: Group;
   arrow: Mesh;
 }
 
@@ -51,19 +52,20 @@ export class CourseRings {
   private burstSize = 1;
   private time = 0;
 
-  constructor() {
+  /** `finish` is what the last ring of a race is made of. */
+  constructor(finish: RacePlan["finish"] = "pretzel") {
     const hoop = createHoop();
     const arrow = createArrow();
     const toon = createToonMaterial();
     const outline = createOutlineMaterial("#2b2f42", 0.0016);
-    const pretzel = createPretzelRing(RING_RADIUS, HOOP * 1.7);
-    const [hoopContour, pretzelContour] = [hoop, pretzel].map(createSilhouette);
+    const last = createFinish(finish, RING_RADIUS, HOOP * 1.7);
+    const [hoopContour, lastContour] = [hoop, last].map(createSilhouette);
 
     this.shown = Array.from({ length: MOST_VISIBLE }, () => {
-      const item = { group: new Group(), hoop: new Group(), pretzel: new Group(), arrow: new Mesh(arrow, toon) };
+      const item = { group: new Group(), hoop: new Group(), finish: new Group(), arrow: new Mesh(arrow, toon) };
       item.hoop.add(new Mesh(hoop, toon), new Mesh(hoopContour, outline));
-      item.pretzel.add(new Mesh(pretzel, toon), new Mesh(pretzelContour, outline));
-      item.group.add(item.hoop, item.pretzel, item.arrow);
+      item.finish.add(new Mesh(last, toon), new Mesh(lastContour, outline));
+      item.group.add(item.hoop, item.finish, item.arrow);
       item.group.visible = false;
       this.group.add(item.group);
 
@@ -88,17 +90,17 @@ export class CourseRings {
     const position = new Vector3();
     const pulse = 1 + Math.sin(this.time * 4) * 0.035;
 
-    for (const [i, { group, hoop, pretzel, arrow }] of this.shown.entries()) {
+    for (const [i, { group, hoop, finish, arrow }] of this.shown.entries()) {
       const item = visible[i];
       group.visible = item !== undefined;
 
       if (item) {
         const { ring, isStart, isFinish = false } = item;
-        const shape = isFinish ? pretzel : hoop;
+        const shape = isFinish ? finish : hoop;
         group.position.copy(ring.position);
         group.lookAt(position.copy(ring.position).add(ring.direction));
         hoop.visible = !isFinish;
-        pretzel.visible = isFinish;
+        finish.visible = isFinish;
         shape.rotation.z = this.time * 0.5;
         shape.scale.setScalar((pulse * ring.radius) / RING_RADIUS);
         arrow.visible = isStart;

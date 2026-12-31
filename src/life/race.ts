@@ -1,29 +1,51 @@
 import { MathUtils, Vector3 } from "three";
 import type { PigeonMode } from "../pigeon/pigeon-body.ts";
 import { passes, type Ring, type VisibleRing } from "./courses.ts";
-import { type Character, CHARACTERS, Rival, RIVAL_HEIGHT, type Seat } from "./rival.ts";
+import { type Character, type Field, Rival, RIVAL_HEIGHT, type Sea, type Seat } from "./rival.ts";
 import { Track, type TrackPoint } from "./track.ts";
 
 /** A place in the air with the radius of the ring there, or of the free space where there is none. */
 export type AirSpot = [x: number, y: number, z: number, radius: number];
 
-/** Where a race leads on one map. */
+/** Another way than that of the others from one ring to a later one, both given by their number from 1 on. */
+export interface Detour {
+  from: number;
+  to: number;
+  way: readonly AirSpot[];
+  /** Which place on the way it lands on to eat. */
+  meal?: number;
+  /** What it says when it turns off. */
+  topic?: RemarkTopic;
+}
+
+export interface Entrant extends Character {
+  detours?: readonly Detour[];
+}
+
+/** Where a race leads on one map, and against whom. */
 export interface RacePlan {
   /** Middle of the stage from which everybody takes off, and the direction of the first ring. */
   stage: { x: number; z: number; yaw: number };
   /** One after the other; the last one hangs above the stage. */
   rings: readonly AirSpot[];
   /** What leads the rivals around walls that the player can see, by the number of rings before. */
-  bends: Readonly<Record<number, readonly AirSpot[]>>;
+  bends?: Readonly<Record<number, readonly AirSpot[]>>;
   /** From the last ring down to the stage. */
   landing: readonly AirSpot[];
-  /** Another way from one ring to a later one, both given by their number from 1 on. */
-  shortCut: { from: number; to: number; way: readonly AirSpot[] };
-  /** Food that lies beside the way, by the number of rings before. */
-  snacks: Readonly<Record<number, { way: readonly AirSpot[]; food: AirSpot; back: readonly AirSpot[] }>>;
+  /** Five of them, from the left end of the row to the right one. */
+  rivals: readonly Entrant[];
+  /** Metres per second at which they fly, and the share of it that is left when they are far in front of the player. */
+  cruise: number;
+  patience: number;
+  /** Where sharks wait for those who fly low above the sea. */
+  sharks?: readonly [x: number, z: number][];
+  /** What the last ring is made of. */
+  finish: "pretzel" | "lifebuoy";
+  /** The race with its icon, and what somebody hears who wins it. */
+  words: { name: string; victory: string[] };
 }
 
-/** The round stage in front of the monument. */
+/** The round stage where everybody sits. */
 export const STAGE = { radius: 2.1, height: 0.36 };
 /** Seats in a row that is a bit in front of its middle; the free one is for the player. */
 export const ROW = { ahead: 0.55, distance: 0.56, free: 3 };
@@ -44,7 +66,7 @@ const LOST = { distance: 140, time: 40 };
 const REMARKS = { pause: 5, reach: 22 };
 
 /** What a rival has something to say about. */
-export type RemarkTopic = "start" | "passing" | "eating" | "shortCut" | "hit";
+export type RemarkTopic = "start" | "passing" | "eating" | "shortCut" | "lost" | "dunked" | "bitten" | "hit";
 
 export type RaceEvent =
   | { type: "raceAnnounced" | "falseStart" | "raceLost" }
@@ -53,6 +75,7 @@ export type RaceEvent =
   | { type: "raceRing"; index: number; ring: Ring }
   | { type: "raceFinished"; place: number; time: number; ring: Ring }
   | { type: "rivalAte"; position: Vector3 }
+  | { type: "rivalDunked"; position: Vector3 }
   | { type: "remark"; rival: Rival; topic: RemarkTopic };
 
 /** Metres of the race at which every ring hangs, along straight lines. */
@@ -70,33 +93,25 @@ const place = ([x, y, z]: AirSpot): Vector3 => new Vector3(x, y, z);
 const free = (spot: AirSpot, stop?: number): TrackPoint => ({ at: place(spot), room: Math.max(0, spot[3] * LANES), stop });
 
 /** The way that one of the rivals takes from its seat and back. */
-export function createTrack(plan: RacePlan, seat: Vector3, marks: readonly number[], habit: Character["id"]): Track {
-  const { rings, bends, landing, shortCut, snacks } = plan;
+export function createTrack({ rings, bends = {}, landing }: RacePlan, seat: Vector3, marks: readonly number[], detours: readonly Detour[] = []): Track {
   const points: TrackPoint[] = [{ at: seat, room: 0, mark: 0 }];
 
   for (const [i, ring] of rings.entries()) {
     const number = i + 1;
 
-    if (habit === "cwaniak" && number > shortCut.from && number < shortCut.to) {
+    if (detours.some(({ from, to }) => number > from && number < to)) {
       continue;
     }
 
     points.push({ ...free(ring), mark: marks[number] });
-
-    if (habit === "cwaniak" && number === shortCut.from) {
-      points.push(...shortCut.way.map((spot) => free(spot)));
-    } else if (habit === "lasuch" && snacks[number]) {
-      const { way, food, back } = snacks[number];
-      points.push(...way.map((spot) => free(spot)), free(food, MEAL_TIME), ...back.map((spot) => free(spot)));
-    } else {
-      points.push(...(bends[number] ?? []).map((spot) => free(spot)));
-    }
+    const detour = detours.find(({ from }) => from === number);
+    points.push(...(detour?.way ?? bends[number] ?? []).map((spot, k) => free(spot, k === detour?.meal ? MEAL_TIME : undefined)));
   }
 
   return new Track([...points, ...landing.map((spot) => free(spot)), { at: seat, room: 0, mark: marks.at(-1)! + 100 }]);
 }
 
-/** The Great Pretzel Race: five other pigeons wait on a stage until the player sits down between them. */
+/** Five other birds wait on a stage until the player sits down between them, and race through a row of rings. */
 export class Race {
   readonly plan: RacePlan;
   readonly rings: Ring[];
@@ -118,16 +133,17 @@ export class Race {
   private untilRemark = 0;
   private sinceAll = 0;
 
-  /** `ground` is the height of the paving around the stage. */
-  constructor(plan: RacePlan, ground: number, random: () => number = Math.random) {
+  /** `ground` is the height of the paving around the stage, and `size` that of the birds compared with a pigeon. */
+  constructor(plan: RacePlan, ground: number, { size = 1, sea = null as Sea | null } = {}, random: () => number = Math.random) {
+    const { rivals, cruise, patience } = plan;
     const { x, z, yaw } = plan.stage;
     this.plan = plan;
     this.stage = new Vector3(x, ground + STAGE.height, z);
     this.rings = createRings(plan, this.stage);
     this.marks = marksOf([this.stage, ...this.rings.map(({ position }) => position)]);
 
-    const seats = Array.from({ length: CHARACTERS.length + 1 }, (_, i): Seat => {
-      const side = (i - CHARACTERS.length / 2) * ROW.distance;
+    const seats = Array.from({ length: rivals.length + 1 }, (_, i): Seat => {
+      const side = (i - rivals.length / 2) * ROW.distance;
       const position = new Vector3(x - Math.sin(yaw) * ROW.ahead + Math.cos(yaw) * side, this.stage.y, z - Math.cos(yaw) * ROW.ahead - Math.sin(yaw) * side);
 
       return { position, yaw };
@@ -135,11 +151,13 @@ export class Race {
 
     [this.seat] = seats.splice(ROW.free, 1);
 
-    this.rivals = CHARACTERS.map((character, i) => {
-      const seat = { ...seats[i], position: seats[i].position.clone().setY(this.stage.y + RIVAL_HEIGHT) };
-      const lane = (i / (CHARACTERS.length - 1)) * 2 - 1;
+    const field: Field = { finish: this.marks.at(-1)!, cruise, patience, size, sea };
 
-      return new Rival(character, createTrack(plan, seat.position, this.marks, character.id), seat, lane, this.marks.at(-1)!, random);
+    this.rivals = rivals.map((entrant, i) => {
+      const seat = { ...seats[i], position: seats[i].position.clone().setY(this.stage.y + RIVAL_HEIGHT * size) };
+      const lane = (i / (rivals.length - 1)) * 2 - 1;
+
+      return new Rival(entrant, createTrack(plan, seat.position, this.marks, entrant.detours), seat, lane, field, random);
     });
   }
 
@@ -315,25 +333,30 @@ export class Race {
   }
 
   private moveRivals(position: Vector3 | null, events: RaceEvent[], dt: number): void {
-    const { mark } = this;
+    const { mark, marks } = this;
     const player = position && this.isRunning ? { position, mark } : null;
 
-    for (const rival of this.rivals) {
+    for (const [i, rival] of this.rivals.entries()) {
       const { isEating, mark: before } = rival;
-      const isLeaving = rival.character.id === "cwaniak" && before < this.marks[this.plan.shortCut.from];
+      const event = rival.step(player, dt);
 
-      if (rival.step(player, dt)) {
-        events.push({ type: "rivalAte", position: rival.position.clone() });
+      if (event) {
+        const position = rival.position.clone();
+        events.push(event === "ate" ? { type: "rivalAte", position } : { type: "rivalDunked", position });
       }
 
       if (!player) {
         continue;
       }
 
+      const detour = this.plan.rivals[i].detours?.find(({ from }) => before < marks[from] && rival.mark >= marks[from]);
+
       if (rival.isEating && !isEating) {
         this.remark(rival, "eating", events);
-      } else if (isLeaving && rival.mark >= this.marks[this.plan.shortCut.from]) {
-        this.remark(rival, "shortCut", events);
+      } else if (event === "dunked") {
+        this.remark(rival, "dunked", events);
+      } else if (detour?.topic) {
+        this.remark(rival, detour.topic, events);
       } else if (before <= mark && rival.mark > mark && this.time > 6) {
         this.remark(rival, "passing", events);
       }

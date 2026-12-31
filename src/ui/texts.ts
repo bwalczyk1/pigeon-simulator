@@ -1,5 +1,5 @@
 import type { MealKind } from "../life/meals.ts";
-import type { RemarkTopic } from "../life/race.ts";
+import type { RacePlan, RemarkTopic } from "../life/race.ts";
 import type { RivalId } from "../life/rival.ts";
 import type { Target } from "../life/score.ts";
 import type { Trick } from "../life/skateboard.ts";
@@ -8,9 +8,9 @@ import type { LocalWords } from "../maps/map-plan.ts";
 import type { Species } from "../pigeon/species.ts";
 
 /** How the player's bird is called. */
-export const BIRDS: Record<Species["id"], { name: string; Name: string; of: string; shout: string }> = {
-  pigeon: { name: "gołąb", Name: "Gołąb", of: "gołębia", shout: "Gołębie!!!" },
-  gull: { name: "mewa", Name: "Mewa", of: "mewy", shout: "Mewy!!!" },
+export const BIRDS: Record<Species["id"], { name: string; Name: string; of: string; between: string; shout: string }> = {
+  pigeon: { name: "gołąb", Name: "Gołąb", of: "gołębia", between: "gołębiami", shout: "Gołębie!!!" },
+  gull: { name: "mewa", Name: "Mewa", of: "mewy", between: "mewami", shout: "Mewy!!!" },
 };
 
 const HIT_LABELS: Record<Target, string[]> = {
@@ -115,16 +115,20 @@ export const SHARK_ESCAPE_LABELS = ["Kłap! Pudło!", "Rekin obszedł się smaki
 export const courseLabels = ({ champion }: LocalWords): string[] => ["Akrobata!", champion, "Tor zaliczony!"];
 export const COURSE_FAILED = "Za późno! Kółka zniknęły";
 
-/** Before, during and after the Great Pretzel Race. */
-export const RACE_ANNOUNCED = "🥨 Wielki Wyścig o Obwarzanka! Poczekaj na start";
+/** Before, during and after a race. */
+export const raceAnnouncement = ({ name }: RacePlan["words"]): string => `${name}! Poczekaj na start`;
 export const RACE_STARTED = "Start!";
 export const FALSE_START = "Falstart! Wróć na podest";
 export const RACE_LOST = "Wyścig skończył się bez ciebie";
-const RACE_LABELS = [["Obwarzanek jest twój!", "Najszybsze skrzydła w mieście!"], ["Srebro!", "O pióro od złota!"], ["Brąz!", "Podium!"]];
+const RACE_LABELS = [["Srebro!", "O pióro od złota!"], ["Brąz!", "Podium!"]];
 const MEDALS = ["🥇", "🥈", "🥉"];
 
 /** For the place that somebody reached, from 1 on. */
-export const raceLabels = (place: number): string[] => RACE_LABELS[place - 1] ?? ["Meta!", "Następnym razem!"];
+export const raceLabels = (place: number, { victory }: RacePlan["words"]): string[] =>
+  place === 1 ? victory : (RACE_LABELS[place - 2] ?? ["Meta!", "Następnym razem!"]);
+
+/** Above the fin of a shark that waits for somebody who flies low. */
+export const SHARK_AHEAD = "🦈 Leć wyżej!";
 
 /** "🥇 1. miejsce, czas 1:52,3 – nowy rekord!" */
 export const raceResult = (place: number, time: number, isRecord: boolean): string =>
@@ -137,6 +141,24 @@ const RIVALS: Record<RivalId, { name: string; lines: Partial<Record<RemarkTopic,
   lasuch: { name: "Łasuch", lines: { eating: ["Tylko gryza!", "Chwilka, coś tu leży!"], passing: ["Czuję obwarzanka!"], hit: ["To nie był sos!"] } },
   zenek: { name: "Pan Zenek", lines: { passing: ["Przepraszam, lewą wolną!"], hit: ["Panie, no!"] } },
   krysia: { name: "Babcia Krysia", lines: { passing: ["Szybciej, bo wystygnie!", "Za moich czasów latało się szybciej!"], hit: ["Łobuz!", "Świeżo po fryzjerze!"] } },
+  kapitan: { name: "Kapitan", lines: { start: ["Cała naprzód!"], passing: ["Z wiatrem, szczury lądowe!"], bitten: ["Mewa za burtą!"], hit: ["Kto zabrudził mostek?!"] } },
+
+  frytka: {
+    name: "Frytka",
+    lines: { eating: ["Ktoś tu zamawiał bez ketchupu?", "To moja porcja!"], passing: ["Czuję frytki na mecie!"], bitten: ["Ej, to ja tu jem!"], hit: ["To nie majonez!"] },
+  },
+
+  surfer: {
+    name: "Surfer",
+    lines: { start: ["Łapię falę!"], passing: ["Luz, to tylko wyścig!"], dunked: ["Bul, bul…", "Słona ta fala!"], bitten: ["Stary, to nie deska!"], hit: ["Moja fryzura od słońca!"] },
+  },
+
+  bosman: { name: "Bosman", lines: { passing: ["Powoli, a do portu!"], hit: ["Pokład do szorowania!"] } },
+
+  turystka: {
+    name: "Turystka z Gdyni",
+    lines: { lost: ["Nawigacja mówi: cały czas prosto!", "Którędy na molo?"], passing: ["Przepraszam, gdzie tu jest meta?"], bitten: ["O, lokalna atrakcja!"], hit: ["Wystawię jedną gwiazdkę!"] },
+  },
 };
 
 /** Something that a rival says, or an empty text. */

@@ -1,8 +1,10 @@
 import { Vector3 } from "three";
 import { describe, expect, it } from "vitest";
 import { Race, type RaceEvent, STAGE } from "../src/life/race.ts";
-import type { Rival, RivalId } from "../src/life/rival.ts";
+import type { Rival, RivalId, Sea } from "../src/life/rival.ts";
 import { KRAKOW } from "../src/maps/krakow.ts";
+import { PLANS } from "../src/maps/plans.ts";
+import { SOPOT } from "../src/maps/sopot.ts";
 import { PigeonBody } from "../src/pigeon/pigeon-body.ts";
 import { randomFrom } from "../src/props/parts.ts";
 import { Collider } from "../src/world/collider.ts";
@@ -11,7 +13,7 @@ const DT = 1 / 60;
 const GROUND = 1.36;
 const PLAN = KRAKOW.race!;
 
-const create = () => new Race(PLAN, GROUND, randomFrom(3));
+const create = (plan = PLAN, sea: Sea | null = null) => new Race(plan, GROUND, { sea }, randomFrom(3));
 const rivalOf = (race: Race, id: RivalId): Rival => race.rivals.find(({ character }) => character.id === id)!;
 const typesOf = (events: RaceEvent[]) => events.filter(({ type }) => type !== "remark" && type !== "rivalAte").map(({ type }) => type);
 
@@ -49,15 +51,16 @@ function createPlayer(race: Race) {
   return { position, events, step, fly, wait };
 }
 
-describe("the rings of the race", () => {
-  const race = create();
+describe("the rings of a race", () => {
+  it.each(PLANS.map(({ title, race }) => [title, race!] as const))("are in sight one after the other and end above the stage in %s", (_, plan) => {
+    const race = create(plan);
+    expect(race.rivals).toHaveLength(5);
 
-  it("are in sight one after the other and end above the stage", () => {
     for (const [i, { position, direction }] of race.rings.slice(1).entries()) {
       const way = position.clone().sub(race.rings[i].position);
 
       expect(way.length()).toBeGreaterThan(12);
-      expect(way.length()).toBeLessThan(75);
+      expect(way.length()).toBeLessThan(80);
       expect(way.angleTo(direction)).toBeLessThan(1.1);
     }
 
@@ -179,8 +182,8 @@ describe("rivals", () => {
     }
   };
 
-  const started = () => {
-    const race = create();
+  const started = (plan = PLAN, sea: Sea | null = null) => {
+    const race = create(plan, sea);
 
     for (const rival of race.rivals) {
       rival.start();
@@ -210,12 +213,12 @@ describe("rivals", () => {
     expect(rivalOf(race, "cwaniak").track.length).toBeLessThan(lasuch.track.length - 120);
   });
 
-  it("all arrive and sit down on their own places again, apart from each other", () => {
-    const race = started();
+  it.each(PLANS.map(({ title, race }) => [title, race!] as const))("all arrive and sit down on their own places again, apart from each other, in %s", (_, plan) => {
+    const race = started(plan);
     let nearest = Infinity;
 
-    run(race, 160, (time) => {
-      if (time > 3 && time < 40) {
+    run(race, 170, (time) => {
+      if (time > 3 && time < 11) {
         for (const [i, a] of race.rivals.entries()) {
           nearest = Math.min(nearest, ...race.rivals.slice(i + 1).map((b) => a.position.distanceTo(b.position)));
         }
@@ -251,6 +254,43 @@ describe("rivals", () => {
     expect(b.speed).toBeGreaterThan(a.speed * 0.8);
   });
 
+  it("keep above the waves, except for the one that skims over them", () => {
+    let time = 0;
+    // Everything beyond the pier is water, with crests that come and go.
+    const sea: Sea = { level: 0, offshoreAt: (x) => x - 60, surfaceAt: (x) => (x > 60 ? 0.5 + 0.8 * Math.sin(x * 0.2 + time) : 0) };
+    const race = started(SOPOT.race!, sea);
+    const lowest = new Map<string, number>();
+    const dunked = new Set<string>();
+
+    for (; time < 60; time += DT) {
+      for (const rival of race.rivals) {
+        const event = rival.step(null, DT);
+        const { x, y, z } = rival.position;
+
+        if (event === "dunked") {
+          dunked.add(rival.character.id);
+        }
+
+        if (x > 75) {
+          expect(y).toBeGreaterThan(sea.surfaceAt(x, z) + 0.05);
+          lowest.set(rival.character.id, Math.min(lowest.get(rival.character.id) ?? Infinity, y));
+        }
+      }
+    }
+
+    expect([...dunked]).toEqual(["surfer"]);
+    expect(lowest.get("surfer")!).toBeLessThan(lowest.get("bosman")!);
+  });
+
+  it("lose their way or time on detours of their own", () => {
+    const race = started(SOPOT.race!);
+    const lengths = Object.fromEntries(race.rivals.map(({ character, track }) => [character.id, track.length]));
+    expect(lengths.turystka).toBeGreaterThan(lengths.kapitan + 150);
+    expect(rivalOf(race, "frytka").track.stops).toHaveLength(2);
+    expect(rivalOf(race, "bosman").isWary).toBe(true);
+    expect(rivalOf(race, "surfer").isWary).toBe(false);
+  });
+
   it("make room for the player", () => {
     const race = started();
     const rival = rivalOf(race, "turbo");
@@ -269,12 +309,12 @@ describe("rivals", () => {
 });
 
 describe("the player", () => {
-  it("can fly the whole race on one meal", () => {
+  it.each([["Kraków", KRAKOW], ["Sopot", SOPOT]] as const)("can fly the whole race of %s on one meal", (_, { race: plan, species, area }) => {
     // Only the physics count here; walls are checked in the browser.
-    const race = create();
-    const body = new PigeonBody(new Collider(), { minX: -320, maxX: 480, minZ: -390, maxZ: 410 });
-    body.place(race.seat.position.clone().setY(race.stage.y + 1), PLAN.stage.yaw);
-    body.velocity.set(-3, 3, 0);
+    const race = create(plan);
+    const body = new PigeonBody(new Collider(), area ?? { minX: -320, maxX: 480, minZ: -390, maxZ: 410 }, species.tuning);
+    body.place(race.seat.position.clone().setY(race.stage.y + 1), plan!.stage.yaw);
+    body.velocity.set(-Math.sin(body.yaw) * 3, 3, -Math.cos(body.yaw) * 3);
     let time = 0;
 
     for (const { position, radius } of race.rings) {

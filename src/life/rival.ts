@@ -1,16 +1,15 @@
 import { Color, Euler, MathUtils, Matrix4, Quaternion, Vector3 } from "three";
 import { angleTo } from "../pigeon/pigeon-body.ts";
+import type { Shore, Waves } from "../world/shore.ts";
 import type { Track } from "./track.ts";
 
 const { clamp, damp, lerp } = MathUtils;
 
 /** Larger than the birds around, so that they can be told apart from far away. */
 export const RIVAL_SIZE = 1.2;
-/** Of the middle of a bird above its feet. */
+/** Of the middle of a bird above its feet, for one of the size of a pigeon. */
 export const RIVAL_HEIGHT = 0.12 * RIVAL_SIZE;
 
-/** Metres per second in level flight; the player reaches 15 with beating wings. */
-const CRUISE = 13.4;
 /** How much faster it goes down and slower up, for a slope of one. */
 const SLOPE = 0.85;
 /** Fastest dive, compared with level flight. */
@@ -24,9 +23,15 @@ const BRAKING = 9;
 const TOUCHDOWN = 0.5;
 
 /** The one in front waits a little for the player, the one behind hurries: metres apart for the whole effect. */
-const COMPANY = { ahead: 60, slowest: 0.88, behind: 45, fastest: 1.03 };
+const COMPANY = { ahead: 60, behind: 45, fastest: 1.03 };
 
-/** Hit by a dropping: seconds until it flies on, what is left of its speed, and metres that it sinks. */
+/** Low above the sea: metres above still water, how quickly it gets there, and the highest way that it leaves for that. */
+const SKIM = { height: 0.95, response: 1.6, offshore: 4, highest: 4.5 };
+/** Metres that everybody else keeps from the waves, and that a crest may miss a bird by. */
+const DRY = 0.4;
+const SPRAY = 0.1;
+
+/** Hit by something: seconds until it flies on, what is left of its speed, and metres that it sinks. */
 const HIT = { time: 2.4, speed: 0.3, drop: 0.9 };
 /** Sphere around the body that a dropping has to touch, a little larger than the wings. */
 const TARGET = 0.6;
@@ -35,31 +40,41 @@ const ELBOW_ROOM = 1.1;
 /** Metres after the start and before the end in which a bird comes to its lane and leaves it. */
 const MERGING = 14;
 
-export type RivalId = "turbo" | "cwaniak" | "lasuch" | "zenek" | "krysia";
+export type RivalId = "turbo" | "cwaniak" | "lasuch" | "zenek" | "krysia" | "kapitan" | "frytka" | "surfer" | "bosman" | "turystka";
 
 export interface Character {
   id: RivalId;
   /** Colour of the scarf and of the sign above. */
-  scarf: Color;
-  feathers: Color;
+  scarf: string;
+  feathers: string;
   /** Share of the usual speed, by the share of the race that is behind. */
   pace(share: number): number;
   /** Seconds until it notices the start. */
   reaction: number;
+  /** Flies just above the sea, where the crests of waves reach it. */
+  skims?: boolean;
+  /** Knows where the sharks are. */
+  isWary?: boolean;
 }
 
-/** From the front row's left end to its right end. */
-export const CHARACTERS: readonly Character[] = [
-  // Nobody is faster at the start, and nobody more tired at the end.
-  { id: "turbo", scarf: new Color("#e8413c"), feathers: new Color("#ffffff"), pace: (share) => lerp(1.16, 0.92, clamp((share - 0.3) / 0.35, 0, 1)), reaction: 0.05 },
-  // Knows the shortest way.
-  { id: "cwaniak", scarf: new Color("#9b4fd0"), feathers: new Color("#b9bccb"), pace: () => 0.92, reaction: 0.3 },
-  // Would win easily if there was nothing to eat.
-  { id: "lasuch", scarf: new Color("#ff9d2b"), feathers: new Color("#e6cdbb"), pace: () => 1.08, reaction: 0.25 },
-  { id: "zenek", scarf: new Color("#3f8fd2"), feathers: new Color("#d6dae6"), pace: () => 0.89, reaction: 0.4 },
-  // Takes it easy until the last third.
-  { id: "krysia", scarf: new Color("#45b35c"), feathers: new Color("#f3ead8"), pace: (share) => lerp(0.87, 1.09, clamp((share - 0.55) / 0.2, 0, 1)), reaction: 0.6 },
-];
+/** The sea below a race, if there is one. */
+export type Sea = Pick<Shore, "level" | "offshoreAt"> & { surfaceAt: Waves };
+
+/** What everybody in a race has in common. */
+export interface Field {
+  /** Metres of the race at the finish. */
+  finish: number;
+  /** Metres per second in level flight. */
+  cruise: number;
+  /** Share of its speed that somebody far in front of the player keeps. */
+  patience: number;
+  /** Size of the birds compared with a pigeon. */
+  size: number;
+  sea: Sea | null;
+}
+
+/** What just happened to a rival: it has eaten up something, or a wave got it. */
+export type RivalEvent = "ate" | "dunked";
 
 export interface Seat {
   /** Middle of the bird that sits there. */
@@ -70,8 +85,14 @@ export interface Seat {
 /** Another pigeon in the race. It follows a track, but in its own way. */
 export class Rival {
   readonly character: Character;
+  /** The same colours as in the character. */
+  readonly scarf: Color;
+  readonly feathers: Color;
+  readonly size: number;
   readonly track: Track;
   readonly position = new Vector3();
+  /** Metres per second. */
+  readonly velocity = new Vector3();
   readonly matrix = new Matrix4();
   yaw = 0;
   pitch = 0;
@@ -85,28 +106,32 @@ export class Rival {
   way = 0;
   hasFinished = false;
   isDirty = false;
+  readonly isPlayer = false;
   private readonly seat: Seat;
   /** Place beside the others, from -1 on the left to 1 on the right. */
   private readonly lane: number;
-  /** Metres at which the race is over. */
-  private readonly finish: number;
+  private readonly field: Field;
   private readonly previous = new Vector3();
   /** Metres that it keeps out of the way of the player. */
   private readonly dodge = new Vector3();
   private isFlying = false;
   private wait = 0;
   private sinceHit = Infinity;
+  /** Share in which it flies low above the water instead of where the track is. */
+  private low = 0;
   /** Stops that are behind it. */
   private served = 0;
   private clock: number;
 
-  /** `finish` is the mark on the track where the race is over. */
-  constructor(character: Character, track: Track, seat: Seat, lane: number, finish: number, random: () => number = Math.random) {
+  constructor(character: Character, track: Track, seat: Seat, lane: number, field: Field, random: () => number = Math.random) {
     this.character = character;
+    this.scarf = new Color(character.scarf);
+    this.feathers = new Color(character.feathers);
+    this.size = field.size * RIVAL_SIZE;
     this.track = track;
     this.seat = seat;
     this.lane = lane;
-    this.finish = finish;
+    this.field = field;
     this.beat = random() * 6;
     this.clock = random() * 10;
     this.sitDown();
@@ -119,6 +144,10 @@ export class Rival {
 
   get z(): number {
     return this.position.z;
+  }
+
+  get isWary(): boolean {
+    return this.character.isWary ?? false;
   }
 
   get isHome(): boolean {
@@ -153,7 +182,9 @@ export class Rival {
     this.wait = 0;
     this.served = 0;
     this.sinceHit = Infinity;
+    this.low = 0;
     this.dodge.set(0, 0, 0);
+    this.velocity.set(0, 0, 0);
     this.position.copy(position);
     this.previous.copy(position);
     this.yaw = yaw;
@@ -169,15 +200,17 @@ export class Rival {
   /** A dropping landed on its back, so it tumbles for a moment. */
   hit(): void {
     this.isDirty = true;
+    this.stumble();
+  }
+
+  /** Loses the balance and some time. */
+  stumble(): void {
     this.sinceHit = 0;
     this.wait += this.isEating ? HIT.time : 0;
   }
 
-  /**
-   * `player` is where the player is and how far along the race; null while nobody races.
-   * Returns whether it has just eaten up something.
-   */
-  step(player: { position: Vector3; mark: number } | null, dt: number): boolean {
+  /** `player` is where the player is and how far along the race; null while nobody races. */
+  step(player: { position: Vector3; mark: number } | null, dt: number): RivalEvent | null {
     this.clock += dt;
     this.sinceHit += dt;
     this.previous.copy(this.position);
@@ -185,7 +218,7 @@ export class Rival {
     if (!this.isFlying) {
       this.rest(dt);
 
-      return false;
+      return null;
     }
 
     if (this.wait > 0) {
@@ -193,9 +226,11 @@ export class Rival {
     }
 
     this.fly(player, dt);
-    this.hasFinished ||= this.mark >= this.finish;
+    this.hasFinished ||= this.mark >= this.field.finish;
+    const isWet = this.meetWaves(dt);
+    this.velocity.copy(this.position).sub(this.previous).divideScalar(dt);
 
-    return false;
+    return isWet ? "dunked" : null;
   }
 
   /** `alpha` is the position between the last two steps. */
@@ -206,7 +241,7 @@ export class Rival {
     this.matrix.compose(
       place,
       new Quaternion().setFromEuler(new Euler(this.pitch, this.yaw, this.roll + tumble, "YXZ")),
-      new Vector3(RIVAL_SIZE, RIVAL_SIZE, RIVAL_SIZE),
+      new Vector3(this.size, this.size, this.size),
     );
   }
 
@@ -219,19 +254,20 @@ export class Rival {
   }
 
   /** Waits for the start or finishes its meal. */
-  private pause(dt: number): boolean {
+  private pause(dt: number): RivalEvent | null {
     const hasLanded = this.way > 0;
     this.wait -= dt;
     this.speed = 0;
+    this.velocity.set(0, 0, 0);
     this.pose(0, hasLanded ? 0.72 + Math.sin(this.clock * 20) * 0.28 : 0, dt);
 
     if (this.wait > 0 || !hasLanded) {
-      return false;
+      return null;
     }
 
     this.served++;
 
-    return true;
+    return "ate";
   }
 
   private pose(pitch: number, peck: number, dt: number): void {
@@ -262,13 +298,14 @@ export class Rival {
 
   private wantedSpeed(player: { mark: number } | null): number {
     const { track, way, character, sinceHit } = this;
+    const { finish, cruise, patience } = this.field;
     // Looks a little ahead, as one does before a corner.
     const slope = track.directionAt(way + 2).y;
     const bend = Math.max(track.bendAt(way + 1), track.bendAt(way + 4), 1e-3);
-    const effort = clamp(1 - slope * SLOPE, 0.55, DIVE) * character.pace(this.mark / this.finish);
+    const effort = clamp(1 - slope * SLOPE, 0.55, DIVE) * character.pace(this.mark / finish);
     const lead = player ? this.mark - player.mark : 0;
-    const company = lead > 0 ? lerp(1, COMPANY.slowest, Math.min(1, lead / COMPANY.ahead)) : lerp(1, COMPANY.fastest, Math.min(1, -lead / COMPANY.behind));
-    const speed = Math.min(CRUISE * effort * company, TURN / bend);
+    const company = lead > 0 ? lerp(1, patience, Math.min(1, lead / COMPANY.ahead)) : lerp(1, COMPANY.fastest, Math.min(1, -lead / COMPANY.behind));
+    const speed = Math.min(cruise * effort * company, TURN / bend);
 
     return sinceHit < HIT.time ? speed * lerp(HIT.speed, 1, (sinceHit / HIT.time) ** 3) : speed;
   }
@@ -297,6 +334,34 @@ export class Rival {
     offset.y += (Math.sin(clock * 0.8 + lane * 9) * 0.35 - sinking) * Math.min(1, room);
     position.copy(middle).addScaledVector(offset, MathUtils.smoothstep(Math.min(...ends), 0, MERGING));
     this.turn(dt, direction.y);
+  }
+
+  /** Keeps it above the water, or lets it skim over it; returns whether a crest was higher than that. */
+  private meetWaves(dt: number): boolean {
+    const { position, character } = this;
+    const { sea } = this.field;
+
+    if (!sea) {
+      return false;
+    }
+
+    const { skims = false } = character;
+    const isTempting = skims && position.y < sea.level + SKIM.highest && sea.offshoreAt(position.x, position.z) > SKIM.offshore;
+    this.low = damp(this.low, Number(isTempting), SKIM.response, dt);
+    position.y = lerp(position.y, Math.min(position.y, sea.level + SKIM.height), this.low);
+    const water = sea.surfaceAt(position.x, position.z);
+    const isStumbling = this.sinceHit < HIT.time;
+
+    if (skims && !isStumbling && position.y < water + SPRAY) {
+      this.stumble();
+      position.y = water + SPRAY;
+
+      return true;
+    }
+
+    position.y = Math.max(position.y, water + (isStumbling || skims ? SPRAY : DRY));
+
+    return false;
   }
 
   /** Attitude that follows from the way since the last step. */

@@ -27,7 +27,7 @@ export interface Ring {
   radius: number;
 }
 
-/** A ring to draw: the first one of a course shows the way through it, and the last one of a race is a pretzel. */
+/** A ring to draw: the first one of a course shows the way through it, and the last one of a race looks different. */
 export interface VisibleRing {
   ring: Ring;
   isStart: boolean;

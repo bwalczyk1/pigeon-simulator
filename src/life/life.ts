@@ -5,7 +5,9 @@ import type { QualityLevel } from "../settings.ts";
 import type { SurfaceHit } from "../world/collider.ts";
 import type { PropLayout } from "../world/prop-layout.ts";
 import { isWinter, SEASON } from "../world/season.ts";
+import type { Waves } from "../world/shore.ts";
 import type { World } from "../world/world.ts";
+import { Ambush, type AmbushEvent, type Prey } from "./ambush.ts";
 import { type BaubleEvent, Baubles } from "./baubles.ts";
 import { Bugler, BuglerStage } from "./bugler.ts";
 import { Carriages } from "./carriages.ts";
@@ -73,11 +75,16 @@ const AIM_HEIGHT = 2.5;
 
 /** Everybody gets something to eat before a race, for the way and for those in front. */
 const RACE_DROPPINGS = 6;
-/** Metres in which a hungry rival finds something. */
-const RIVAL_REACH = 2.6;
+/** Metres in which a hungry rival finds something, or a gull somebody who has it. */
+const RIVAL_REACH = { food: 2.6, hands: 6 };
+/** Metres from which sharks can be heard. */
+const EARSHOT = 45;
+/** What is left of the speed after a bite, and the push downwards. */
+const BITTEN = new Vector3(0, -2.5, 0);
 
 /** Everybody on foot around the square. */
 type Passerby = Pedestrian | Marcher;
+type Player = Prey & { isPlayer: true };
 /** Somebody that a dropping can hit. */
 type Victim = Passerby | Bugler | Lajkonik | Rival;
 
@@ -110,6 +117,7 @@ export type LifeEvent =
   | Extract<RaceEvent, { type: "raceAnnounced" | "falseStart" | "raceLost" | "raceCounted" | "raceStarted" }>
   | { type: "raceFinished"; place: number; time: number; isRecord: boolean; position: Vector3; award: Award }
   | { type: "remark"; rival: RivalId; topic: RemarkTopic; position: Vector3 }
+  | { type: "sharkAhead"; position: Vector3 }
   | { type: "hoof"; position: Vector3 };
 
 export interface Actions {
@@ -133,9 +141,11 @@ export class Life {
   meals: Meals | null = null;
   /** Everything from here on is known as soon as the ground below it is, if the map has it. */
   courses: Courses | null = null;
-  private readonly rings = new CourseRings();
+  private readonly rings: CourseRings;
   race: Race | null = null;
   private raceStage: RaceStage | null = null;
+  /** Sharks along the way of the race. */
+  ambush: Ambush<Rival | Player> | null = null;
   carriages: Carriages | null = null;
   /** Not there in winter. */
   skateboard: Skateboard | null = null;
@@ -151,6 +161,8 @@ export class Life {
   private readonly stage: BuglerStage | null = null;
   procession: Procession | null = null;
   private readonly parade: ProcessionStage | null = null;
+  /** How sharks see the player. */
+  private readonly player: Player = { position: new Vector3(), velocity: new Vector3(), isPlayer: true };
   private readonly shadows = new Decals("shadow", MOST_PEOPLE + MOST_BIRDS + 60);
   private readonly ground: Ground;
   private readonly world: World;
@@ -167,6 +179,7 @@ export class Life {
 
   constructor(scene: Scene, world: World) {
     this.world = world;
+    this.rings = new CourseRings(world.plan.race?.finish);
     this.ground = new Ground(world.collider);
     this.crowd = new Crowd(this.ground, MOST_PEOPLE, world.plan.people);
     this.grudge = new Grudge(this.ground);
@@ -288,6 +301,7 @@ export class Life {
 
       this.flyCourse(position, events, dt);
       this.flyRace(pigeon.body, events, dt);
+      this.meetAmbush(pigeon.body, events, dt);
 
       if (this.bugler?.step(dt)) {
         events.push({ type: "callStarted", position: this.bugler.bell });
@@ -331,6 +345,7 @@ export class Life {
     pigeon.carry(this.loot && this.meals ? this.meals.modelOf(this.loot.kind) : null, (this.loot?.timeLeft ?? 0) / SWALLOW_TIME);
     this.rings.render(this.race?.isRunning ? this.race.visible : (this.courses?.visible ?? []), dt);
     this.raceStage?.render(viewpoint, alpha, level.contourDistance, dt);
+    this.ambush?.render(alpha);
     this.carriages?.render(viewpoint, level.contourDistance);
     this.aimAt = aiming && body.mode === "flying" && this.stamina.droppings > 0 ? this.aim(pigeon) : null;
     this.droppings.render(alpha, this.aimAt);
@@ -420,9 +435,17 @@ export class Life {
     const floor = plan.race && this.ground.openAir(plan.race.stage.x, plan.race.stage.z);
 
     if (plan.race && floor) {
-      this.race = new Race(plan.race, floor.y);
+      const { shore } = this.world;
+      const surfaceAt: Waves = (x, z) => shore!.surfaceAt(x, z, SEASON.time.value);
+      const sea = shore && { level: shore.level, offshoreAt: (x: number, z: number) => shore.offshoreAt(x, z), surfaceAt };
+      this.race = new Race(plan.race, floor.y, { size: plan.species.size, sea });
       this.raceStage = new RaceStage(this.race, plan.species.look, collider, floor.sunny);
       this.group.add(this.raceStage.group);
+
+      if (shore && plan.race.sharks) {
+        this.ambush = new Ambush(collider, shore, surfaceAt, plan.race.sharks);
+        this.group.add(this.ambush.group);
+      }
     }
 
     if (plan.attractions.includes("carriages")) {
@@ -828,12 +851,9 @@ export class Life {
         const { rival, topic } = event;
         events.push({ type: "remark", rival: rival.character.id, topic, position: rival.position.clone() });
       } else if (event.type === "rivalAte") {
-        const { x, y, z } = event.position;
-        const meal = this.meals?.within(x, y, z, RIVAL_REACH);
-
-        for (let bites = meal?.bites ?? 0; bites > 0; bites--) {
-          this.meals!.bite(meal!);
-        }
+        this.feed(event.position, events);
+      } else if (event.type === "rivalDunked") {
+        this.splash(event.position, body, events);
       } else {
         if (event.type === "raceStarted") {
           this.stamina.feast(RACE_DROPPINGS);
@@ -841,6 +861,71 @@ export class Life {
 
         events.push(event);
       }
+    }
+  }
+
+  /** A pigeon finds something on the ground, a gull takes it out of somebody's hands. */
+  private feed({ x, y, z }: Vector3, events: LifeEvent[]): void {
+    if (this.isThief) {
+      const victim = this.crowd.everybody.find((person) => person.snack && Math.hypot(person.x - x, person.z - z) < RIVAL_REACH.hands);
+
+      if (victim) {
+        this.takeSnack(victim, events);
+      }
+
+      return;
+    }
+
+    const meal = this.meals?.within(x, y, z, RIVAL_REACH.food);
+
+    for (let bites = meal?.bites ?? 0; bites > 0; bites--) {
+      this.meals!.bite(meal!);
+    }
+  }
+
+  private splash(position: Vector3, body: PigeonBody, events: LifeEvent[]): void {
+    if (position.distanceTo(body.position) < EARSHOT) {
+      events.push({ type: "splashed", position });
+    }
+  }
+
+  /** Sharks leap at everybody in the race who flies low above the sea. */
+  private meetAmbush(body: PigeonBody, events: LifeEvent[], dt: number): void {
+    const { race, ambush } = this;
+
+    if (!race || !ambush) {
+      return;
+    }
+
+    this.player.position.copy(body.position);
+    this.player.velocity.copy(body.velocity);
+    const birds = [...(body.mode === "flying" && !body.isLimp ? [this.player] : []), ...race.rivals.filter(({ isHome }) => !isHome)];
+
+    for (const event of ambush.step(birds, race.isRunning, dt)) {
+      if (event.type !== "bit") {
+        this.meetShark(event, body, events);
+      } else if (event.prey instanceof Rival) {
+        const { prey } = event;
+        prey.stumble();
+        this.splash(event.position, body, events);
+
+        if (prey.position.distanceTo(body.position) < EARSHOT) {
+          events.push({ type: "remark", rival: prey.character.id, topic: "bitten", position: prey.position.clone() });
+        }
+      } else {
+        // The usual sharks take some strength, too, but that would be the end of the race.
+        this.score.breakCombo();
+        body.knock(BITTEN);
+        events.push({ type: "sharkBit", position: event.position });
+      }
+    }
+  }
+
+  private meetShark({ type, position }: Exclude<AmbushEvent<Rival | Player>, { type: "bit" }>, body: PigeonBody, events: LifeEvent[]): void {
+    if (type === "splashed") {
+      this.splash(position, body, events);
+    } else {
+      events.push(type === "seen" ? { type: "sharkAhead", position } : { type: "sharkMissed", position, award: this.score.add(SHARK_ESCAPE) });
     }
   }
 
@@ -936,7 +1021,7 @@ export class Life {
       this.shadows.set(count++, { position: stage.clone().setY(stage.y - STAGE.height), radius: STAGE.radius * 1.3, color: SHADOW });
 
       for (const { position } of rivals.filter(({ isHome }) => isHome)) {
-        this.shadows.set(count++, { position: position.clone().setY(position.y - RIVAL_HEIGHT), radius: 0.2, color: SHADOW });
+        this.shadows.set(count++, { position: position.clone().setY(position.y - RIVAL_HEIGHT * this.world.plan.species.size), radius: 0.2, color: SHADOW });
       }
     }
 

@@ -1,6 +1,7 @@
 import type { Stamina } from "../life/stamina.ts";
 import type { PigeonBody } from "../pigeon/pigeon-body.ts";
 import type { Species } from "../pigeon/species.ts";
+import { BIRDS } from "./texts.ts";
 
 export interface Situation {
   body: Pick<PigeonBody, "mode" | "speed">;
@@ -89,7 +90,7 @@ export class Hints {
     if (race === "near" && this.invited < INVITING_TIME) {
       this.invited += dt;
 
-      return "Wyląduj na podeście między gołębiami, aby się z nimi ścigać";
+      return `Wyląduj na podeście między ${BIRDS[species].between}, aby się z nimi ścigać`;
     }
 
     if (stamina.droppings === 0) {

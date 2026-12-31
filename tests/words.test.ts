@@ -1,5 +1,4 @@
 import { describe, expect, it } from "vitest";
-import { CHARACTERS } from "../src/life/rival.ts";
 import { KRAKOW } from "../src/maps/krakow.ts";
 import type { MapPlan } from "../src/maps/map-plan.ts";
 import { PLANS } from "../src/maps/plans.ts";
@@ -29,16 +28,29 @@ describe("words of the race", () => {
     expect(stopwatch(59.96)).toBe("1:00,0");
     expect(raceResult(1, 112.34, true)).toBe("🥇 1. miejsce, czas 1:52,3 – nowy rekord!");
     expect(raceResult(5, 141, false)).toBe("🏁 5. miejsce, czas 2:21,0");
-    expect(raceLabels(6).length).toBeGreaterThan(0);
+
+    for (const { race } of PLANS) {
+      expect(raceLabels(1, race!.words)).toBe(race!.words.victory);
+      expect(raceLabels(2, race!.words)).not.toEqual(raceLabels(3, race!.words));
+      expect(raceLabels(6, race!.words).length).toBeGreaterThan(0);
+    }
   });
 
   it("belong to everybody who can be hit or pass by", () => {
-    for (const { id } of CHARACTERS) {
+    const rivals = PLANS.flatMap(({ race }) => race!.rivals);
+    expect(new Set(rivals.map(({ id }) => id)).size).toBe(rivals.length);
+
+    for (const { id, detours = [] } of rivals) {
+      for (const { topic } of detours) {
+        expect(topic === undefined || remarkOf(id, topic) !== "").toBe(true);
+      }
+
       expect(remarkOf(id, "hit")).toMatch(/^.+: .+$/);
       expect(remarkOf(id, "passing")).not.toBe("");
     }
 
     expect(remarkOf("cwaniak", "shortCut")).toContain("Cwaniak");
+    expect(remarkOf("surfer", "dunked")).toContain("Surfer");
     expect(remarkOf("zenek", "eating")).toBe("");
   });
 });

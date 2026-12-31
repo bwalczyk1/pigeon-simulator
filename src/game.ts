@@ -612,7 +612,7 @@ export class Game {
     const goal = life.race?.next;
 
     if (goal) {
-      return at(goal === life.race!.rings.at(-1) ? "🥨" : "⭕", above(goal.position), RING_IN_REACH);
+      return at(goal === life.race!.rings.at(-1) ? "🏁" : "⭕", above(goal.position), RING_IN_REACH);
     }
 
     if (courses?.running) {
