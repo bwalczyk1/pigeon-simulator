@@ -60,22 +60,30 @@ describe("Swimmers", () => {
     expect(swimmers.people).toHaveLength(24);
     let checked = 0;
     let drowned = 0;
+    let belowPier = 0;
+    let [nearest, farthest, lowest] = [Infinity, 0, Infinity];
 
     run(60, {
       each: () => {
+        // Compares everybody in every step by hand, because so many expectations would take seconds.
         for (const person of swimmers.people) {
           const offshore = shore.offshoreAt(person.x, person.z);
-          expect(offshore).toBeGreaterThan(2);
-          expect(offshore).toBeLessThan(32);
-          expect(pier.below(person.x, person.z)).toBeNull();
-          // The feet of nobody are in the sand.
-          expect(person.y).toBeGreaterThan(LEVEL - offshore * 0.07 - 0.8);
+          nearest = Math.min(nearest, offshore);
+          farthest = Math.max(farthest, offshore);
+          lowest = Math.min(lowest, person.y - (LEVEL - offshore * 0.07));
+          belowPier += Number(pier.below(person.x, person.z) !== null);
           checked++;
           drowned += Number(person.y + person.height * (person.lean > 0.6 ? 0.72 : 1) < waves(person.x, person.z));
         }
       },
     });
 
+    expect(nearest).toBeGreaterThan(2);
+    expect(farthest).toBeLessThan(32);
+    expect(belowPier).toBe(0);
+    // The feet of nobody are in the sand.
+    expect(lowest).toBeGreaterThan(-0.8);
+    expect(checked).toBeGreaterThan(60 * 30 * 20);
     // Except for the moment in which they turn up.
     expect(drowned / checked).toBeLessThan(0.02);
   });
