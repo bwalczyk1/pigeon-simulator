@@ -1,13 +1,13 @@
 import { existsSync } from "node:fs";
-import { mkdir, readFile, rename, rm, writeFile } from "node:fs/promises";
+import { readFile, rename, rm, writeFile } from "node:fs/promises";
 import { cpus } from "node:os";
 import { join } from "node:path";
-import { setTimeout as sleep } from "node:timers/promises";
 import sharp from "sharp";
 import type { MapConfig } from "../../maps/map-config.ts";
 import { wantedMaps } from "../../maps/maps.ts";
+import { splitTexture } from "../../src/world/split-texture.ts";
 import { TEXTURE_MIPMAPS } from "../../src/world/tile-format.ts";
-import { archivePath, outputDirectory, run, sheetTextures, tileCenter, tileKey, unpackSheet } from "./sheets.ts";
+import { outputDirectory, run, sheetTextures, tileCenter, tileKey, unpackSheet } from "./sheets.ts";
 
 const KTX = "tools/bin/ktx-4.4.2/bin/ktx";
 
@@ -15,45 +15,32 @@ const KTX = "tools/bin/ktx-4.4.2/bin/ktx";
 const PARALLEL_SHEETS = 2;
 const THREADS = Math.max(1, Math.floor(cpus().length / PARALLEL_SHEETS));
 
-export interface TextureLevel {
-  /** Divides the original resolution. */
-  divisor: number;
+export interface TextureSettings {
   quality: number;
-  /** Median filter size in pixels; gives the photographs a slightly painted look. None when missing. */
-  flatten?: number;
-  /** TEXTURE_MIPMAPS when missing. */
-  mipmaps?: number;
+  /** Median filter size in pixels; gives the photographs a slightly painted look. */
+  flatten: number;
+  mipmaps: number;
 }
 
-export const TEXTURE_LEVELS: TextureLevel[] = [
-  { divisor: 1, quality: 160, flatten: 3 },
-  // Halving the photographs smooths them just as much.
-  { divisor: 2, quality: 160 },
-];
+const PHOTOGRAPH: TextureSettings = { quality: 160, flatten: 3, mipmaps: TEXTURE_MIPMAPS };
 
-export function textureName(index: number, level: number): string {
-  return `t${index}.l${level}.ktx2`;
+/** Names of the two files of a photograph, whose first one is the picture in half the size. */
+export function photographFiles(index: number): [half: string, rest: string] {
+  return [`t${index}.half.bin`, `t${index}.rest.bin`];
 }
 
-export async function encode(source: string, target: string, level: TextureLevel): Promise<void> {
-  const { divisor, quality, flatten, mipmaps = TEXTURE_MIPMAPS } = level;
+export async function encode(source: string, target: string, { quality, flatten, mipmaps }: TextureSettings): Promise<void> {
   const partial = `${target}.part`;
-  const { width, height } = await sharp(source, { limitInputPixels: false }).metadata();
-  const base = { width: Math.max(4, width / divisor), height: Math.max(4, height / divisor) };
-  const levels = Math.min(mipmaps, Math.floor(Math.log2(Math.max(base.width, base.height))) + 1);
+  const original = sharp(source, { limitInputPixels: false }).removeAlpha().raw();
+  const { data, info } = await original.toBuffer({ resolveWithObject: true });
+  const { width, height } = info;
+  const raw = { width, height, channels: 3 as const };
+  const painted = await sharp(data, { raw, limitInputPixels: false }).median(flatten).raw().toBuffer();
+  const levels = Math.min(mipmaps, Math.floor(Math.log2(Math.max(width, height))) + 1);
   const files = Array.from({ length: levels }, (_, mipmap) => `${target}.${mipmap}.raw`);
 
-  const scaled = await sharp(source, { limitInputPixels: false })
-    .resize({ ...base, fit: "fill" })
-    .removeAlpha()
-    .raw()
-    .toBuffer();
-
-  const raw = { ...base, channels: 3 as const };
-  const painted = flatten ? await sharp(scaled, { raw, limitInputPixels: false }).median(flatten).raw().toBuffer() : scaled;
-
   for (const [mipmap, file] of files.entries()) {
-    const size = { width: Math.max(1, base.width >> mipmap), height: Math.max(1, base.height >> mipmap) };
+    const size = { width: Math.max(1, width >> mipmap), height: Math.max(1, height >> mipmap) };
 
     const pixels =
       mipmap === 0
@@ -65,7 +52,7 @@ export async function encode(source: string, target: string, level: TextureLevel
 
   await run(KTX, [
     "create",
-    ...["--raw", "--width", String(base.width), "--height", String(base.height), "--levels", String(levels)],
+    ...["--raw", "--width", String(width), "--height", String(height), "--levels", String(levels)],
     ...["--format", "R8G8B8_SRGB", "--assign-tf", "srgb"],
     ...["--encode", "basis-lz", "--clevel", "1", "--qlevel", String(quality)],
     ...["--threads", String(THREADS)],
@@ -77,29 +64,33 @@ export async function encode(source: string, target: string, level: TextureLevel
   await rename(partial, target);
 }
 
-/** Whether the finished tile has a clean surface only. Until it is built, nobody knows. */
+/** Whether the finished tile has a clean surface only. */
 async function isCleared(target: string): Promise<boolean> {
-  const file = join(target, "tile.json");
-
-  return existsSync(file) && !JSON.parse(await readFile(file, "utf8"))?.textured;
+  return !JSON.parse(await readFile(join(target, "tile.json"), "utf8"))?.textured;
 }
 
-async function buildSheetTextures(config: MapConfig, sheet: string, level: number): Promise<void> {
+/** Encodes the photographs of a tile whose geometry is finished. */
+async function buildSheetTextures(config: MapConfig, sheet: string): Promise<void> {
   const target = join(outputDirectory(config), tileKey(sheet));
 
   if (await isCleared(target)) {
     return;
   }
 
-  const directory = await unpackSheet(config, sheet);
-  await mkdir(target, { recursive: true });
+  for (const [index, { file }] of (await sheetTextures(await unpackSheet(config, sheet))).entries()) {
+    const [half, rest] = photographFiles(index).map((name) => join(target, name));
 
-  for (const [index, { file }] of (await sheetTextures(directory)).entries()) {
-    const output = join(target, textureName(index, level));
-
-    if (!existsSync(output)) {
-      await encode(file, output, TEXTURE_LEVELS[level]);
+    // The first one is written last.
+    if (existsSync(half)) {
+      continue;
     }
+
+    const whole = join(target, `t${index}.ktx2`);
+    await encode(file, whole, PHOTOGRAPH);
+    const parts = splitTexture(new Uint8Array(await readFile(whole)).buffer);
+    await writeFile(rest, new Uint8Array(parts[1]));
+    await writeFile(half, new Uint8Array(parts[0]));
+    await rm(whole);
   }
 }
 
@@ -109,30 +100,16 @@ function distanceFromOrigin(config: MapConfig, sheet: string): number {
   return Math.hypot(x, z);
 }
 
-/**
- * Encodes sheets as soon as they are downloaded; finished files are skipped.
- * The light level and the middle of the map go first, so that the game is playable early on.
- */
+/** Encodes the photographs of all tiles; finished files are skipped. The middle of the map goes first. */
 export async function buildTextures(config: MapConfig): Promise<void> {
-  const pending = TEXTURE_LEVELS.flatMap((_, level) => config.sheets.map((sheet) => ({ sheet, level }))).sort(
-    (a, b) => b.level - a.level || distanceFromOrigin(config, a.sheet) - distanceFromOrigin(config, b.sheet),
-  );
+  const pending = [...config.sheets].sort((a, b) => distanceFromOrigin(config, a) - distanceFromOrigin(config, b));
 
   const worker = async () => {
-    while (pending.length > 0) {
-      const ready = pending.findIndex(({ sheet }) => existsSync(archivePath(config, sheet)));
-
-      if (ready < 0) {
-        await sleep(3000);
-
-        continue;
-      }
-
-      const [{ sheet, level }] = pending.splice(ready, 1);
+    for (let sheet = pending.shift(); sheet; sheet = pending.shift()) {
       const started = performance.now();
-      await buildSheetTextures(config, sheet, level);
+      await buildSheetTextures(config, sheet);
       const seconds = ((performance.now() - started) / 1000).toFixed(0);
-      console.log(`textures ${sheet} level ${level}: ${seconds} s, ${pending.length} waiting`);
+      console.log(`textures ${sheet}: ${seconds} s, ${pending.length} waiting`);
     }
   };
 

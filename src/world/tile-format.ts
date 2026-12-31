@@ -60,8 +60,8 @@ export interface LayerInfo {
 export interface TexturedLevel {
   /** The layer of the half level; the finest level has a second one. */
   layers: LayerInfo[];
-  /** Triangles that show the same picture. */
-  groups: { start: number; count: number; texture: string }[];
+  /** Triangles that show the same picture. Its files work like the layers. */
+  groups: { start: number; count: number; texture: string[] }[];
 }
 
 export interface TileInfo {
