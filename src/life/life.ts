@@ -6,6 +6,7 @@ import type { SurfaceHit } from "../world/collider.ts";
 import type { PropLayout } from "../world/prop-layout.ts";
 import { isWinter, SEASON } from "../world/season.ts";
 import type { World } from "../world/world.ts";
+import { type BaubleEvent, Baubles } from "./baubles.ts";
 import { Bugler, BuglerStage } from "./bugler.ts";
 import { Carriages } from "./carriages.ts";
 import { Chase } from "./chase.ts";
@@ -22,7 +23,7 @@ import { type Meal, type MealKind, Meals, mealSources, REACH } from "./meals.ts"
 import { PERSON_RADIUS } from "./person.ts";
 import { SNACK_PLACE } from "./person-model.ts";
 import { Lajkonik, type Marcher, Procession, type ProcessionEvent, ProcessionStage } from "./procession.ts";
-import { type Award, COURSE, ESCAPE, MEAL, NEAR_MISS, Score, SHARK_ESCAPE, type Target } from "./score.ts";
+import { type Award, BAUBLES, COURSE, ESCAPE, MEAL, NEAR_MISS, Score, SHARK_ESCAPE, type Target } from "./score.ts";
 import { type SharkEvent, Sharks } from "./sharks.ts";
 import { type SkateEvent, Skateboard, type Trick } from "./skateboard.ts";
 import { Snowballs } from "./snowballs.ts";
@@ -81,6 +82,7 @@ export type LifeEvent =
   | Exclude<SkateEvent | SurfEvent, { type: "trick" }>
   | { type: Exclude<SharkEvent["type"], "sharkMissed">; position: Vector3 }
   | { type: "sharkMissed"; position: Vector3; award: Award }
+  | { type: BaubleEvent["type"]; position: Vector3; award: Award }
   | { type: "birdLeft"; position: Vector3 }
   | { type: "callStarted"; position: Vector3 }
   | ProcessionEvent
@@ -118,6 +120,8 @@ export class Life {
   surfboard: Surfboard | null = null;
   sharks: Sharks | null = null;
   seller: CornSeller | null = null;
+  /** On the Christmas tree, in winter only. */
+  baubles: Baubles | null = null;
   private sellerStage: SellerStage | null = null;
   private readonly group = new Group();
   private readonly stage: BuglerStage | null = null;
@@ -183,6 +187,7 @@ export class Life {
     this.surfboard?.reset();
     this.sharks?.reset();
     this.seller?.reset();
+    this.baubles?.reset();
     this.crowd.guests = [];
     this.courses?.reset();
     this.untilDrop = 0;
@@ -261,6 +266,7 @@ export class Life {
       events.push(...this.parades(position, dt), ...this.sells(position, dt));
     }
 
+    this.meetTree(actions ? pigeon.body : null, events, threats, dt);
     threats.push(...this.threatsBy(pigeon));
     const leaving = this.flock.step(position, level.pigeons, this.meals, threats, this.crowd.people, dt);
     events.push(...leaving.map((bird): LifeEvent => ({ type: "birdLeft", position: bird.position })));
@@ -296,6 +302,7 @@ export class Life {
     this.skateboard?.render(alpha, !isWinter());
     this.surfboard?.render(alpha);
     this.sharks?.render(alpha);
+    this.baubles?.render(viewpoint, alpha, isWinter(), level.contourDistance);
     this.drawShadows(viewpoint);
   }
 
@@ -361,8 +368,13 @@ export class Life {
 
   /** Brings what the map has besides people and birds. */
   private settle(): void {
-    const { collider, plan } = this.world;
+    const { collider, plan, furniture } = this.world;
     this.courses = new Courses(collider, plan.courses);
+
+    if (furniture.market) {
+      this.baubles = new Baubles(collider, furniture.market.tree);
+      this.group.add(this.baubles.group);
+    }
 
     // Before the carriages are there, which would be found instead of the paving.
     if (plan.attractions.includes("procession")) {
@@ -701,6 +713,21 @@ export class Life {
 
     for (const { type, position } of this.snowballs.step(body, this.crowd.people, dt)) {
       events.push(type === "hit" ? { type: "snowball", position } : { type, position, award: this.score.add(NEAR_MISS) });
+    }
+  }
+
+  /** Baubles of the Christmas tree count when they break, which nobody waits for once the player is gone. */
+  private meetTree(body: PigeonBody | null, events: LifeEvent[], threats: Threat[], dt: number): void {
+    if (!isWinter()) {
+      return;
+    }
+
+    for (const { type, position } of this.baubles?.step(body, dt) ?? []) {
+      threats.push({ position, radius: 2.2 });
+
+      if (body) {
+        events.push({ type, position, award: this.score.add(type === "baubleBroke" ? BAUBLES.each : BAUBLES.all) });
+      }
     }
   }
 

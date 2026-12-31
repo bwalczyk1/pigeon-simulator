@@ -132,32 +132,36 @@ export function createStall(wares: Wares, seed: number): PropModel {
 
 const TREE_HEIGHT = 15;
 
+/** Metres from the trunk of the Christmas tree to the tips of its branches. */
+const radiusAt = (height: number) => 3.35 * (1 - (height - 1) / (TREE_HEIGHT - 1.2)) ** 0.9;
+
+/** Lowest edges of the layers of branches, from the bottom to the top. */
+export const TREE_EDGES = Array.from({ length: 9 }, (_, i) => {
+  const height = FIR.bottom + i * FIR.layer;
+
+  return { height, radius: radiusAt(height) };
+});
+
 /** The Christmas tree of the city, 15 m tall, with warm lights and a white star. */
 export function createChristmasTree(): PropModel {
   const random = randomFrom(12);
-  const tiers = 9;
-
-  const radiusAt = (height: number) => 3.35 * (1 - (height - 1) / (TREE_HEIGHT - 1.2)) ** 0.9;
 
   // Every layer is a cone that ends inside of the next one.
   const NARROW = 0.28;
   const coneHeight = (tier: number) => 2.7 - tier * 0.12;
 
-  const branches = Array.from({ length: tiers }, (_, i) => {
-    const bottom = FIR.bottom + i * FIR.layer;
-
-    return column({ bottom: radiusAt(bottom), top: radiusAt(bottom) * NARROW, height: coneHeight(i), sides: 14 }, i % 2 === 0 ? "#2c5a40" : "#346a4a", [0, bottom, 0]).rotateY(i * 0.4);
-  });
+  const branches = TREE_EDGES.map(({ height, radius }, i) =>
+    column({ bottom: radius, top: radius * NARROW, height: coneHeight(i), sides: 14 }, i % 2 === 0 ? "#2c5a40" : "#346a4a", [0, height, 0]).rotateY(i * 0.4));
 
   const lights = Array.from({ length: 330 }, (_, i) => {
     let height = 1.15 + ((i + random()) / 330) ** 1.25 * (TREE_HEIGHT - 2.6);
     const angle = i * 2.39996;
     // On the sloping side of the tier that reaches out the furthest here, above the snow on its tips.
-    const tier = Math.min(tiers - 1, Math.floor((height - FIR.bottom) / FIR.layer));
+    const tier = Math.min(TREE_EDGES.length - 1, Math.floor((height - FIR.bottom) / FIR.layer));
     const within = 0.3 + 0.62 * (((height - FIR.bottom) % FIR.layer) / FIR.layer);
     height = FIR.bottom + (tier + within) * FIR.layer;
     const slope = ((1 - NARROW) * FIR.layer) / coneHeight(tier);
-    const radius = radiusAt(FIR.bottom + tier * FIR.layer) * (1 - within * slope) + 0.04;
+    const radius = TREE_EDGES[tier].radius * (1 - within * slope) + 0.04;
 
     return bulb([Math.cos(angle) * radius, height, Math.sin(angle) * radius], 0.065 + random() * 0.03);
   });

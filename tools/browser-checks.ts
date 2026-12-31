@@ -9,6 +9,7 @@
 import { Vector3 } from "three";
 import type { Meal } from "../src/life/meals.ts";
 import { CHILD_SIZE } from "../src/life/person.ts";
+import { BAUBLES } from "../src/life/score.ts";
 import { passageWays } from "../src/props/passages.ts";
 import { BASIN_PLACE } from "../src/props/szczepanski-square.ts";
 import { ROUND_TIME } from "../src/round.ts";
@@ -637,6 +638,55 @@ const CHECKS: Record<string, (layout: PropLayout) => string | Promise<string>> =
       expect(!market.group.visible && heightAt(stall.x, stall.z) < stall.y + 0.3, "the stall is still there by day");
 
       return `${market.stalls.length} stalls, landed on one, ${won} points for the tree, gone by day`;
+    } finally {
+      settings.set("christmas", chosen);
+    }
+  },
+
+  "6m the Christmas tree loses its baubles to a pigeon that flies into it"() {
+    const { settings } = game;
+    const chosen = settings.get("christmas");
+    const { tree } = world.furniture.market!;
+    const { items } = life.baubles!;
+    const count = (wanted: string) => items.filter(({ state }) => state === wanted).length;
+
+    /** Flies into the tree at a height, without starting a new round. */
+    const ram = (angle: number, height: number) => {
+      const [x, z] = [Math.cos(angle), Math.sin(angle)];
+      body.place(new Vector3(tree.x + x * 7, tree.y + height, tree.z + z * 7), Math.atan2(x, z));
+      body.velocity.set(-x * 13, 0, -z * 13);
+      view.yaw = body.yaw;
+      view.pitch = 0;
+      game.simulate(1, "KeyW");
+    };
+
+    try {
+      settings.set("christmas", false);
+      start(tree.x + 30, 20, tree.z);
+      ram(0, 6);
+      expect(count("hanging") === items.length && life.score.points === 0, "something fell by day");
+
+      settings.set("christmas", true);
+      start(tree.x + 30, 20, tree.z);
+      game.simulate(3);
+      expect(count("hanging") === items.length, "one fell by itself");
+      ram(0, 6);
+      const first = items.length - count("hanging");
+      expect(first >= 4, `only ${first} fell`);
+      let flights = 1;
+
+      for (; flights < 80 && count("hanging") > 0; flights++) {
+        ram(flights * 2.4, [2, 4, 6, 8, 10, 12, 13.5][flights % 7]);
+      }
+
+      game.simulate(5);
+      expect(count("broken") === items.length, `${count("hanging")} hang, ${count("falling")} fall`);
+      const won = life.score.points;
+      expect(won >= items.length * BAUBLES.each + BAUBLES.all, `${won} points`);
+      game.restart();
+      expect(count("hanging") === items.length, "not back in the next round");
+
+      return `${first} fell at once, all ${items.length} after ${flights} flights, ${won} points, back in the next round`;
     } finally {
       settings.set("christmas", chosen);
     }

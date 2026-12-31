@@ -32,6 +32,8 @@ export const ESCAPE = 30;
 /** For leaving the water when a shark is on its way. */
 export const SHARK_ESCAPE = 50;
 export const MEAL = 5;
+/** For every bauble of the Christmas tree that breaks, and for the last one. */
+export const BAUBLES = { each: 15, all: 500 };
 /** For food out of somebody's hands; corn is only there now and then. */
 const THEFT = 80;
 const RARE_THEFT: Partial<Record<MealKind, number>> = { corn: 150 };
