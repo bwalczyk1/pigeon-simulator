@@ -63,7 +63,8 @@ on every device. All parameters that decide how flying feels are in one file, `s
 The second map brings its own bird. A species is a description of colours, proportions and flight: the gull shares the
 skeleton and the animations with the pigeon, but it is larger, glides further on longer wings, rises in the wind above
 the beach without beating them, and snatches waffles, ice cream and chips out of hands. Now and then a man walks along the
-water and praises his boiled corn, which is worth even more.
+water and praises his boiled corn, which is worth even more. Others sunbathe on their towels, swim and float in rubber
+rings, until sharks come after the gull.
 
 The scan of Sopot shows waves as if they were rocks. The scripts cut the water away along the coastline from
 OpenStreetMap, let the sand slope into it, and keep the marina with its boats. The sea is drawn by a shader. Close to
