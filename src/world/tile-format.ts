@@ -26,6 +26,7 @@ export const COLLISION_STRIDE = 8;
  */
 export const TEXTURE_MIPMAPS = 4;
 
+/** A gzipped file with vertices and indices that were packed by meshopt. */
 export interface GeometryInfo {
   file: string;
   vertices: number;

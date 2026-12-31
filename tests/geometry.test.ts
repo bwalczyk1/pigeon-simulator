@@ -1,5 +1,6 @@
 import { MeshoptDecoder } from "meshoptimizer";
 import { describe, expect, it } from "vitest";
+import { unzip } from "../src/world/geometry-decoder.ts";
 import { POSITION_STEP, VERTEX_STRIDE } from "../src/world/tile-format.ts";
 import { encodeTextured, groupByMaterial, simplify, simplifyTextured, surface, weld } from "../tools/map/geometry.ts";
 import type { ObjMesh } from "../tools/map/obj.ts";
@@ -162,9 +163,9 @@ describe("groupByMaterial", () => {
 
 describe("encodeTextured", () => {
   it("survives a round trip within half a grid step", async () => {
-    await MeshoptDecoder.ready;
     const mesh = weld(bumpyGrid(8), CENTER);
     const encoded = encodeTextured(mesh, mesh.indices);
+    const bytes = await unzip(new Blob([new Uint8Array(encoded.bytes)]).stream());
     const vertices = new Uint8Array(encoded.vertices * VERTEX_STRIDE);
     const indices = new Uint32Array(encoded.indices);
 
@@ -172,14 +173,14 @@ describe("encodeTextured", () => {
       vertices,
       encoded.vertices,
       VERTEX_STRIDE,
-      encoded.bytes.subarray(0, encoded.vertexBytes),
+      bytes.subarray(0, encoded.vertexBytes),
     );
 
     MeshoptDecoder.decodeIndexBuffer(
       new Uint8Array(indices.buffer),
       encoded.indices,
       4,
-      encoded.bytes.subarray(encoded.vertexBytes),
+      bytes.subarray(encoded.vertexBytes),
     );
 
     const packed = new Int16Array(vertices.buffer);

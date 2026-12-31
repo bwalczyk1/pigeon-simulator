@@ -1,3 +1,4 @@
+import { gzipSync } from "node:zlib";
 import { MeshoptEncoder, MeshoptSimplifier } from "meshoptimizer";
 import { COLLISION_STRIDE, POSITION_STEP, type PositionSteps, VERTEX_STRIDE } from "../../src/world/tile-format.ts";
 import type { Simplification } from "../../maps/map-config.ts";
@@ -185,9 +186,9 @@ function encode(
 
   const encodedVertices = MeshoptEncoder.encodeVertexBuffer(vertices, unique, stride);
   const encodedIndices = MeshoptEncoder.encodeIndexBuffer(new Uint8Array(indices.buffer), indices.length, 4);
-  const bytes = new Uint8Array(encodedVertices.length + encodedIndices.length);
-  bytes.set(encodedVertices);
-  bytes.set(encodedIndices, encodedVertices.length);
+
+  // Meshopt only shortens the numbers; what repeats among them is left to gzip.
+  const bytes = gzipSync(Buffer.concat([encodedVertices, encodedIndices]), { level: 9 });
 
   return { bytes, vertices: unique, indices: indices.length, vertexBytes: encodedVertices.length };
 }
