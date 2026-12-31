@@ -49,3 +49,23 @@ export function expect(condition: boolean, message: string): void {
   }
 }
 
+/** Plays without any record, and leaves the one of the player as it was. */
+export function withoutRecord<T>(play: () => T): T {
+  const { id } = world.plan;
+  const key = `pigeon-simulator.records${id === "krakow-rynek" ? "" : `.${id}`}`;
+  const saved = { text: localStorage.getItem(key), points: game.records.points, combo: game.records.combo, race: game.records.race };
+  Object.assign(game.records, { points: 0, combo: 0, race: 0 });
+  game.records.submit({ points: 0, combo: 0 });
+
+  try {
+    return play();
+  } finally {
+    game.quit();
+    localStorage.removeItem(key);
+    Object.assign(game.records, { points: saved.points, combo: saved.combo, race: saved.race });
+
+    if (saved.text !== null) {
+      localStorage.setItem(key, saved.text);
+    }
+  }
+}

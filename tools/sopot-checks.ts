@@ -3,6 +3,7 @@ import { Vector3 } from "three";
 import type { PropLayout } from "../src/world/prop-layout.ts";
 import { SEASON } from "../src/world/season.ts";
 import { expect, game, heightAt, land, run, start } from "./browser-game.ts";
+import { raceChecks } from "./race-checks.ts";
 
 const { pigeon, view, life, world } = game;
 const { body } = pigeon;
@@ -379,6 +380,50 @@ export const SOPOT_CHECKS: Record<string, (layout: PropLayout) => string | Promi
     }
 
     throw new Error(`nobody was hit in ${tries} tries`);
+  },
+
+  ...raceChecks("9j"),
+
+  "9j sharks leap at those who fly low in the race"() {
+    const race = life.race!;
+    const ambush = life.ambush!;
+    const { position, yaw } = race.seat;
+    body.place(new Vector3(position.x, race.stage.y + 0.6, position.z), yaw);
+    view.yaw = yaw;
+    game.simulate(1.2, "KeyS");
+    sail(4);
+    expect(race.isRunning, race.state);
+    const ring = race.rings[17].position;
+    const { shark } = ambush.hunters[0];
+
+    /** Flies from a ring to the next one, over the place of the first shark. */
+    const cross = (height: number) => {
+      race.passed = 18;
+      ambush.hunters[0].wait = 0;
+      const way = ambush.hunters[0].home.clone().sub(ring).setY(0).normalize();
+      body.place(new Vector3(ring.x, height, ring.z), Math.atan2(-way.x, -way.z));
+      body.velocity.copy(way).multiplyScalar(14);
+      let highest = -Infinity;
+      let wasBitten = false;
+
+      for (let i = 0; i < 60 * 5 && !wasBitten; i++) {
+        view.yaw = body.yaw;
+        view.pitch = (height - body.position.y) * 0.2;
+        game.simulate(1 / 60, "KeyW");
+        highest = Math.max(highest, shark.position.y);
+        wasBitten = body.isLimp;
+      }
+
+      return { highest, wasBitten };
+    };
+
+    const high = cross(7);
+    expect(!high.wasBitten, "bitten 7 m above the sea");
+    const low = [0, 1, 2, 3].map(() => cross(2.8));
+    expect(low.some(({ highest }) => highest > 1.5), "no shark left the water");
+    expect(low.some(({ wasBitten }) => wasBitten), "nobody was bitten");
+
+    return `leapt ${Math.max(...low.map(({ highest }) => highest)).toFixed(1)} m high, bit in ${low.filter(({ wasBitten }) => wasBitten).length} of 4 low flights`;
   },
 
   "9e people stroll on the pier and nobody walks on water"() {

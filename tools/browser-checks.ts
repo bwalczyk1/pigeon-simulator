@@ -9,12 +9,13 @@
 import { Vector3 } from "three";
 import type { Meal } from "../src/life/meals.ts";
 import { CHILD_SIZE } from "../src/life/person.ts";
-import { BAUBLES, RACE_PLACES } from "../src/life/score.ts";
+import { BAUBLES } from "../src/life/score.ts";
 import { passageWays } from "../src/props/passages.ts";
 import { BASIN_PLACE } from "../src/props/szczepanski-square.ts";
 import { ROUND_TIME } from "../src/round.ts";
 import type { PropLayout } from "../src/world/prop-layout.ts";
-import { expect, game, heightAt, land, type Result, run, start, wait } from "./browser-game.ts";
+import { expect, game, heightAt, land, type Result, run, start, wait, withoutRecord } from "./browser-game.ts";
+import { raceChecks } from "./race-checks.ts";
 import { SOPOT_CHECKS } from "./sopot-checks.ts";
 
 const { pigeon, view, life, world, input } = game;
@@ -43,26 +44,6 @@ function wholePretzel(): Meal {
   }
 
   throw new Error("no pretzel");
-}
-
-/** Plays without any record, and leaves the one of the player as it was. */
-function withoutRecord<T>(play: () => T): T {
-  const key = "pigeon-simulator.records";
-  const saved = { text: localStorage.getItem(key), points: game.records.points, combo: game.records.combo, race: game.records.race };
-  Object.assign(game.records, { points: 0, combo: 0, race: 0 });
-  game.records.submit({ points: 0, combo: 0 });
-
-  try {
-    return play();
-  } finally {
-    game.quit();
-    localStorage.removeItem(key);
-    Object.assign(game.records, { points: saved.points, combo: saved.combo, race: saved.race });
-
-    if (saved.text !== null) {
-      localStorage.setItem(key, saved.text);
-    }
-  }
 }
 
 /** Those of the map of Kraków. Names start with the stage, whose rows in docs/verification.md they cover. */
@@ -692,98 +673,7 @@ const CHECKS: Record<string, (layout: PropLayout) => string | Promise<string>> =
     }
   },
 
-  "6n nothing stands in the way of the race"() {
-    game.simulate(0.1);
-    const race = life.race!;
-    const { collider } = world;
-    const places = [race.seat.position.clone().add(new Vector3(0, 1, 0)), ...race.rings.map(({ position }) => position)];
-
-    // From ring to ring as the crow flies, for a bird that is not in the very middle.
-    for (const [i, to] of places.slice(1).entries()) {
-      const way = to.clone().sub(places[i]);
-      const length = way.length();
-      const side = new Vector3(-way.z, 0, way.x).normalize();
-
-      for (const across of [-0.6, 0, 0.6]) {
-        for (let along = 0; along < length; along += 0.4) {
-          const at = places[i].clone().addScaledVector(way, along / length).addScaledVector(side, across);
-          expect(!collider.sphereContact(at, 0.4), `something stands before ring ${i + 1}, at ${at.toArray().map((value) => value.toFixed(1)).join(" ")}`);
-        }
-      }
-    }
-
-    // The ways of the rivals, from their left edge to the right one.
-    for (const { track, character } of race.rivals) {
-      for (let way = 4; way < track.length - 4; way += 0.4) {
-        const apart = Math.min(way, track.length - way, ...track.stops.map((stop) => Math.abs(stop.way - way)));
-
-        if (apart < 2) {
-          continue;
-        }
-
-        const direction = track.directionAt(way);
-        const side = new Vector3(-direction.z, 0, direction.x).normalize();
-        const room = track.roomAt(way) * Math.min(1, (apart / 14) ** 2);
-
-        for (const lane of [-1, 0, 1]) {
-          const at = track.at(way).addScaledVector(side, lane * room);
-          expect(!collider.sphereContact(at, 0.2), `${character.id} flies into something at ${at.toArray().map((value) => value.toFixed(1)).join(" ")}`);
-        }
-      }
-    }
-
-    return `${race.rings.length} rings, ${race.rivals.map(({ track }) => track.length.toFixed(0)).join(", ")} m`;
-  },
-
-  "6n the race begins on the stage and can be won"() {
-    return withoutRecord(() => {
-      game.play();
-      const race = life.race!;
-      const { stage, seat } = race;
-      const isOnIt = ({ x, z }: { x: number; z: number }) => Math.hypot(x - stage.x, z - stage.z) < 1.9;
-
-      const sitDown = () => {
-        body.place(new Vector3(seat.position.x, stage.y + 0.6, seat.position.z), seat.yaw);
-        view.yaw = seat.yaw;
-        game.simulate(1.2, "KeyS");
-        expect(body.mode === "grounded" && race.isOnStage(body.position), `${body.mode} at ${body.position.toArray().join(" ")}`);
-      };
-
-      sitDown();
-      expect(race.state === "counting", `${race.state} after sitting down`);
-      game.simulate(0.3, "Space");
-      expect(race.state === "closed" && race.rivals.every(({ isHome }) => isHome), "no false start");
-      game.simulate(2);
-      sitDown();
-      expect(life.crowd.people.every((person) => !isOnIt(person)), "somebody walks on the stage");
-
-      for (let i = 0; i < 60 * 5 && !race.isRunning; i++) {
-        game.simulate(1 / 60);
-      }
-
-      expect(race.isRunning && life.stamina.energy > 0.95, `${race.state}, energy ${life.stamina.energy}`);
-      const before = life.score.points;
-      let worst = 0;
-
-      for (let i = 0; i < 60 * 150 && race.isRunning; i++) {
-        const way = race.next!.position.clone().sub(body.position);
-        view.yaw = Math.atan2(-way.x, -way.z);
-        view.pitch = Math.atan2(way.y, Math.hypot(way.x, way.z)) + 0.04;
-        game.simulate(1 / 60, body.mode === "grounded" ? "Space" : "KeyW");
-        worst = race.isRunning && race.time > 5 ? Math.max(worst, race.place) : worst;
-      }
-
-      const points = life.score.points - before;
-      expect(race.passed === race.rings.length, `${race.passed} of ${race.rings.length} rings after ${race.time.toFixed(0)} s`);
-      expect(points >= RACE_PLACES[0], `${points} points`);
-      expect(game.records.race === race.time, "the time was not kept");
-      const { time } = race;
-      game.simulate(45);
-      expect(race.rivals.every(({ isHome }) => isHome) && race.rivals.every(isOnIt), "not all rivals came back");
-
-      return `won in ${time.toFixed(1)} s for ${points} points, place ${worst} at worst`;
-    });
-  },
+  ...raceChecks("6n"),
 
   "6j the skateboard gets into the fountain, out of it and onto a bench"(layout) {
     const { settings } = game;
