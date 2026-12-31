@@ -8,11 +8,12 @@ const HIGHEST_MULTIPLIER = 5;
 /** Extra points per metre of height. */
 const HEIGHT_BONUS = 2;
 
-export type Target = "bugler" | "lajkonik" | "carriage" | "christmasTree" | "stall" | "kiosk" | "parasol" | "person" | "dirtyPerson" | "swimmer" | "sunbather" | "car" | "monument" | "table" | "ground";
+export type Target = "bugler" | "lajkonik" | "rival" | "carriage" | "christmasTree" | "stall" | "kiosk" | "parasol" | "person" | "dirtyPerson" | "swimmer" | "sunbather" | "car" | "monument" | "table" | "ground";
 
 const VALUES: Record<Target, number> = {
   bugler: 1000,
   lajkonik: 1000,
+  rival: 150,
   carriage: 70,
   christmasTree: 120,
   stall: 50,
@@ -62,6 +63,8 @@ export interface Award {
 
 /** For every ring of an obstacle course, for all of them in time, and for every second left. */
 export const COURSE = { ring: 20, finished: 1000, second: 50 };
+/** For the first three places of a race. */
+export const RACE_PLACES = [2500, 1500, 800];
 
 /** Points of one flight. */
 export class Score {

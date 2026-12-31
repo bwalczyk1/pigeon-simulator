@@ -135,13 +135,16 @@ button {
   top: calc(var(--top) + 46px);
   left: 50%;
   width: max-content;
+  max-width: calc(100vw - 32px);
+  box-sizing: border-box;
   padding: 6px 16px;
-  border-radius: 999px;
+  border-radius: 20px;
   background: var(--panel);
   font-size: 18px;
   font-variant-numeric: tabular-nums;
+  text-align: center;
   text-shadow: none;
-  white-space: pre;
+  white-space: pre-wrap;
   transform: translateX(-50%);
 }
 

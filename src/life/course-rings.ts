@@ -3,7 +3,8 @@ import { paint } from "../engine/paint.ts";
 import { join } from "../props/parts.ts";
 import { createOutlineMaterial, createToonMaterial } from "../world/toon.ts";
 import { createSilhouette } from "./actor-mesh.ts";
-import { type Courses, HOOP, type Ring, RING_RADIUS } from "./courses.ts";
+import { HOOP, type Ring, RING_RADIUS, type VisibleRing } from "./courses.ts";
+import { createPretzelRing } from "./race-models.ts";
 
 const GOLD = "#ffcf33";
 const RED = "#ff6a4d";
@@ -37,6 +38,7 @@ function createArrow(): BufferGeometry {
 interface Shown {
   group: Group;
   hoop: Group;
+  pretzel: Group;
   arrow: Mesh;
 }
 
@@ -46,6 +48,7 @@ export class CourseRings {
   private readonly shown: Shown[];
   private readonly burst: Mesh<BufferGeometry, MeshBasicMaterial>;
   private burstAge = FADE;
+  private burstSize = 1;
   private time = 0;
 
   constructor() {
@@ -53,12 +56,14 @@ export class CourseRings {
     const arrow = createArrow();
     const toon = createToonMaterial();
     const outline = createOutlineMaterial("#2b2f42", 0.0016);
-    const hoopContour = createSilhouette(hoop);
+    const pretzel = createPretzelRing(RING_RADIUS, HOOP * 1.7);
+    const [hoopContour, pretzelContour] = [hoop, pretzel].map(createSilhouette);
 
     this.shown = Array.from({ length: MOST_VISIBLE }, () => {
-      const item = { group: new Group(), hoop: new Group(), arrow: new Mesh(arrow, toon) };
+      const item = { group: new Group(), hoop: new Group(), pretzel: new Group(), arrow: new Mesh(arrow, toon) };
       item.hoop.add(new Mesh(hoop, toon), new Mesh(hoopContour, outline));
-      item.group.add(item.hoop, item.arrow);
+      item.pretzel.add(new Mesh(pretzel, toon), new Mesh(pretzelContour, outline));
+      item.group.add(item.hoop, item.pretzel, item.arrow);
       item.group.visible = false;
       this.group.add(item.group);
 
@@ -71,35 +76,38 @@ export class CourseRings {
   }
 
   /** Shows that a ring was passed. */
-  celebrate({ position, direction }: Ring): void {
+  celebrate({ position, direction, radius }: Ring): void {
     this.burst.position.copy(position);
     this.burst.quaternion.setFromUnitVectors(FORWARD, direction);
+    this.burstSize = radius / RING_RADIUS;
     this.burstAge = 0;
   }
 
-  render(courses: Courses | null, dt: number): void {
+  render(visible: readonly VisibleRing[], dt: number): void {
     this.time += dt;
-    const visible = courses?.visible ?? [];
     const position = new Vector3();
     const pulse = 1 + Math.sin(this.time * 4) * 0.035;
 
-    for (const [i, { group, hoop, arrow }] of this.shown.entries()) {
+    for (const [i, { group, hoop, pretzel, arrow }] of this.shown.entries()) {
       const item = visible[i];
       group.visible = item !== undefined;
 
       if (item) {
-        const { ring, isStart } = item;
+        const { ring, isStart, isFinish = false } = item;
+        const shape = isFinish ? pretzel : hoop;
         group.position.copy(ring.position);
         group.lookAt(position.copy(ring.position).add(ring.direction));
-        hoop.rotation.z = this.time * 0.5;
-        hoop.scale.setScalar(pulse);
+        hoop.visible = !isFinish;
+        pretzel.visible = isFinish;
+        shape.rotation.z = this.time * 0.5;
+        shape.scale.setScalar((pulse * ring.radius) / RING_RADIUS);
         arrow.visible = isStart;
       }
     }
 
     this.burstAge += dt;
     this.burst.visible = this.burstAge < FADE;
-    this.burst.scale.setScalar(1 + (this.burstAge / FADE) * 0.8);
+    this.burst.scale.setScalar(this.burstSize * (1 + (this.burstAge / FADE) * 0.8));
     this.burst.material.opacity = Math.max(0, 1 - this.burstAge / FADE);
   }
 }

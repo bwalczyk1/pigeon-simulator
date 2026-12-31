@@ -1,0 +1,182 @@
+import { BoxGeometry, type BufferGeometry, Color, ConeGeometry, Curve, TubeGeometry, Vector3 } from "three";
+import { paint } from "../engine/paint.ts";
+import type { BirdLook } from "../pigeon/species.ts";
+import { box, column, join, lump, randomFrom, ring } from "../props/parts.ts";
+import type { PropModel } from "../props/prop-model.ts";
+import { birdDeformation, createBird, NECK, tag } from "./bird-model.ts";
+import type { Deformation } from "./deform.ts";
+import { STAGE } from "./race.ts";
+
+/** What a racing pigeon wears, following the numbers of the parts of a bird. */
+const SCARF = 7;
+const SCARF_END = 8;
+const RIBBON = { length: 0.5, width: 0.05, thickness: 0.009, y: 0.088, z: -0.03 };
+
+const WHITE = "#ffffff";
+const DARK = "#2b2f42";
+const CRUST = "#cf8436";
+const SEED = "#fff2cf";
+
+/** Bird with a scarf whose two ends wave behind it. The scarf is white, because everybody has another colour. */
+export function createRacer(look: BirdLook): BufferGeometry {
+  const { length, width, thickness, y, z } = RIBBON;
+
+  const ends = [-1, 1].map((side) => {
+    const ribbon = new BoxGeometry(width, thickness, length, 1, 1, 12).rotateY(side * 0.05);
+
+    return tag(paint(ribbon.translate(side * 0.028, y, z + length / 2), new Color(WHITE)), SCARF_END);
+  });
+
+  const band = ring(0.062, 0.019, WHITE, 16).rotateX(Math.PI / 2 + 0.5).translate(0, 0.068, -0.075);
+
+  return join([createBird(look), tag(band, SCARF), ...ends]);
+}
+
+/** Moves the scarf as well, in the colour of its owner; whoever was hit has a white back. */
+export function racerDeformation(look: BirdLook): Deformation {
+  const bird = birdDeformation(look);
+
+  return {
+    name: `racer ${bird.name}`,
+
+    declarations: /* glsl */ `
+      ${bird.declarations.replace("void deform(", "void deformBird(")}
+
+      void deform(inout vec3 point, inout vec3 outward) {
+        float air = motion.y;
+
+        if (part < 6.5) {
+          deformBird(point, outward);
+        } else if (part < 7.5) {
+          turnX(point, outward, vec2(${NECK.y}, ${NECK.z}), -motion.z * 1.1 - air * 0.35);
+        } else {
+          float along = clamp((point.z - ${RIBBON.z}) / ${RIBBON.length}, 0.0, 1.0);
+          float side = sign(point.x);
+          // Lies on the back until the wind takes it.
+          point.z = mix(${RIBBON.z} + along * 0.2, point.z, air);
+          point.y += mix(0.012 - along * 0.05, along * 0.05 + sin(along * 9.0 - motion.x * 1.3 + side) * 0.05 * along, air);
+          point.x += side * along * 0.03 + sin(along * 6.0 - motion.x * 0.9) * 0.03 * along * air;
+        }
+      }
+    `,
+
+    colorDeclarations: "attribute vec3 scarf;\nattribute vec3 mess;",
+
+    color: /* glsl */ `
+      if (part > 6.5) {
+        vColor.rgb *= scarf;
+      } else if (mess.r > 0.5 && position.y > 0.035 && length(position.xz - vec2(0.012, 0.035)) < 0.062 + 0.018 * sin(atan(position.x, position.z) * 5.0)) {
+        vColor.rgb = vec3(0.95, 0.96, 0.9);
+      }
+    `,
+  };
+}
+
+/** One of the two strands of dough that are wound around each other. */
+class Strand extends Curve<Vector3> {
+  private readonly radius: number;
+  private readonly thickness: number;
+  private readonly start: number;
+
+  constructor(radius: number, thickness: number, start: number) {
+    super();
+    this.radius = radius;
+    this.thickness = thickness;
+    this.start = start;
+  }
+
+  override getPoint(share: number, target = new Vector3()): Vector3 {
+    const angle = share * Math.PI * 2;
+    const twist = angle * 9 + this.start;
+    const distance = this.radius + Math.cos(twist) * this.thickness;
+
+    return target.set(Math.cos(angle) * distance, Math.sin(angle) * distance, Math.sin(twist) * this.thickness);
+  }
+}
+
+/** An obwarzanek as they are sold in Kraków: a twisted ring with poppy or sesame seeds, standing upright. */
+export function createPretzelRing(radius: number, thickness: number): BufferGeometry {
+  const random = randomFrom(8);
+  const strands = [0, Math.PI].map((start) => new Strand(radius, thickness * 0.55, start));
+  const crust = new Color(CRUST);
+  const light = new Color("#e2a254");
+
+  const dough = strands.map((strand) =>
+    paint(new TubeGeometry(strand, 144, thickness * 0.66, 8, true), ({ x, y }) => (Math.hypot(x, y) > radius + thickness * 0.35 ? light : crust)),
+  );
+
+  const seeds = Array.from({ length: 90 }, (_, i) => {
+    const angle = (i / 90) * Math.PI * 2 + random() * 0.05;
+    const side = random() * Math.PI * 2;
+    const distance = radius + Math.cos(side) * thickness;
+
+    return lump(thickness * 0.13, SEED, [Math.cos(angle) * distance, Math.sin(angle) * distance, Math.sin(side) * thickness]);
+  });
+
+  return join([...dough, ...seeds]);
+}
+
+/** Small arrow that points down at a rival far away; everybody has another colour. */
+export const createPointer = (): BufferGeometry => paint(new ConeGeometry(0.5, 0.8, 5).rotateX(Math.PI).translate(0, 0.4, 0), new Color(WHITE));
+
+const POSTS = { side: 1.96, ahead: 0.55, height: 2.7 };
+const BANNER = { height: 0.5, squares: 14 };
+
+/**
+ * Round stage with a chequered edge, looking to -z: a place for everybody, painted yellow where the player belongs,
+ * and a banner between two posts with a pretzel below it. `seats` are the distances to the right of its middle.
+ */
+export function createStage(seats: readonly number[], free: number, ahead: number): PropModel {
+  const { radius, height } = STAGE;
+  const sides = 40;
+
+  const edge = Array.from({ length: sides * 2 }, (_, i) => {
+    const angle = ((Math.floor(i / 2) + 0.5) / sides) * Math.PI * 2;
+    const isLower = i % 2;
+    const isDark = (Math.floor(i / 2) + isLower) % 2 === 0;
+    const block = box([2 * radius * Math.sin(Math.PI / sides), height / 2, 0.06], isDark ? DARK : WHITE, [0, isLower ? 0 : height / 2, 0]);
+
+    return block.translate(0, 0, radius - 0.03).rotateY(angle);
+  });
+
+  const mat = (side: number, color: string) => column({ bottom: 0.21, height: 0.014, sides: 20 }, color, [side, height, -ahead]);
+
+  const posts = [-1, 1].flatMap((side) => [
+    column({ bottom: 0.055, height: POSTS.height, sides: 10 }, "#e8413c", [side * POSTS.side, height, -POSTS.ahead]),
+    lump(0.11, "#ffcf33", [side * POSTS.side, height + POSTS.height + 0.06, -POSTS.ahead], 1),
+  ]);
+
+  const size = (POSTS.side * 2 - 0.1) / BANNER.squares;
+  const top = height + POSTS.height - 0.12;
+
+  const banner = Array.from({ length: BANNER.squares * 2 }, (_, i) => {
+    const column = Math.floor(i / 2);
+    const row = i % 2;
+
+    return box(
+      [size, BANNER.height / 2, 0.035],
+      (column + row) % 2 === 0 ? DARK : WHITE,
+      [(column + 0.5) * size - POSTS.side + 0.05, top - ((row + 1) * BANNER.height) / 2, -POSTS.ahead],
+    );
+  });
+
+  const board = box([POSTS.side * 2, BANNER.height, 0.05], WHITE, [0, top - BANNER.height, -POSTS.ahead]);
+  const pretzel = createPretzelRing(0.34, 0.085).translate(0, top - BANNER.height / 2, -POSTS.ahead);
+
+  return {
+    geometry: join([
+      column({ bottom: radius - 0.05, height, sides: 40 }, "#dba463"),
+      column({ bottom: radius * 0.93, height: 0.006, sides: 40 }, "#e9bd80", [0, height, 0]),
+      ...edge,
+      ...seats.map((side) => mat(side, WHITE)),
+      mat(free, "#ffd34d"),
+      ...posts,
+      ...banner,
+      pretzel,
+    ]),
+
+    // Without the paint on it, whose edges would get contours of their own.
+    silhouette: join([column({ bottom: radius, height, sides }, WHITE), ...posts, board, pretzel]),
+    collision: join([column({ bottom: radius, height, sides: 24 }, WHITE), ...posts, board]),
+  };
+}

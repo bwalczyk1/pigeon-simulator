@@ -5,7 +5,7 @@ import type { Records } from "../records.ts";
 import { ROUND_TIME, type RoundKind } from "../round.ts";
 import type { Settings, SettingValues } from "../settings.ts";
 import { button, element } from "./elements.ts";
-import { BIRDS, plural } from "./texts.ts";
+import { BIRDS, plural, stopwatch } from "./texts.ts";
 
 const keyboard = ({ name, of }: (typeof BIRDS)["gull"]): [string, string][] => [
   ["Mysz / ← → ↑ ↓", "kierunek lotu i patrzenia"],
@@ -139,8 +139,9 @@ export class Menu {
   }
 
   showStart(): void {
-    const { points } = this.records;
-    this.show("Pigeon Simulator", this.mapName, points > 0 ? `Rekord rundy: ${format(points)} pkt` : "");
+    const { points, race } = this.records;
+    const bests = [points > 0 ? `Rekord rundy: ${format(points)} pkt` : "", race > 0 ? `Najszybszy wyścig: ${stopwatch(race)}` : ""];
+    this.show("Pigeon Simulator", this.mapName, bests.filter(Boolean).join(" · "));
     this.starting = true;
     this.choices.hidden = false;
     // A round may have opened one of them.

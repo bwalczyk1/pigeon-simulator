@@ -11,6 +11,8 @@ export interface Situation {
   species: Species["id"];
   /** How fast the air rises around the bird, in metres per second. */
   updraft: number;
+  /** The stage of a race that the player does not know yet is close, or somebody is counting there. */
+  race: "near" | "counting" | null;
 }
 
 /** Seconds on the ground before the way back into the air is explained. */
@@ -22,6 +24,8 @@ const SKATING_TIME = 9;
 /** The same for the wind above the beach, which has to be this strong to be noticed. */
 const SOARING_TIME = 7;
 const STRONG_WIND = 1.4;
+/** The same for the stage where a race begins. */
+const INVITING_TIME = 10;
 
 /** Finds a text for the lower edge of the screen that helps right now. */
 export class Hints {
@@ -33,9 +37,10 @@ export class Hints {
   private waiting = 0;
   private skated = 0;
   private soared = 0;
+  private invited = 0;
 
   /** Call once per frame. Returns an empty text when everything is clear. */
-  choose({ body, stamina, eating, flapping, usesTouch, species, updraft }: Situation, dt: number): string {
+  choose({ body, stamina, eating, flapping, usesTouch, species, updraft, race }: Situation, dt: number): string {
     const grounded = body.mode === "grounded" || body.mode === "swimming";
     this.flapped += flapping ? dt : 0;
     this.hasTakenOff ||= this.wasGrounded && body.mode === "flying";
@@ -60,6 +65,11 @@ export class Hints {
         : "W: jazda, S: hamulec, spacja: skok, a w powietrzu: odlot";
     }
 
+    if (race === "counting") {
+      // Whoever takes off now has to wait again.
+      return "Spokojnie, zaraz start…";
+    }
+
     if (this.waiting > IDLE_TIME) {
       return usesTouch ? "Dotknij ekranu, aby wystartować" : "Spacja lub klik: start";
     }
@@ -74,6 +84,12 @@ export class Hints {
       this.soared += dt;
 
       return "Wiatr znad morza niesie. Nad plażą szybujesz bez machania";
+    }
+
+    if (race === "near" && this.invited < INVITING_TIME) {
+      this.invited += dt;
+
+      return "Wyląduj na podeście między gołębiami, aby się z nimi ścigać";
     }
 
     if (stamina.droppings === 0) {

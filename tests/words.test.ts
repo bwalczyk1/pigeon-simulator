@@ -1,9 +1,10 @@
 import { describe, expect, it } from "vitest";
+import { CHARACTERS } from "../src/life/rival.ts";
 import { KRAKOW } from "../src/maps/krakow.ts";
 import type { MapPlan } from "../src/maps/map-plan.ts";
 import { PLANS } from "../src/maps/plans.ts";
 import { SOPOT } from "../src/maps/sopot.ts";
-import { complaintsAbout, courseLabels, hitLabels } from "../src/ui/texts.ts";
+import { complaintsAbout, courseLabels, hitLabels, raceLabels, raceResult, remarkOf, stopwatch } from "../src/ui/texts.ts";
 
 describe("words", () => {
   const said = ({ words, species }: MapPlan) =>
@@ -19,5 +20,25 @@ describe("words", () => {
     for (const key of ["greeting", "souvenir", "champion", "fileName"] as const) {
       expect(new Set(PLANS.map(({ words }) => words[key])).size).toBe(PLANS.length);
     }
+  });
+});
+
+describe("words of the race", () => {
+  it("tell the place and the time", () => {
+    expect(stopwatch(112.34)).toBe("1:52,3");
+    expect(stopwatch(59.96)).toBe("1:00,0");
+    expect(raceResult(1, 112.34, true)).toBe("🥇 1. miejsce, czas 1:52,3 – nowy rekord!");
+    expect(raceResult(5, 141, false)).toBe("🏁 5. miejsce, czas 2:21,0");
+    expect(raceLabels(6).length).toBeGreaterThan(0);
+  });
+
+  it("belong to everybody who can be hit or pass by", () => {
+    for (const { id } of CHARACTERS) {
+      expect(remarkOf(id, "hit")).toMatch(/^.+: .+$/);
+      expect(remarkOf(id, "passing")).not.toBe("");
+    }
+
+    expect(remarkOf("cwaniak", "shortCut")).toContain("Cwaniak");
+    expect(remarkOf("zenek", "eating")).toBe("");
   });
 });

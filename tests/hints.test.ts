@@ -9,6 +9,7 @@ const situation = (mode: "flying" | "grounded", speed: number) => ({
   usesTouch: false,
   species: "pigeon" as const,
   updraft: 0,
+  race: null as "near" | "counting" | null,
 });
 
 describe("Hints", () => {
@@ -31,6 +32,21 @@ describe("Hints", () => {
     expect(wait(hints, 1, "flying", 10)).toBe("");
     expect(wait(hints, 10, "grounded", 0.9)).toBe("");
     expect(wait(hints, 5, "grounded", 0)).toContain("start");
+  });
+
+  it("invite to a race, and tempt nobody into a false start", () => {
+    const hints = new Hints();
+    wait(hints, 5, "flying", 10);
+    const near = () => hints.choose({ ...situation("flying", 10), race: "near" }, 0.1);
+    expect(near()).toContain("podeście");
+
+    for (let i = 0; i < 110; i++) {
+      near();
+    }
+
+    expect(near()).toBe("");
+    expect(wait(hints, 5, "grounded", 0)).toContain("start");
+    expect(hints.choose({ ...situation("grounded", 0), race: "counting" }, 0.1)).toContain("zaraz start");
   });
 
   it("tell about the wind above the beach for a while", () => {

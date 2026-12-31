@@ -23,7 +23,10 @@ import { type Meal, type MealKind, Meals, mealSources, REACH } from "./meals.ts"
 import { PERSON_RADIUS } from "./person.ts";
 import { SNACK_PLACE } from "./person-model.ts";
 import { Lajkonik, type Marcher, Procession, type ProcessionEvent, ProcessionStage } from "./procession.ts";
-import { type Award, BAUBLES, COURSE, ESCAPE, MEAL, NEAR_MISS, Score, SHARK_ESCAPE, type Target } from "./score.ts";
+import { Race, type RaceEvent, type RemarkTopic, STAGE } from "./race.ts";
+import { RaceStage } from "./race-stage.ts";
+import { Rival, RIVAL_HEIGHT, type RivalId } from "./rival.ts";
+import { type Award, BAUBLES, COURSE, ESCAPE, MEAL, NEAR_MISS, RACE_PLACES, Score, SHARK_ESCAPE, type Target } from "./score.ts";
 import { type SharkEvent, Sharks } from "./sharks.ts";
 import { type SkateEvent, Skateboard, type Trick } from "./skateboard.ts";
 import { Snowballs } from "./snowballs.ts";
@@ -41,6 +44,7 @@ const SHOUTING = 3;
 const COMPANY = 45;
 const SHADOW = new Color("#9a9fb8");
 const BIRD_SHADOW_RANGE = 60;
+const STAGE_SHADOW_RANGE = 150;
 
 const UP = new Vector3(0, 1, 0);
 /** Coming at somebody faster than this is not just standing in the way. */
@@ -67,10 +71,15 @@ const CRUMBLE_TIME = [7, 26] as const;
 /** Height from which the aiming ring helps. */
 const AIM_HEIGHT = 2.5;
 
+/** Everybody gets something to eat before a race, for the way and for those in front. */
+const RACE_DROPPINGS = 6;
+/** Metres in which a hungry rival finds something. */
+const RIVAL_REACH = 2.6;
+
 /** Everybody on foot around the square. */
 type Passerby = Pedestrian | Marcher;
 /** Somebody that a dropping can hit. */
-type Victim = Passerby | Bugler | Lajkonik;
+type Victim = Passerby | Bugler | Lajkonik | Rival;
 
 export type LifeEvent =
   | { type: "bite"; position: Vector3; award: Award }
@@ -98,6 +107,9 @@ export type LifeEvent =
   | { type: "ringPassed"; index: number; position: Vector3; award: Award }
   | { type: "courseFinished"; position: Vector3; award: Award }
   | { type: "courseFailed" }
+  | Extract<RaceEvent, { type: "raceAnnounced" | "falseStart" | "raceLost" | "raceCounted" | "raceStarted" }>
+  | { type: "raceFinished"; place: number; time: number; isRecord: boolean; position: Vector3; award: Award }
+  | { type: "remark"; rival: RivalId; topic: RemarkTopic; position: Vector3 }
   | { type: "hoof"; position: Vector3 };
 
 export interface Actions {
@@ -122,6 +134,8 @@ export class Life {
   /** Everything from here on is known as soon as the ground below it is, if the map has it. */
   courses: Courses | null = null;
   private readonly rings = new CourseRings();
+  race: Race | null = null;
+  private raceStage: RaceStage | null = null;
   carriages: Carriages | null = null;
   /** Not there in winter. */
   skateboard: Skateboard | null = null;
@@ -201,6 +215,7 @@ export class Life {
     this.sunbathers?.reset();
     this.crowd.guests = [];
     this.courses?.reset();
+    this.race?.reset();
     this.untilDrop = 0;
   }
 
@@ -272,12 +287,15 @@ export class Life {
       this.meetLajkonik(pigeon, events);
 
       this.flyCourse(position, events, dt);
+      this.flyRace(pigeon.body, events, dt);
 
       if (this.bugler?.step(dt)) {
         events.push({ type: "callStarted", position: this.bugler.bell });
       }
 
       events.push(...this.parades(position, dt), ...this.sells(position, dt));
+    } else {
+      this.race?.step(null, true, dt);
     }
 
     this.meetTree(actions ? pigeon.body : null, events, threats, dt);
@@ -311,7 +329,8 @@ export class Life {
     }
 
     pigeon.carry(this.loot && this.meals ? this.meals.modelOf(this.loot.kind) : null, (this.loot?.timeLeft ?? 0) / SWALLOW_TIME);
-    this.rings.render(this.courses, dt);
+    this.rings.render(this.race?.isRunning ? this.race.visible : (this.courses?.visible ?? []), dt);
+    this.raceStage?.render(viewpoint, alpha, level.contourDistance, dt);
     this.carriages?.render(viewpoint, level.contourDistance);
     this.aimAt = aiming && body.mode === "flying" && this.stamina.droppings > 0 ? this.aim(pigeon) : null;
     this.droppings.render(alpha, this.aimAt);
@@ -398,6 +417,14 @@ export class Life {
       this.procession = new Procession(this.ground);
     }
 
+    const floor = plan.race && this.ground.openAir(plan.race.stage.x, plan.race.stage.z);
+
+    if (plan.race && floor) {
+      this.race = new Race(plan.race, floor.y);
+      this.raceStage = new RaceStage(this.race, plan.species.look, collider, floor.sunny);
+      this.group.add(this.raceStage.group);
+    }
+
     if (plan.attractions.includes("carriages")) {
       this.carriages = new Carriages(collider, this.ground);
       this.group.add(this.carriages.group);
@@ -472,6 +499,12 @@ export class Life {
       return procession.leader;
     }
 
+    const rival = this.race?.rivals.find((bird) => bird.contains(point));
+
+    if (rival) {
+      return rival;
+    }
+
     const marcher = procession?.marchers.find(
       ({ x, y, z, height }) => point.y > y && point.y < y + height + 0.05 && Math.hypot(point.x - x, point.z - z) < PERSON_RADIUS + 0.05,
     );
@@ -484,7 +517,7 @@ export class Life {
     const target = this.targetOf(impact);
     person?.hit();
 
-    if (person && !(person instanceof Bugler) && !(person instanceof Lajkonik)) {
+    if (person && !(person instanceof Bugler) && !(person instanceof Lajkonik) && !(person instanceof Rival)) {
       this.takeSnack(person, events);
     }
 
@@ -498,6 +531,10 @@ export class Life {
 
     if (person instanceof Lajkonik) {
       return "lajkonik";
+    }
+
+    if (person instanceof Rival) {
+      return "rival";
     }
 
     if (person) {
@@ -748,6 +785,11 @@ export class Life {
       return;
     }
 
+    // The others in a race would not be hit, which is not fair.
+    if (this.race?.isRunning) {
+      this.snowballs.rest();
+    }
+
     for (const { type, position } of this.snowballs.step(body, this.crowd.people, dt)) {
       events.push(type === "hit" ? { type: "snowball", position } : { type, position, award: this.score.add(NEAR_MISS) });
     }
@@ -768,8 +810,48 @@ export class Life {
     }
   }
 
+  /** Five other pigeons race against the player, who only has to sit down between them. */
+  private flyRace(body: PigeonBody, events: LifeEvent[], dt: number): void {
+    const { race, score } = this;
+    const isBusy = this.courses?.running !== null;
+
+    for (const event of race?.step(body, isBusy, dt) ?? []) {
+      if (event.type === "raceRing") {
+        this.rings.celebrate(event.ring);
+        events.push({ type: "ringPassed", index: event.index, position: event.ring.position, award: score.add(COURSE.ring) });
+      } else if (event.type === "raceFinished") {
+        const { place, time, ring } = event;
+        this.rings.celebrate(ring);
+        // Whether it is a record is known where the records are.
+        events.push({ type: "raceFinished", place, time, isRecord: false, position: ring.position, award: score.add(RACE_PLACES[place - 1] ?? 0) });
+      } else if (event.type === "remark") {
+        const { rival, topic } = event;
+        events.push({ type: "remark", rival: rival.character.id, topic, position: rival.position.clone() });
+      } else if (event.type === "rivalAte") {
+        const { x, y, z } = event.position;
+        const meal = this.meals?.within(x, y, z, RIVAL_REACH);
+
+        for (let bites = meal?.bites ?? 0; bites > 0; bites--) {
+          this.meals!.bite(meal!);
+        }
+      } else {
+        if (event.type === "raceStarted") {
+          this.stamina.feast(RACE_DROPPINGS);
+        }
+
+        events.push(event);
+      }
+    }
+  }
+
   private flyCourse(position: Vector3, events: LifeEvent[], dt: number): void {
     const { courses, score } = this;
+
+    // All rings belong to the race while there is one.
+    if (this.race?.isRunning) {
+      return;
+    }
+
     const passed = courses!.visible.map(({ ring }) => ring);
     const event = courses!.step(position, dt);
 
@@ -846,6 +928,15 @@ export class Life {
         const position = bird.position.clone();
         position.y -= bird.height;
         this.shadows.set(count++, { position, radius: 0.17 * bird.size, color: SHADOW });
+      }
+    }
+
+    if (this.race && this.race.stage.distanceTo(viewpoint) < STAGE_SHADOW_RANGE) {
+      const { stage, rivals } = this.race;
+      this.shadows.set(count++, { position: stage.clone().setY(stage.y - STAGE.height), radius: STAGE.radius * 1.3, color: SHADOW });
+
+      for (const { position } of rivals.filter(({ isHome }) => isHome)) {
+        this.shadows.set(count++, { position: position.clone().setY(position.y - RIVAL_HEIGHT), radius: 0.2, color: SHADOW });
       }
     }
 

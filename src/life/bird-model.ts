@@ -16,11 +16,12 @@ const FOLDED_WING = 4;
 const LEFT_WING = 5;
 const RIGHT_WING = 6;
 
-const NECK = { y: 0.025, z: -0.062 };
+export const NECK = { y: 0.025, z: -0.062 };
 const HIP = { y: -0.056, z: 0.012 };
 const SHOULDER = { x: 0.045, y: 0.024 };
 
-function tag(geometry: BufferGeometry, part: number): BufferGeometry {
+/** Marks which part of the body a geometry belongs to. */
+export function tag(geometry: BufferGeometry, part: number): BufferGeometry {
   const { count } = geometry.attributes.position;
   geometry.setAttribute("part", new BufferAttribute(new Float32Array(count).fill(part), 1));
 

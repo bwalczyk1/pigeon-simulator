@@ -1,4 +1,6 @@
 import type { MealKind } from "../life/meals.ts";
+import type { RemarkTopic } from "../life/race.ts";
+import type { RivalId } from "../life/rival.ts";
 import type { Target } from "../life/score.ts";
 import type { Trick } from "../life/skateboard.ts";
 import type { SurfTrick } from "../life/surfboard.ts";
@@ -14,6 +16,7 @@ export const BIRDS: Record<Species["id"], { name: string; Name: string; of: stri
 const HIT_LABELS: Record<Target, string[]> = {
   bugler: ["Hejnał przerwany!", "Jak w legendzie!"],
   lajkonik: ["Lajkonik trafiony!", "Rok szczęścia!"],
+  rival: ["Rywal trafiony!", "Prosto w skrzydło!", "Czysta gra!"],
   person: ["Trafiony!", "Prosto w głowę!", "Celnie!"],
   dirtyPerson: ["I jeszcze raz!", "Poprawka!"],
   swimmer: ["Trafiony, zatopiony!", "Kąpiel z niespodzianką!"],
@@ -112,6 +115,37 @@ export const SHARK_ESCAPE_LABELS = ["Kłap! Pudło!", "Rekin obszedł się smaki
 export const courseLabels = ({ champion }: LocalWords): string[] => ["Akrobata!", champion, "Tor zaliczony!"];
 export const COURSE_FAILED = "Za późno! Kółka zniknęły";
 
+/** Before, during and after the Great Pretzel Race. */
+export const RACE_ANNOUNCED = "🥨 Wielki Wyścig o Obwarzanka! Poczekaj na start";
+export const RACE_STARTED = "Start!";
+export const FALSE_START = "Falstart! Wróć na podest";
+export const RACE_LOST = "Wyścig skończył się bez ciebie";
+const RACE_LABELS = [["Obwarzanek jest twój!", "Najszybsze skrzydła w mieście!"], ["Srebro!", "O pióro od złota!"], ["Brąz!", "Podium!"]];
+const MEDALS = ["🥇", "🥈", "🥉"];
+
+/** For the place that somebody reached, from 1 on. */
+export const raceLabels = (place: number): string[] => RACE_LABELS[place - 1] ?? ["Meta!", "Następnym razem!"];
+
+/** "🥇 1. miejsce, czas 1:52,3 – nowy rekord!" */
+export const raceResult = (place: number, time: number, isRecord: boolean): string =>
+  `${MEDALS[place - 1] ?? "🏁"} ${place}. miejsce, czas ${stopwatch(time)}${isRecord ? " – nowy rekord!" : ""}`;
+
+/** What the other birds are called, and what they have to say. */
+const RIVALS: Record<RivalId, { name: string; lines: Partial<Record<RemarkTopic, string[]>> }> = {
+  turbo: { name: "Turbo", lines: { start: ["Zobaczycie tylko mój ogon!"], passing: ["Z drogi!", "Ziuuu!"], hit: ["Mój aerodynamiczny grzbiet!"] } },
+  cwaniak: { name: "Cwaniak", lines: { shortCut: ["Znam skrót!", "Tędy szybciej!"], passing: ["Regulamin? Jaki regulamin?"], hit: ["To nie fair!"] } },
+  lasuch: { name: "Łasuch", lines: { eating: ["Tylko gryza!", "Chwilka, coś tu leży!"], passing: ["Czuję obwarzanka!"], hit: ["To nie był sos!"] } },
+  zenek: { name: "Pan Zenek", lines: { passing: ["Przepraszam, lewą wolną!"], hit: ["Panie, no!"] } },
+  krysia: { name: "Babcia Krysia", lines: { passing: ["Szybciej, bo wystygnie!", "Za moich czasów latało się szybciej!"], hit: ["Łobuz!", "Świeżo po fryzjerze!"] } },
+};
+
+/** Something that a rival says, or an empty text. */
+export function remarkOf(rival: RivalId, topic: RemarkTopic): string {
+  const { name, lines } = RIVALS[rival];
+
+  return lines[topic] ? `${name}: ${pick(lines[topic])}` : "";
+}
+
 export const NEAR_MISS_LABEL = "O włos!";
 
 /** What the pigeon thinks of snowballs, and of those that missed. */
@@ -154,6 +188,13 @@ export function plural(count: number, one: string, few: string, many: string): s
   }
 
   return ones >= 2 && ones <= 4 && (tens < 12 || tens > 14) ? `${count} ${few}` : `${count} ${many}`;
+}
+
+/** 95.27 seconds as "1:35,3". */
+export function stopwatch(seconds: number): string {
+  const tenths = Math.round(seconds * 10);
+
+  return `${Math.floor(tenths / 600)}:${String(Math.floor(tenths / 10) % 60).padStart(2, "0")},${tenths % 10}`;
 }
 
 /** 95 seconds as "1:35". */

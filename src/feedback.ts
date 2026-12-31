@@ -2,6 +2,7 @@ import { Vector3 } from "three";
 import type { Sound } from "./engine/sound.ts";
 import { CALL } from "./life/bugler.ts";
 import type { LifeEvent } from "./life/life.ts";
+import { Rival } from "./life/rival.ts";
 import type { Award, Target } from "./life/score.ts";
 import type { SurfTrick } from "./life/surfboard.ts";
 import type { MapPlan } from "./maps/map-plan.ts";
@@ -16,6 +17,7 @@ import {
   courseLabels,
   CRASH_LABELS,
   DODGED_LABEL,
+  FALSE_START,
   hitLabels,
   LAJKONIK_COMPLAINTS,
   lossComplaints,
@@ -23,6 +25,12 @@ import {
   NEAR_MISS_LABEL,
   pick,
   PROCESSION_STARTED,
+  RACE_ANNOUNCED,
+  RACE_LOST,
+  RACE_STARTED,
+  raceLabels,
+  raceResult,
+  remarkOf,
   SELLER_CALLS,
   SELLER_CAME,
   SHARK_CRIES,
@@ -46,6 +54,8 @@ const FLUTTER_PAUSE = 0.09;
 /** Baubles that break together sound like one. */
 const SHATTER_PAUSE = 0.06;
 const COO_PAUSE = [7, 18] as const;
+/** Seconds that the result of a race can be read. */
+const RESULT_TIME = 6;
 
 /** Boards on the water do not clack. */
 const SURF_TRICKS = new Set<string>(["wave", "spin", "slalom", "under"] satisfies SurfTrick[]);
@@ -285,6 +295,46 @@ export class Feedback {
         hud.notice(COURSE_FAILED);
         break;
 
+      case "raceAnnounced":
+        hud.notice(RACE_ANNOUNCED);
+        break;
+
+      case "raceCounted":
+        sound.tick();
+        hud.popup(`${event.count}`, above(event.position, 0.9), "points", POINTS_COLOR);
+        break;
+
+      case "raceStarted":
+        sound.points(5);
+        hud.popup(RACE_STARTED, above(event.position, 0.9), "points", POINTS_COLOR);
+        break;
+
+      case "falseStart":
+        sound.empty();
+        hud.notice(FALSE_START);
+        break;
+
+      case "raceFinished":
+        sound.finish(event.place === 1);
+        hud.popup(`${event.award.points > 0 ? `+${event.award.points} ` : ""}${pick(raceLabels(event.place))}`, event.position, "points", POINTS_COLOR);
+        hud.notice(raceResult(event.place, event.time, event.isRecord), RESULT_TIME);
+        break;
+
+      case "raceLost":
+        sound.fail();
+        hud.notice(RACE_LOST);
+        break;
+
+      case "remark": {
+        const text = remarkOf(event.rival, event.topic);
+
+        if (text) {
+          hud.popup(text, above(event.position, 0.5), "speech");
+        }
+
+        break;
+      }
+
       case "processionStarted":
         hud.notice(PROCESSION_STARTED);
         break;
@@ -341,7 +391,10 @@ export class Feedback {
       sound.stopCall(true);
     }
 
-    if (person && !robbed.has(person)) {
+    if (person instanceof Rival) {
+      sound.flutter(position);
+      hud.popup(remarkOf(person.character.id, "hit"), above(position, 0.45), "speech");
+    } else if (person && !robbed.has(person)) {
       sound.yell(position, person.size);
       hud.popup(pick(COMPLAINTS[target] ?? complaintsAbout(this.plan.species.id)), above(position, 0.45), "speech");
     }

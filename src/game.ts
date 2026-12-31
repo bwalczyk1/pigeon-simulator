@@ -7,7 +7,7 @@ import { Resolution } from "./engine/resolution.ts";
 import { Sound } from "./engine/sound.ts";
 import { Feedback } from "./feedback.ts";
 import { RING_RADIUS } from "./life/courses.ts";
-import { type Actions, Life } from "./life/life.ts";
+import { type Actions, Life, type LifeEvent } from "./life/life.ts";
 import { KRAKOW } from "./maps/krakow.ts";
 import type { MapPlan } from "./maps/map-plan.ts";
 import { addressOf, choosePlan, type Lock, lockOf, PLANS } from "./maps/plans.ts";
@@ -45,6 +45,8 @@ const LAJKONIK_IN_REACH = 12;
 const CORN_IN_REACH = 28;
 /** A course shows where it begins from this distance on. */
 const COURSE_NEARBY = 170;
+/** The same for the stage of a race, until the player has been there; the hint explains it from closer by. */
+const STAGE_NEARBY = { inReach: 7, hint: 26, marker: 90 };
 
 /** Pixels along the longer side of a photograph; phones have less memory. */
 const PHOTO_SIZE = { phone: 1920, computer: 2560 };
@@ -313,6 +315,7 @@ export class Game {
     const events = this.life.step(pigeon, actions, this.settings.level, dt);
 
     if (actions) {
+      this.keepTimes(events);
       this.feedback.hearPigeon(pigeon, dt);
       this.feedback.show(events, dt);
       this.count(dt);
@@ -508,6 +511,15 @@ export class Game {
     }
   }
 
+  /** Finds out which races were faster than any before. */
+  private keepTimes(events: readonly LifeEvent[]): void {
+    for (const event of events) {
+      if (event.type === "raceFinished") {
+        event.isRecord = this.records.submitRace(event.time);
+      }
+    }
+  }
+
   private finish(): void {
     const { points, hits, longestCombo: combo } = this.life.score;
     const closed = PLANS.filter((plan) => findLock(plan));
@@ -561,15 +573,26 @@ export class Game {
     const { body } = pigeon;
     const { stamina, score } = life;
     const course = life.courses?.running ?? null;
+    const race = life.race?.isRunning ? life.race : null;
+    const updraft = body.wind?.(body.position) ?? 0;
+    const stage = life.race?.state === "counting" ? "counting" : this.distanceToStage() < STAGE_NEARBY.hint ? "near" : null;
 
     return {
       score,
       stamina,
       timeLeft: round.timeLeft,
       course: course && { passed: course.passed, count: course.rings.length, timeLeft: course.timeLeft },
+      race: race && { place: race.place, birds: race.rivals.length + 1, passed: race.passed, count: race.rings.length, time: race.time },
       marker: this.marker(),
-      hint: this.hints.choose({ body, stamina, eating, usesTouch: input.usesTouch, flapping: pigeon.isFlapping, species: this.world.plan.species.id, updraft: body.wind?.(body.position) ?? 0 }, dt),
+      hint: this.hints.choose({ body, stamina, eating, usesTouch: input.usesTouch, flapping: pigeon.isFlapping, species: this.world.plan.species.id, updraft, race: stage }, dt),
     };
+  }
+
+  /** Metres to a race that can begin and that the player does not know yet; Infinity if there is none. */
+  private distanceToStage(): number {
+    const { race } = this.life;
+
+    return race?.state === "open" && !race.wasFlown ? race.stage.distanceTo(this.pigeon.body.position) : Infinity;
   }
 
   /** What the player needs to find: the next ring, a way out of the water, food, or the beginning of a course. */
@@ -586,6 +609,11 @@ export class Game {
 
     // Above the hoop, where it does not cover the way through.
     const above = (ring: Vector3) => new Vector3(ring.x, ring.y + RING_RADIUS + 1, ring.z);
+    const goal = life.race?.next;
+
+    if (goal) {
+      return at(goal === life.race!.rings.at(-1) ? "🥨" : "⭕", above(goal.position), RING_IN_REACH);
+    }
 
     if (courses?.running) {
       return at("⭕", above(courses.running.next!.position), RING_IN_REACH);
@@ -628,8 +656,13 @@ export class Game {
       }
     }
 
-    const [start] = (mode === "flying" ? (courses?.visible ?? []) : [])
-      .map(({ ring }) => at("⭕", above(ring.position), RING_IN_REACH, COURSE_NEARBY))
+    const stage = this.distanceToStage() < STAGE_NEARBY.marker ? life.race!.stage : null;
+    const rings = mode === "flying" ? (courses?.visible ?? []) : [];
+
+    const [start] = [
+      stage && at("🏁", new Vector3(stage.x, stage.y + 3.6, stage.z), STAGE_NEARBY.inReach),
+      ...rings.map(({ ring }) => at("⭕", above(ring.position), RING_IN_REACH, COURSE_NEARBY)),
+    ]
       .filter((marker) => marker !== null)
       .sort((a, b) => a.distance - b.distance);
 

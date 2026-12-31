@@ -34,6 +34,12 @@ export class Stamina {
     this.droppings = Math.min(MOST_DROPPINGS, this.droppings + 1);
   }
 
+  /** A proper meal before something exhausting. */
+  feast(droppings: number): void {
+    this.energy = 1;
+    this.droppings = Math.max(this.droppings, droppings);
+  }
+
   /** A fright takes some strength. */
   tire(share: number): void {
     this.energy = Math.max(0, this.energy - share);
