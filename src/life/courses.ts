@@ -1,7 +1,7 @@
 import { Vector3 } from "three";
 import type { Collider } from "../world/collider.ts";
 
-/** Metres from the middle of a ring to its hoop. */
+/** Metres from the middle of a ring of a course to its hoop. */
 export const RING_RADIUS = 2.4;
 /** Half the thickness of the hoop, which stops nobody. */
 export const HOOP = 0.17;
@@ -23,6 +23,15 @@ export interface Ring {
   position: Vector3;
   /** Direction of flight through it. */
   direction: Vector3;
+  /** Metres from its middle to the hoop. */
+  radius: number;
+}
+
+/** A ring to draw: the first one of a course shows the way through it, and the last one of a race is a pretzel. */
+export interface VisibleRing {
+  ring: Ring;
+  isStart: boolean;
+  isFinish?: boolean;
 }
 
 export type CourseEvent =
@@ -74,7 +83,7 @@ export function createRings(collider: Collider, spots: CourseSpot[]): Ring[] {
     // Upright rings are easier to read than tilted ones.
     direction.y *= 0.4;
 
-    return { position, direction: direction.normalize() };
+    return { position, direction: direction.normalize(), radius: RING_RADIUS };
   });
 }
 
@@ -139,7 +148,7 @@ export class Course {
 }
 
 /** Whether a step goes through a ring in the right direction, with more than half of the body inside; wings may brush it. */
-export function passes({ position, direction }: Ring, from: Vector3, to: Vector3): boolean {
+export function passes({ position, direction, radius }: Ring, from: Vector3, to: Vector3): boolean {
   const before = from.clone().sub(position).dot(direction);
   const after = to.clone().sub(position).dot(direction);
 
@@ -149,7 +158,7 @@ export function passes({ position, direction }: Ring, from: Vector3, to: Vector3
 
   const crossing = from.clone().lerp(to, before / (before - after));
 
-  return crossing.distanceTo(position) < RING_RADIUS - HOOP;
+  return crossing.distanceTo(position) < radius - HOOP;
 }
 
 /** All courses of the map. While one is running, the others are hidden. */
@@ -166,7 +175,7 @@ export class Courses {
   }
 
   /** Rings that can be flown through now. */
-  get visible(): { ring: Ring; isStart: boolean }[] {
+  get visible(): VisibleRing[] {
     const { running } = this;
 
     return (running ? [running] : this.items).flatMap((course) => (course.next ? [{ ring: course.next, isStart: !course.isRunning }] : []));

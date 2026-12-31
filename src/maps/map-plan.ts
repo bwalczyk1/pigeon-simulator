@@ -2,6 +2,7 @@ import type { Object3D, Vector3 } from "three";
 import type { CourseSpot } from "../life/courses.ts";
 import type { FoodPlace, MealKind } from "../life/meals.ts";
 import type { PersonKind } from "../life/person-model.ts";
+import type { RacePlan } from "../life/race.ts";
 import type { Target } from "../life/score.ts";
 import type { FlightArea } from "../pigeon/pigeon-body.ts";
 import type { Species } from "../pigeon/species.ts";
@@ -66,6 +67,8 @@ export interface MapPlan {
   /** Whether the player can choose a winter evening. */
   hasWinter: boolean;
   courses: readonly CourseSpot[][];
+  /** A race against other birds. */
+  race?: RacePlan;
   /** Where the bird can fly, if that is more than the tiles. */
   area?: FlightArea;
   /** Where people gather, like booths. */
