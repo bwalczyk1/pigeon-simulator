@@ -109,6 +109,9 @@ export const NEAR_MISS_LABEL = "O włos!";
 export const SNOWBALL_LABELS = ["Bęc!", "Brr!", "Śnieżka!", "Zimne!"];
 export const DODGED_LABEL = "Unik!";
 
+/** When no bauble is left on the Christmas tree. */
+export const STRIPPED_LABELS = ["Choinka ogołocona!", "Ani jednej bombki!"];
+
 /** On a skateboard or a surfboard. */
 export const MOUNTED_LABEL = "Deskorolka!";
 export const BOARDED_LABEL = "Deska surfingowa!";

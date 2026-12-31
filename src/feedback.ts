@@ -31,6 +31,7 @@ import {
   SNOWBALL_LABELS,
   SOLD_OUT_CALLS,
   SPAT_LABELS,
+  STRIPPED_LABELS,
   THEFT_LABELS,
   TRICK_LABELS,
   WIPEOUT_LABELS,
@@ -39,6 +40,8 @@ import {
 const POINTS_COLOR = "#ffe27a";
 /** Birds of one group leave at once; hearing a few of them is enough. */
 const FLUTTER_PAUSE = 0.09;
+/** Baubles that break together sound like one. */
+const SHATTER_PAUSE = 0.06;
 const COO_PAUSE = [7, 18] as const;
 
 /** Boards on the water do not clack. */
@@ -53,6 +56,7 @@ export class Feedback {
   private readonly plan: MapPlan;
   private beats = 0;
   private untilFlutter = 0;
+  private untilShatter = 0;
   private untilCoo = 4;
 
   constructor(hud: Hud, sound: Sound, plan: MapPlan) {
@@ -97,6 +101,7 @@ export class Feedback {
 
   show(events: readonly LifeEvent[], dt: number): void {
     this.untilFlutter = Math.max(0, this.untilFlutter - dt);
+    this.untilShatter = Math.max(0, this.untilShatter - dt);
 
     // Losing something to eat hurts more than a dirty head.
     const robbed = new Set(events.flatMap((event) => (event.type === "lostSnack" ? [event.person] : [])));
@@ -230,6 +235,20 @@ export class Feedback {
           sound.flutter(event.position);
         }
 
+        break;
+
+      case "baubleBroke":
+        if (this.untilShatter === 0) {
+          this.untilShatter = SHATTER_PAUSE;
+          sound.shatter(event.position);
+        }
+
+        hud.popup(`+${event.award.points}`, above(event.position, 0.3), "small", POINTS_COLOR);
+        break;
+
+      case "treeStripped":
+        sound.finish(true);
+        hud.popup(`+${event.award.points} ${pick(STRIPPED_LABELS)}`, above(event.position, 1), "points", POINTS_COLOR);
         break;
 
       case "hoof":

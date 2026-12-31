@@ -211,6 +211,16 @@ export class Sound {
     this.tone({ type: "sine", from: 170, to: 70, time: 0.1, gain: 0.3 }, at);
   }
 
+  /** Thin glass breaks, and its pieces tinkle. */
+  shatter(at: Vector3): void {
+    this.hiss({ from: 6800, to: 3400, time: 0.08, gain: 0.5, type: "highpass" }, at);
+
+    for (let i = 0; i < 4; i++) {
+      const pitch = 2400 + Math.random() * 3600;
+      this.tone({ type: "sine", from: pitch, to: pitch * 0.98, time: 0.1 + Math.random() * 0.16, gain: 0.17, delay: 0.01 + i * 0.03 + Math.random() * 0.03 }, at);
+    }
+  }
+
   /** Somebody complains; `size` is 1 for an adult. */
   yell(at: Vector3, size: number): void {
     const pitch = (170 + Math.random() * 130) / size;
