@@ -1,13 +1,17 @@
+import { createHash } from "node:crypto";
 import { existsSync } from "node:fs";
 import { readFile, rename, rm, writeFile } from "node:fs/promises";
 import { cpus } from "node:os";
 import { join } from "node:path";
+import { gunzipSync } from "node:zlib";
 import sharp from "sharp";
 import type { MapConfig } from "../../maps/map-config.ts";
 import { wantedMaps } from "../../maps/maps.ts";
+import { decodeLayers } from "../../src/world/geometry-decoder.ts";
 import { splitTexture } from "../../src/world/split-texture.ts";
-import { TEXTURE_MIPMAPS } from "../../src/world/tile-format.ts";
+import { type ClearedTile, TEXTURE_MIPMAPS, type TileInfo } from "../../src/world/tile-format.ts";
 import { outputDirectory, run, sheetTextures, tileCenter, tileKey, unpackSheet } from "./sheets.ts";
+import { smoothUnseen } from "./unseen.ts";
 
 const KTX = "tools/bin/ktx-4.4.2/bin/ktx";
 
@@ -24,12 +28,17 @@ export interface TextureSettings {
 
 const PHOTOGRAPH: TextureSettings = { quality: 160, flatten: 3, mipmaps: TEXTURE_MIPMAPS };
 
+/** Tells for every finished photograph of a tile which triangles it was made for. */
+const RECORD = "textures.json";
+
 /** Names of the two files of a photograph, whose first one is the picture in half the size. */
 export function photographFiles(index: number): [half: string, rest: string] {
   return [`t${index}.half.bin`, `t${index}.rest.bin`];
 }
 
-export async function encode(source: string, target: string, { quality, flatten, mipmaps }: TextureSettings): Promise<void> {
+/** `seen` are the uvs of all triangles that show the picture, if they show only parts of it. */
+export async function encode(source: string, target: string, settings: TextureSettings, seen?: number[]): Promise<void> {
+  const { quality, flatten, mipmaps } = settings;
   const partial = `${target}.part`;
   const original = sharp(source, { limitInputPixels: false }).removeAlpha().raw();
   const { data, info } = await original.toBuffer({ resolveWithObject: true });
@@ -47,7 +56,7 @@ export async function encode(source: string, target: string, { quality, flatten,
         ? painted
         : await sharp(painted, { raw, limitInputPixels: false }).resize({ ...size, fit: "fill" }).raw().toBuffer();
 
-    await writeFile(file, pixels);
+    await writeFile(file, seen ? smoothUnseen(pixels, size.width, size.height, seen) : pixels);
   }
 
   await run(KTX, [
@@ -64,33 +73,68 @@ export async function encode(source: string, target: string, { quality, flatten,
   await rename(partial, target);
 }
 
-/** Whether the finished tile has a clean surface only. */
-async function isCleared(target: string): Promise<boolean> {
-  return !JSON.parse(await readFile(join(target, "tile.json"), "utf8"))?.textured;
+/** Uvs of all triangles in the levels of a tile, by the picture that they show. */
+async function findSeen(config: MapConfig, { textured }: TileInfo): Promise<Map<string, number[]>> {
+  const seen = new Map<string, number[]>();
+
+  for (const { layers, groups } of textured) {
+    const files = await Promise.all(layers.map(({ file }) => readFile(join(outputDirectory(config), file))));
+    const { vertices, indices } = decodeLayers(files.map((file) => gunzipSync(file)), layers);
+    const packed = new Uint16Array(vertices);
+
+    for (const { start, count, texture } of groups) {
+      const uvs = seen.get(texture[0]) ?? [];
+      seen.set(texture[0], uvs);
+
+      for (const vertex of indices.subarray(start, start + count)) {
+        uvs.push(packed[vertex * 6 + 4], packed[vertex * 6 + 5]);
+      }
+    }
+  }
+
+  return seen;
+}
+
+async function readJson<T>(file: string): Promise<T | null> {
+  return existsSync(file) ? JSON.parse(await readFile(file, "utf8")) : null;
 }
 
 /** Encodes the photographs of a tile whose geometry is finished. */
 async function buildSheetTextures(config: MapConfig, sheet: string): Promise<void> {
-  const target = join(outputDirectory(config), tileKey(sheet));
+  const key = tileKey(sheet);
+  const target = join(outputDirectory(config), key);
+  const tile = JSON.parse(await readFile(join(target, "tile.json"), "utf8")) as TileInfo | ClearedTile | null;
 
-  if (await isCleared(target)) {
+  if (!tile || !("textured" in tile)) {
     return;
   }
 
-  for (const [index, { file }] of (await sheetTextures(await unpackSheet(config, sheet))).entries()) {
-    const [half, rest] = photographFiles(index).map((name) => join(target, name));
+  const record = (await readJson<Record<string, string>>(join(target, RECORD))) ?? {};
+  const seen = await findSeen(config, tile);
 
-    // The first one is written last.
-    if (existsSync(half)) {
+  for (const [index, { file }] of (await sheetTextures(await unpackSheet(config, sheet))).entries()) {
+    const [half, rest] = photographFiles(index);
+    const uvs = seen.get(`${key}/${half}`);
+
+    // Everything that showed it may have been cut off.
+    if (!uvs) {
+      continue;
+    }
+
+    const triangles = createHash("sha256").update(Uint16Array.from(uvs)).digest("hex").slice(0, 16);
+
+    if (record[half] === triangles && existsSync(join(target, half)) && existsSync(join(target, rest))) {
       continue;
     }
 
     const whole = join(target, `t${index}.ktx2`);
-    await encode(file, whole, PHOTOGRAPH);
+    await encode(file, whole, PHOTOGRAPH, uvs);
     const parts = splitTexture(new Uint8Array(await readFile(whole)).buffer);
-    await writeFile(rest, new Uint8Array(parts[1]));
-    await writeFile(half, new Uint8Array(parts[0]));
+    await writeFile(join(target, half), new Uint8Array(parts[0]));
+    await writeFile(join(target, rest), new Uint8Array(parts[1]));
     await rm(whole);
+    record[half] = triangles;
+    await writeFile(join(target, RECORD), JSON.stringify(record));
   }
 }
 
@@ -100,7 +144,10 @@ function distanceFromOrigin(config: MapConfig, sheet: string): number {
   return Math.hypot(x, z);
 }
 
-/** Encodes the photographs of all tiles; finished files are skipped. The middle of the map goes first. */
+/**
+ * Encodes the photographs of all tiles; finished files are skipped as long as the triangles that show them stay the same.
+ * The middle of the map goes first.
+ */
 export async function buildTextures(config: MapConfig): Promise<void> {
   const pending = [...config.sheets].sort((a, b) => distanceFromOrigin(config, a) - distanceFromOrigin(config, b));
 
