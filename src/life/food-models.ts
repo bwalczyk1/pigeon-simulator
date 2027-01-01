@@ -1,6 +1,6 @@
 import { type BufferGeometry, Color, ExtrudeGeometry, Shape } from "three";
 import { paint } from "../engine/paint.ts";
-import { ball, box, column, join, limb, lump, randomFrom, ring } from "../props/parts.ts";
+import { ball, box, column, join, limb, lump, randomFrom, ring, turnedShape } from "../props/parts.ts";
 import { createCob } from "./corn-model.ts";
 import type { MealKind } from "./meals.ts";
 
@@ -133,6 +133,46 @@ const createCorn = (): BufferGeometry =>
     .rotateZ(-Math.PI / 2)
     .translate(-0.1, 0.055, 0);
 
+/** Smoked cheese: a spindle with pointed ends and a carved band around its middle. */
+export function createCheese(length: number, radius: number): BufferGeometry {
+  const profile: [number, number][] = [
+    [0.004, 0], [0.3, 0.1], [0.72, 0.24], [0.94, 0.36], [1, 0.38], [1.06, 0.42], [1, 0.46], [1.06, 0.5], [1, 0.54], [1.06, 0.58], [1, 0.62], [0.94, 0.64],
+    [0.72, 0.76], [0.3, 0.9], [0.004, 1],
+  ];
+
+  const body = turnedShape(profile.map(([r, h]) => [r * radius, h * length]), "#e2a544", 14);
+
+  return paint(body, ({ y }) => {
+    const share = Math.abs(y / length - 0.5);
+
+    // The smoke has browned the ends and the edges of the band.
+    return new Color(share > 0.36 ? "#c07a2c" : share < 0.13 && Math.round(y * 120) % 2 === 0 ? "#cf8c35" : "#e8b252");
+  });
+}
+
+/** Grilled slices of it, with cranberries, on a paper tray. */
+function createOscypek(): BufferGeometry {
+  const slices = [-0.055, 0.03, 0.1].map((x, i) =>
+    join([
+      column({ bottom: 0.062, height: 0.024, sides: 12 }, "#f0c668", [0, 0, 0]),
+      ring(0.06, 0.008, "#b9702a", 14).rotateX(Math.PI / 2).translate(0, 0.012, 0),
+      box([0.085, 0.004, 0.01], "#a8642a", [0, 0.023, -0.016]),
+      box([0.085, 0.004, 0.01], "#a8642a", [0, 0.023, 0.018]),
+    ])
+      .rotateZ(0.22)
+      .rotateY(i * 0.9)
+      .translate(x, 0.03 + i * 0.008, (i % 2) * 0.03 - 0.01),
+  );
+
+  return join([
+    box([0.31, 0.014, 0.19], "#fbf4e6"),
+    ...[-1, 1].map((side) => box([0.31, 0.034, 0.012], "#f1e4cc", [0, 0, side * 0.095])),
+    ...slices,
+    ball(0.03, "#c22a3c", [-0.115, 0.028, 0.04], [1.2, 0.6, 1]),
+    ball(0.022, "#d8394b", [-0.1, 0.03, -0.02], [1.1, 0.6, 1]),
+  ]);
+}
+
 export const FOOD_MODELS: Record<MealKind, () => BufferGeometry> = {
   crumbs: createCrumbs,
   pretzel: createPretzel,
@@ -141,4 +181,5 @@ export const FOOD_MODELS: Record<MealKind, () => BufferGeometry> = {
   iceCream: createIceCream,
   fries: createFries,
   corn: createCorn,
+  oscypek: createOscypek,
 };

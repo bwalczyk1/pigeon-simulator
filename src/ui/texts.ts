@@ -68,6 +68,7 @@ const LOSSES: Record<MealKind, string[]> = {
   corn: ["Moja kukurydza!", "To było na sprzedaż!"],
 };
 
+  oscypek: ["Mój oscypek!", "Jeszcze ciepły był!", "Hej, mój serek!"],
 export const lossComplaints = (kind: MealKind): string[] => [...LOSSES[kind], ...LOSSES[kind], "Hej, to moje!", "Złodziej!", "To było śniadanie!"];
 
 /** Above food out of somebody's hands. */
@@ -81,11 +82,12 @@ export const THEFT_LABELS: Record<MealKind, string[]> = {
   corn: ["Kukurydza zwędzona!", "Prosto z garnka!"],
 };
 
+  oscypek: ["Oscypek zwędzony!", "Z żurawiną!", "Prosto z grilla!"],
 /** What people shout who chase the bird away. */
 export const SHOO_LABELS = ["Sio!", "A kysz!", "I nie wracaj!"];
 
 /** What is shown above food that is worth flying to. */
-export const FOOD_ICONS: Record<MealKind, string> = { crumbs: "🥨", pretzel: "🥨", burger: "🍔", waffle: "🧇", iceCream: "🍦", fries: "🍟", corn: "🌽" };
+export const FOOD_ICONS: Record<MealKind, string> = { crumbs: "🥨", pretzel: "🥨", burger: "🍔", waffle: "🧇", iceCream: "🍦", fries: "🍟", corn: "🌽", oscypek: "🧀" };
 
 /** What the trumpeter says who never gets to the end. */
 export const BUGLER_COMPLAINTS = ["Znowu nie skończę!", "Od wieków to samo!", "Moja trąbka!", "Tatarzy?!"];

@@ -10,9 +10,9 @@ import type { Ground, Spot } from "./ground.ts";
 /** Food this close to the middle of the pigeon gets eaten: the yellow ring and the length of the beak. */
 export const REACH = 0.48;
 
-export type MealKind = "crumbs" | "pretzel" | "burger" | "waffle" | "iceCream" | "fries" | "corn";
+export type MealKind = "crumbs" | "pretzel" | "burger" | "waffle" | "iceCream" | "fries" | "corn" | "oscypek";
 
-const BITES: Record<MealKind, number> = { crumbs: 2, pretzel: 4, burger: 3, waffle: 4, iceCream: 3, fries: 4, corn: 4 };
+const BITES: Record<MealKind, number> = { crumbs: 2, pretzel: 4, burger: 3, waffle: 4, iceCream: 3, fries: 4, corn: 4, oscypek: 4 };
 const MOST_MEALS = 110;
 /** Crumbs that nobody eats get swept away. */
 const LIFETIME = 90;
@@ -172,7 +172,7 @@ export class Meals {
   }
 
   render(viewpoint: Vector3): void {
-    const counts: Record<MealKind, number> = { crumbs: 0, pretzel: 0, burger: 0, waffle: 0, iceCream: 0, fries: 0, corn: 0 };
+    const counts: Record<MealKind, number> = { crumbs: 0, pretzel: 0, burger: 0, waffle: 0, iceCream: 0, fries: 0, corn: 0, oscypek: 0 };
     const matrix = new Matrix4();
     const position = new Vector3();
     const turn = new Quaternion();
