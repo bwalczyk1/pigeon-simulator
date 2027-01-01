@@ -48,7 +48,7 @@ export class Person {
   protected pace: number;
   protected readonly random: () => number;
   private spot: Spot = { x: 0, y: 0, z: 0, sunny: true };
-  private way: Spot[] = [];
+  protected way: Spot[] = [];
   /** Seconds left in the current mood. */
   protected timer = 0;
   protected ducking = 0;

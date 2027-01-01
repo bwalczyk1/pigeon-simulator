@@ -115,7 +115,7 @@ describe("the living statue", () => {
     expect(highest).toBeGreaterThan(1.1 + PEDESTAL.height);
     expect(farthest).toBeGreaterThan(5);
     expect(time).toBeGreaterThan(7);
-    expect(time).toBeLessThan(90);
+    expect(time).toBeLessThan(40);
     expect(Math.hypot(statue.x, statue.z)).toBeLessThan(0.1);
     expect(statue.y).toBeCloseTo(1 + PEDESTAL.height, 1);
   });

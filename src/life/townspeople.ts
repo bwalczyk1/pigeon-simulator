@@ -148,6 +148,16 @@ export abstract class Local extends Townsperson {
     this.stand();
   }
 
+  /** Turns back as soon as the danger is over. */
+  protected override changeMood(): void {
+    const wasFleeing = this.mood === "fleeing";
+    super.changeMood();
+
+    if (wasFleeing) {
+      this.way = [];
+    }
+  }
+
   /** Straight home if that is possible, or else to the first place of the way here that can be reached. */
   protected override chooseWay(ground: Ground): Spot[] | null {
     const { standing, door, trail } = this;
