@@ -111,6 +111,17 @@ describe("Course", () => {
   });
 });
 
+describe("rings above the ground", () => {
+  it("do not care about the trees around", () => {
+    const spots: [number, number, number][] = [[-30, 0, 9], [0, 0, 9], [30, 0, 9]];
+    const heights = createRings(createPark(), spots).map(({ position }) => position.y);
+
+    for (const height of heights) {
+      expect(height).toBeCloseTo(heights[0], 1);
+    }
+  });
+});
+
 describe("Courses", () => {
   it.each(PLANS.map((plan) => [plan.title, plan] as const))("keep every next ring in sight in %s", (_, { courses }) => {
     const { items } = new Courses(createPark(), courses);

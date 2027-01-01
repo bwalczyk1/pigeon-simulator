@@ -16,8 +16,8 @@ const AFTER_SUCCESS = 45;
 /** Longer jumps than this within a step are no flight. */
 const JUMP = 3;
 
-/** Place of a ring; its height follows from the trees below. */
-export type CourseSpot = [x: number, z: number];
+/** Place of a ring; its height follows from the trees around, unless it is `above` the ground by so many metres. */
+export type CourseSpot = [x: number, z: number, above?: number];
 
 export interface Ring {
   position: Vector3;
@@ -63,6 +63,13 @@ function highest(collider: Collider, [x, z]: CourseSpot, neighbours: CourseSpot[
   return height;
 }
 
+/** Height of the ground itself, which trees beside it may cover a little. */
+function lowest(collider: Collider, [x, z]: CourseSpot): number {
+  const heights = [[0, 0], [1, 0], [-1, 0], [0, 1], [0, -1]].flatMap(([dx, dz]) => collider.groundBelow(new Vector3(x + dx, collider.sky, z + dz), collider.sky + 150)?.point.y ?? []);
+
+  return heights.length > 0 ? Math.min(...heights) : 0;
+}
+
 /** Where the way to the first ring begins; half of it is looked at. */
 function before([[x, z], [nextX, nextZ]]: CourseSpot[]): CourseSpot {
   const length = Math.hypot(nextX - x, nextZ - z);
@@ -75,7 +82,9 @@ export function createRings(collider: Collider, spots: CourseSpot[]): Ring[] {
   const positions = spots.map((spot, i) => {
     const neighbours = [spots[i - 1] ?? before(spots), spots[i + 1]].filter(Boolean);
 
-    return new Vector3(spot[0], highest(collider, spot, neighbours) + CLEARANCE + RING_RADIUS, spot[1]);
+    const [x, z, above] = spot;
+
+    return new Vector3(x, above === undefined ? highest(collider, spot, neighbours) + CLEARANCE + RING_RADIUS : lowest(collider, spot) + above, z);
   });
 
   return positions.map((position, i) => {
