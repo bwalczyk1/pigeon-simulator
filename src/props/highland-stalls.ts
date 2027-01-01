@@ -11,6 +11,8 @@ import { type Instance, type PropReach, PropSet } from "./prop-set.ts";
 /** Wooden booth; `yaw` turns its open side, which looks to +z. */
 export interface StallPlace {
   x: number;
+  /** Height of the ground, more or less. */
+  y: number;
   z: number;
   yaw: number;
   goods: Goods;
@@ -197,19 +199,15 @@ export class HighlandStalls implements Landmark {
   }
 }
 
-/** Cheese that falls down in front of the booths; `y` is found once the ground is known. */
-export const stallFood = (places: readonly StallPlace[], heightAt: (place: StallPlace) => number): FoodPlace[] =>
-  places
-    .filter(({ goods }) => goods === "cheese")
-    .map((place) => ({
-      at: { x: place.x + Math.sin(place.yaw) * 2.5, y: heightAt(place), z: place.z + Math.cos(place.yaw) * 2.5 },
-      nearest: 0.3,
-      farthest: 1.7,
-      kind: "oscypek",
-    }));
+/** Where customers stand. */
+export const inFrontOf = ({ x, y, z, yaw }: StallPlace): Place => ({ x: x + Math.sin(yaw) * 2.5, y, z: z + Math.cos(yaw) * 2.5 });
+
+/** Cheese that falls down in front of the booths. */
+export const stallFood = (places: readonly StallPlace[]): FoodPlace[] =>
+  places.filter(({ goods }) => goods === "cheese").map((place) => ({ at: inFrontOf(place), nearest: 0.3, farthest: 1.7, kind: "oscypek" }));
 
 function floorAt(collider: Collider, x: number, z: number): Place | null {
-  const hit = collider.raycast(new Vector3(x, collider.sky, z), new Vector3(0, -1, 0), collider.sky + 150);
+  const hit = collider.groundBelow(new Vector3(x, collider.sky, z), collider.sky + 150);
 
   return hit?.kind === "ground" ? { x, y: hit.point.y, z } : null;
 }

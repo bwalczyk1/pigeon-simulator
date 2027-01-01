@@ -631,7 +631,7 @@ export class Game {
       const meal = life.meals?.nearest(position.x, position.z);
       const lying = meal ? at(FOOD_ICONS[meal.kind], new Vector3(meal.x, meal.y + 0.4, meal.z), FOOD_IN_REACH) : null;
       const snack = life.isThief ? life.nearestSnack(position) : null;
-      const held = snack ? at("🧇", snack, FOOD_IN_REACH) : null;
+      const held = snack ? at(FOOD_ICONS[snack.kind], snack.position, FOOD_IN_REACH) : null;
 
       return held && (!lying || held.distance < lying.distance) ? held : lying;
     }

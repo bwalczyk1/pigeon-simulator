@@ -404,12 +404,12 @@ export class Life {
   }
 
   /** The nearest food in somebody's hands. */
-  nearestSnack({ x, z }: Vector3): Vector3 | null {
+  nearestSnack({ x, z }: Vector3): { position: Vector3; kind: MealKind } | null {
     const distance = (person: Pedestrian) => Math.hypot(person.x - x, person.z - z);
     const eaters = this.crowd.everybody.filter(({ snack, mood }) => snack && mood !== "fleeing");
     const nearest = eaters.reduce<Pedestrian | null>((best, person) => (best && distance(best) <= distance(person) ? best : person), null);
 
-    return nearest && snackPlace(nearest);
+    return nearest?.snack ? { position: snackPlace(nearest), kind: nearest.snack } : null;
   }
 
   /** Everybody on foot. */
