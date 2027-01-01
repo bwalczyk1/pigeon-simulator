@@ -16,9 +16,13 @@ export class MusicNotes {
   readonly group = new Group();
   private readonly melody: readonly Note[];
   private readonly meshes: InstancedMesh[];
+  /** Metres per second along x and z. */
+  private readonly drift: readonly [x: number, z: number];
 
-  constructor(melody: readonly Note[]) {
+  /** The notes drift towards the west unless something else is wanted. */
+  constructor(melody: readonly Note[], drift: readonly [x: number, z: number] = [-2.2, 0]) {
     this.melody = melody;
+    this.drift = drift;
     const model = createNote();
     const mesh = new InstancedMesh(model, createToonMaterial(), MOST_VISIBLE);
     const contour = new InstancedMesh(createSilhouette(model), createOutlineMaterial(), MOST_VISIBLE);
@@ -32,7 +36,7 @@ export class MusicNotes {
     }
   }
 
-  /** `time` counts from the first note; null hides everything. The notes drift from `origin` towards the west. */
+  /** `time` counts from the first note; null hides everything. The notes rise from `origin`. */
   render(time: number | null, origin: Vector3, viewpoint: Vector3): void {
     const visible = time === null ? [] : this.melody.filter(({ start }) => start <= time && start > time - LIFETIME).slice(-MOST_VISIBLE);
     const turn = new Quaternion().setFromAxisAngle(UP, Math.atan2(viewpoint.x - origin.x, viewpoint.z - origin.z));
@@ -40,6 +44,7 @@ export class MusicNotes {
     const size = MathUtils.clamp(origin.distanceTo(viewpoint) / 40, 0.7, 3);
     const matrix = new Matrix4();
     const position = new Vector3();
+    const [driftX, driftZ] = this.drift;
 
     for (const [i, { pitch, start }] of visible.entries()) {
       const age = time! - start;
@@ -48,9 +53,9 @@ export class MusicNotes {
       const fade = MathUtils.clamp(Math.min(age * 5, (LIFETIME - age) * 1.5), 0.25, 1);
 
       position.set(
-        origin.x - 0.3 - age * 2.2,
+        origin.x + driftX * (0.14 + age),
         origin.y + (0.25 + height * 0.5) * age + Math.sin(age * 3 + start) * 0.15,
-        origin.z + Math.sin(start * 5) * age * 0.35,
+        origin.z + driftZ * (0.14 + age) + Math.sin(start * 5) * age * 0.35,
       );
 
       matrix.compose(position, turn, new Vector3().setScalar(size * fade));

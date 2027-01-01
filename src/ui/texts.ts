@@ -16,6 +16,9 @@ export const BIRDS: Record<Species["id"], { name: string; Name: string; of: stri
 const HIT_LABELS: Record<Target, string[]> = {
   bugler: ["Hejnał przerwany!", "Jak w legendzie!"],
   lajkonik: ["Lajkonik trafiony!", "Rok szczęścia!"],
+  singer: ["Koncert przerwany!", "Fałszywa nuta!", "Bisu nie będzie!"],
+  musician: ["Trafiony w takt!", "Nowa nuta!"],
+  statue: ["Pomnik ożył!", "Neptun trafiony!"],
   rival: ["Rywal trafiony!", "Prosto w skrzydło!", "Czysta gra!"],
   person: ["Trafiony!", "Prosto w głowę!", "Celnie!"],
   dirtyPerson: ["I jeszcze raz!", "Poprawka!"],
@@ -98,6 +101,16 @@ export const BUGLER_COMPLAINTS = ["Znowu nie skończę!", "Od wieków to samo!",
 /** What Lajkonik says, whose mace brings luck. */
 export const LAJKONIK_COMPLAINTS = ["Moja czapka!", "Zaraz cię buławą!", "Na szczęście?!", "Tatarzy byli milsi!"];
 export const PROCESSION_STARTED = "🎉 Lajkonik tańczy na Rynku!";
+
+/** What the artists of the town say about a dropping: the singer, those with an instrument, and the living statue. */
+export const SINGER_COMPLAINTS = ["Moje wysokie C!", "W Operze Leśnej nie ma mew!", "Kończę karierę!", "Kto wpuścił mewę?!"];
+export const MUSICIAN_COMPLAINTS = ["Tego nie ma w nutach!", "Wystarczyłyby drobne!", "Ja tu gram!", "Każdy chce być krytykiem!"];
+export const STATUE_COMPLAINTS = ["Na mój trójząb!", "Pomnik też człowiek!", "Dwie godziny malowania!", "W Gdańsku mnie szanują!"];
+
+/** When a concert begins, and what the audience shouts at its end, or when there is none. */
+export const CONCERT_STARTED = "🎤 Koncert w muszli koncertowej!";
+export const APPLAUSE = ["Brawo!", "Bis! Bis!", "Jeszcze raz!", "Cudownie!"];
+export const BOOS = ["Ej, to był najlepszy refren!", "Buuu, mewa!", "Oddajcie piosenkę!"];
 
 /** What the seller on the beach shouts, and when there is nothing left to sell. */
 export const SELLER_CALLS = [
