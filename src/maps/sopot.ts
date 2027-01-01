@@ -38,6 +38,7 @@ export const SOPOT: MapPlan = {
   unlock: { map: KRAKOW.id, points: 3000 },
 
   words: {
+    place: "w Sopocie",
     greeting: "Pozdrowienia z Sopotu!",
     souvenir: "Pamiątka z Sopotu!",
     champion: "Mistrz plaży!",

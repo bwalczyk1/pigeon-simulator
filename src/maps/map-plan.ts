@@ -35,6 +35,8 @@ export type Attraction = "bugler" | "procession" | "carriages" | "skateboard" | 
 
 /** What would be out of place on any other map. */
 export interface LocalWords {
+  /** Where the player is, as in "3000 points in Kraków". */
+  place: string;
   /** On a postcard. */
   greeting: string;
   /** For somebody who was hit. */

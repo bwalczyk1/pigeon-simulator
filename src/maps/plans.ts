@@ -13,7 +13,18 @@ export interface Lock {
   needed: number;
 }
 
-const planNamed = (id: string | null) => PLANS.find((plan) => plan.id === id);
+export const planNamed = (id: string | null): MapPlan | undefined => PLANS.find((plan) => plan.id === id);
+
+/**
+ * What has to be done first for a closed map, or null when that cannot be done yet because the map where it would happen
+ * is closed as well.
+ */
+export function goalOf(plan: MapPlan, findLock: (plan: MapPlan) => Lock | null): (Lock & { place: string }) | null {
+  const lock = findLock(plan);
+  const before = planNamed(plan.unlock?.map ?? null);
+
+  return lock && before && !findLock(before) ? { ...lock, place: before.words.place } : null;
+}
 
 /** Null when the map is open. */
 export function lockOf({ unlock }: MapPlan, store: Store | null): Lock | null {

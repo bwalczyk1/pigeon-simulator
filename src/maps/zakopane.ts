@@ -11,6 +11,7 @@ export const ZAKOPANE: MapPlan = {
   unlock: { map: SOPOT.id, points: 3000 },
 
   words: {
+    place: "w Zakopanem",
     greeting: "Pozdrowienia z Zakopanego!",
     souvenir: "Pamiątka spod Giewontu!",
     champion: "Mistrz halnego!",

@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { KRAKOW } from "../src/maps/krakow.ts";
 import type { MapPlan } from "../src/maps/map-plan.ts";
-import { addressOf, choosePlan, lockOf } from "../src/maps/plans.ts";
+import { addressOf, choosePlan, goalOf, lockOf } from "../src/maps/plans.ts";
 import { SOPOT } from "../src/maps/sopot.ts";
 import { ZAKOPANE } from "../src/maps/zakopane.ts";
 import { Records } from "../src/records.ts";
@@ -40,6 +40,18 @@ describe("Zakopane", () => {
 
     new Records(store, SOPOT.id).submit({ points: 3000, combo: 9 });
     expect(lockOf(ZAKOPANE, store)).toBeNull();
+  });
+
+  it("is no goal yet as long as Sopot is closed", () => {
+    const store = createStore();
+    const findLock = (plan: MapPlan) => lockOf(plan, store);
+    expect(goalOf(KRAKOW, findLock)).toBeNull();
+    expect(goalOf(SOPOT, findLock)).toEqual({ best: 0, needed: 3000, place: "w Krakowie" });
+    expect(goalOf(ZAKOPANE, findLock)).toBeNull();
+
+    new Records(store, KRAKOW.id).submit({ points: 3100, combo: 9 });
+    expect(goalOf(SOPOT, findLock)).toBeNull();
+    expect(goalOf(ZAKOPANE, findLock)).toEqual({ best: 0, needed: 3000, place: "w Sopocie" });
   });
 });
 

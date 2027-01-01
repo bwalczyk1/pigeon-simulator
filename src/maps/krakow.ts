@@ -39,6 +39,7 @@ export const KRAKOW: MapPlan = {
   title: "Kraków",
 
   words: {
+    place: "w Krakowie",
     greeting: "Pozdrowienia z Krakowa!",
     souvenir: "Pamiątka z Krakowa!",
     champion: "Mistrz Plant!",

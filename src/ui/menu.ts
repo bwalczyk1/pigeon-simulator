@@ -1,5 +1,5 @@
 import type { MapPlan } from "../maps/map-plan.ts";
-import { type Lock, PLANS } from "../maps/plans.ts";
+import { goalOf, type Lock, PLANS } from "../maps/plans.ts";
 import { introOf, type News, NEWS } from "../news.ts";
 import type { Records } from "../records.ts";
 import { ROUND_TIME, type RoundKind } from "../round.ts";
@@ -250,11 +250,13 @@ function createMaps(current: MapPlan, { travel, lockOf }: Pick<MenuActions, "tra
 
     node.setAttribute("aria-pressed", String(plan === current));
 
-    if (lock) {
-      node.disabled = true;
-      const goal = element("p", "goal", `Zdobądź ${format(lock.needed)} pkt w ${ROUND_TIME / 60}\u00a0min, aby odblokować ${plan.title}`);
-      goal.style.setProperty("--progress", String(lock.best / lock.needed));
-      goals.push(goal);
+    node.disabled = lock !== null;
+    const goal = goalOf(plan, lockOf);
+
+    if (goal) {
+      const text = element("p", "goal", `Zdobądź ${format(goal.needed)} pkt w ${ROUND_TIME / 60}\u00a0min ${goal.place}, aby odblokować ${plan.title}`);
+      text.style.setProperty("--progress", String(goal.best / goal.needed));
+      goals.push(text);
     }
 
     return node;
@@ -357,16 +359,16 @@ function createCredits(): HTMLElement {
       "",
       "Model 3D miasta: ",
       link("Główny Urząd Geodezji i Kartografii", "https://www.geoportal.gov.pl"),
-      " (geoportal.gov.pl), zdjęcia Krakowa z 2021 r. i Sopotu z 2024 r., przetworzony: wygładzone ściany, wyczyszczony bruk i ulice.",
+      " (geoportal.gov.pl), zdjęcia Krakowa z 2021 r., Sopotu z 2024 r. i Zakopanego z 2025 r., przetworzony: wygładzone ściany, wyczyszczony bruk i ulice.",
     ),
     element(
       "p",
       "",
-      "Położenie latarni, ławek, drzew i obrysy budynków: © autorzy ",
+      "Położenie latarni, ławek, drzew, lasów i obrysy budynków: © autorzy ",
       link("OpenStreetMap", "https://www.openstreetmap.org/copyright"),
       ", licencja ODbL.",
     ),
     element("p", "", "Biblioteki: three.js, three-mesh-bvh, meshoptimizer (MIT) i Basis Universal (Apache 2.0)."),
-    element("p", "", "Ptaki, ludzie, samochody, morze i dźwięki powstają w kodzie gry. Żaden turysta nie ucierpiał."),
+    element("p", "", "Ptaki, ludzie, samochody, morze, góry na horyzoncie i dźwięki powstają w kodzie gry. Żaden turysta nie ucierpiał."),
   );
 }
