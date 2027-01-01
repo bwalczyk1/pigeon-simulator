@@ -2,6 +2,7 @@ import { readFile, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { gzipSync } from "node:zlib";
 import type { MapConfig, SurroundingsConfig } from "../../maps/map-config.ts";
+import { SUN_DIRECTION } from "../../src/world/sun.ts";
 import { TERRAIN_STEP, type TerrainInfo, type TerrainPatch } from "../../src/world/tile-format.ts";
 import { blur, fillHoles, Grid } from "./grid.ts";
 import { findNeighbourhood, findWoods } from "./neighbourhood.ts";
@@ -212,11 +213,11 @@ function coverAt(x: number, z: number, height: number, slope: number, woods: num
   return mix(high, strata > 0.5 ? mix(ROCK[0], ROCK[2], between(strata, 0.5, 0.8)) : mix(ROCK[1], ROCK[0], between(strata, 0.25, 0.5)), bare * between(height, 1250, 1400));
 }
 
-/** Sunlight on a slope compared with flat ground. The sun stands in the south. */
+/** Sunlight on a slope that rises by so many metres on a metre to the east and to the south; 1 on flat ground. */
 const lightOn = (east: number, south: number) => {
-  const length = Math.hypot(east, south, 1);
+  const { x, y, z } = SUN_DIRECTION;
 
-  return 0.72 + 0.42 * Math.max(0, (-south * 0.55 - east * 0.15 + 0.82) / length);
+  return 0.62 + 0.38 * Math.max(0, (y - east * x - south * z) / (y * Math.hypot(east, south, 1)));
 };
 
 /**

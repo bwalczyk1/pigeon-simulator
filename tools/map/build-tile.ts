@@ -3,7 +3,7 @@ import { join } from "node:path";
 import sharp from "sharp";
 import type { MapConfig } from "../../maps/map-config.ts";
 import { mapNamed } from "../../maps/maps.ts";
-import { SUN_DIRECTION } from "../../src/world/sun.ts";
+import { pointSun, SUN_DIRECTION } from "../../src/world/sun.ts";
 import { type ClearedTile, POSITION_STEP, type TexturedLevel, type TileCenter, type TileInfo } from "../../src/world/tile-format.ts";
 import { cornersOf, type FoundCar } from "./cars.ts";
 import { cutMesh } from "./cut.ts";
@@ -214,6 +214,7 @@ export async function buildTile(config: MapConfig, sheet: string): Promise<TileI
 // Runs as a child process of build.ts, so that several tiles are built at once.
 if (import.meta.main) {
   const config = mapNamed(process.argv[2]);
+  pointSun(config.sun);
   const info = await buildTile(config, process.argv[3]);
   await writeFile(join(outputDirectory(config), tileKey(process.argv[3]), "tile.json"), JSON.stringify(info, null, 2));
 }

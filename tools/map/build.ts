@@ -1,6 +1,7 @@
 import { mkdir } from "node:fs/promises";
 import type { MapConfig } from "../../maps/map-config.ts";
 import { wantedMaps } from "../../maps/maps.ts";
+import { pointSun } from "../../src/world/sun.ts";
 import { fetchSheets } from "./fetch.ts";
 import { writeManifest } from "./manifest.ts";
 import { outputDirectory, run } from "./sheets.ts";
@@ -29,6 +30,7 @@ async function forEachSheet(config: MapConfig, step: string, script: string): Pr
 
 async function buildMap(config: MapConfig, geometryOnly: boolean): Promise<void> {
   await fetchSheets(config);
+  pointSun(config.sun);
   const square = config.square && (await buildSquare(config, config.square));
   await forEachSheet(config, "top view", "tools/map/reduce-sheet.ts");
 
@@ -43,7 +45,7 @@ async function buildMap(config: MapConfig, geometryOnly: boolean): Promise<void>
   // Tiles are cut along the outlines found above.
   await forEachSheet(config, "tile", "tools/map/build-tile.ts");
   const terrain = config.surroundings && (await buildTerrain(config, config.surroundings));
-  await writeManifest(config, { square: square?.info, shore, terrain, props });
+  await writeManifest(config, { sun: config.sun, square: square?.info, shore, terrain, props });
 
   if (geometryOnly) {
     return;

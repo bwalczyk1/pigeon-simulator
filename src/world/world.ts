@@ -23,7 +23,7 @@ import { SlopeWind } from "./slope-wind.ts";
 import { Snowfall } from "./snowfall.ts";
 import { Square } from "./square.ts";
 import { Streets } from "./streets.ts";
-import { SUN_DIRECTION } from "./sun.ts";
+import { pointSun, SUN_DIRECTION } from "./sun.ts";
 import { Terrain } from "./terrain.ts";
 import type { MapManifest } from "./tile-format.ts";
 import { TileStreamer } from "./tile-streamer.ts";
@@ -74,6 +74,7 @@ export class World {
     terrain: Terrain | null,
   ) {
     const openings = new Openings(plan.openings);
+    pointSun(manifest.sun);
     this.plan = plan;
     MAP_LOOK.exposure.value = plan.exposure;
     this.collider = new Collider(openings);

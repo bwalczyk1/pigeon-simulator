@@ -15,6 +15,8 @@ export interface MapConfig {
   system: CoordinateSystem;
   /** World origin in the source coordinate system (easting, northing, height). */
   origin: { e: number; n: number; h: number };
+  /** Direction to the sun in the photographs, if it is not the one of Kraków. */
+  sun?: [x: number, y: number, z: number];
   /** Area queried for street furniture, WGS84. */
   osmBounds: { south: number; west: number; north: number; east: number };
   square?: SquareConfig;

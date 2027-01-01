@@ -149,6 +149,8 @@ export interface Neighbourhood {
 export interface MapManifest {
   id: string;
   name: string;
+  /** Direction to the sun in the photographs, if it is not the one of Kraków. */
+  sun?: [x: number, y: number, z: number];
   tileSize: number;
   tiles: TileInfo[];
   /** Tiles with a clean surface only. */

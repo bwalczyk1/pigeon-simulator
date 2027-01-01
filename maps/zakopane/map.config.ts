@@ -29,6 +29,8 @@ export const zakopane: MapConfig = {
   system: "PL-1992",
   // The lower end of Krupówki.
   origin: { e: 568900, n: 159500, h: 800 },
+  // In the morning, 42° high in the south-east, measured from the shadows in the photographs.
+  sun: [0.623, 0.669, 0.405],
   // With half a kilometre around the sheets, where the town goes on.
   osmBounds: { south: 49.2818, west: 19.9215, north: 49.3164, east: 19.9717 },
 
