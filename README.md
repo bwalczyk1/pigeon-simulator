@@ -66,7 +66,8 @@ The second map brings its own bird. A species is a description of colours, propo
 skeleton and the animations with the pigeon, but it is larger, glides further on longer wings, rises in the wind above
 the beach without beating them, and snatches waffles, ice cream and chips out of hands. Now and then a man walks along the
 water and praises his boiled corn, which is worth even more. Others sunbathe on their towels, swim and float in rubber
-rings, until sharks come after the gull.
+rings, until sharks come after the gull. In the town behind the beach guests sit in the cafés, a statue of Neptune turns
+out to be alive, and a singer gives concerts in front of the old shell, unless something falls on her head.
 
 The scan of Sopot shows waves as if they were rocks. The scripts cut the water away along the coastline from
 OpenStreetMap, let the sand slope into it, and keep the marina with its boats. The sea is drawn by a shader. Close to
@@ -130,7 +131,7 @@ Hall or uses the touch controls. GitHub Actions run the tests and the build afte
 | `src/engine` | game loop, input, cameras, sound |
 | `src/world` | loading and drawing the map, collisions |
 | `src/pigeon` | flight, walking, model and animation of the player |
-| `src/life` | people, flocks, carriages, food, droppings, obstacle courses, the race, snowballs, both boards and points |
+| `src/life` | people, flocks, carriages, food, droppings, obstacle courses, the race, snowballs, both boards, cafés, artists and points |
 | `src/maps` | what the game knows about each map: the bird, the start, who and what can be met |
 | `src/photo` | photo mode: camera, filters and saving |
 | `src/props` | models made by code: monument, stalls, cars, lamps, the Cloth Hall, open gates, the Christmas market, the pier |
