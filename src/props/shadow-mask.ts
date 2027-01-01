@@ -71,8 +71,14 @@ export function drawShadowMask(
   scene.overrideMaterial = material;
   material.uniforms.area.value.set(minX, minZ, maxX - minX, maxZ - minZ);
 
-  const parents = meshes.map((mesh) => mesh.parent);
+  const before = meshes.map(({ parent, visible }) => ({ parent, visible }));
   scene.add(...meshes);
+
+  // Those far from the camera may be hidden already, but their shadows are drawn only now.
+  for (const mesh of meshes) {
+    mesh.visible = true;
+  }
+
   scene.updateMatrixWorld();
 
   // The shader ignores this camera; it only has to see everything.
@@ -88,7 +94,8 @@ export function drawShadowMask(
   smooth.dispose();
 
   for (const [i, mesh] of meshes.entries()) {
-    parents[i]?.add(mesh);
+    before[i].parent?.add(mesh);
+    mesh.visible = before[i].visible;
   }
 
   return mask.texture;
