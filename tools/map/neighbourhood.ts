@@ -1,10 +1,10 @@
 import type { Neighbourhood } from "../../src/world/tile-format.ts";
 import type { Grid } from "./grid.ts";
-import { distanceField, type Bounds } from "./open-space.ts";
+import { type Bounds, distanceField, distanceToLines } from "./open-space.ts";
 import { isInside, middle, type OsmObject, type Point } from "./osm.ts";
 
-/** Metres between spruces close to the tiles, and how far they stand from houses and from the scan. */
-const TREES = { spacing: 11, fromTiles: 3, shortest: 11, tallest: 24 };
+/** Metres between spruces close to the tiles, and how far they stand from the scan and from a railway. */
+const TREES = { spacing: 11, fromTiles: 3, fromRails: 9, shortest: 11, tallest: 24 };
 /** Smaller buildings are sheds, larger ones would need a better model. */
 const HOUSES = { smallest: 5, largest: 45 };
 
@@ -56,6 +56,7 @@ export function findNeighbourhood(osm: OsmObject[], ground: Grid, tiles: Bounds[
     });
 
   const forest = distanceField(ground, osm.filter(isForest).map(({ points }) => points));
+  const rails = distanceToLines(ground, osm.filter(({ tags }) => tags.railway).map(({ points }) => points), TREES.fromRails * 2);
   const trees: number[][] = [];
   const { minX, minZ, step, width, height } = ground;
 
@@ -65,7 +66,7 @@ export function findNeighbourhood(osm: OsmObject[], ground: Grid, tiles: Bounds[
       const z = pz + (chance(px, pz, 3) - 0.5) * TREES.spacing * 1.1;
 
       // Gardens have a tree here and there as well.
-      const isWanted = ground.contains(x, z) && (forest.sample(x, z) > 0 || chance(px, pz, 4) < 0.05);
+      const isWanted = ground.contains(x, z) && rails.sample(x, z) > TREES.fromRails && (forest.sample(x, z) > 0 || chance(px, pz, 4) < 0.05);
 
       if (isWanted && !isScanned([x, z], TREES.fromTiles) && !houses.some(([hx, , hz, , length]) => Math.hypot(hx - x, hz - z) < length / 2 + 4)) {
         trees.push([x, ground.sample(x, z), z, TREES.shortest + (TREES.tallest - TREES.shortest) * chance(px, pz, 5)].map(round));
