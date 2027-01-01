@@ -248,6 +248,19 @@ export class Sound {
     this.tone({ type: "square", from: pitch / 2, to: pitch / 2, time: length, gain: 0.12, filter }, at);
   }
 
+  /** One note of an artist in the town, soft enough to talk beside it. */
+  play(instrument: "voice" | "guitar" | "accordion", pitch: number, length: number, at: Vector3): void {
+    if (instrument === "voice") {
+      // Rather hummed than sung.
+      this.tone({ type: "triangle", from: pitch, to: pitch, time: length, gain: 0.34, vibrato: [pitch * 0.008, 5.5] }, at);
+      this.tone({ type: "sine", from: pitch * 2, to: pitch * 2, time: length * 0.8, gain: 0.07 }, at);
+    } else if (instrument === "guitar") {
+      this.tone({ type: "sawtooth", from: pitch, to: pitch, time: length, gain: 0.17, filter: { type: "lowpass", frequency: pitch * 4, q: 0.6 } }, at);
+    } else {
+      this.tone({ type: "square", from: pitch, to: pitch, time: length, gain: 0.13, vibrato: [pitch * 0.004, 5], filter: { type: "lowpass", frequency: 1900, q: 0.5 } }, at);
+    }
+  }
+
   drum(at: Vector3): void {
     this.tone({ type: "sine", from: 130, to: 62, time: 0.12, gain: 0.55 }, at);
     this.hiss({ from: 900, to: 400, time: 0.05, gain: 0.16 }, at);
@@ -357,7 +370,7 @@ export class Sound {
   }
 
   private tone({ type, from, to, time, gain, delay = 0, vibrato, filter }: Tone, at?: Vector3): void {
-    this.play(at, gain, delay, time, (context, output, start) => {
+    this.emit(at, gain, delay, time, (context, output, start) => {
       const source = context.createOscillator();
       source.type = type;
       source.frequency.setValueAtTime(from, start);
@@ -389,7 +402,7 @@ export class Sound {
   }
 
   private hiss({ from, to, time, gain, delay = 0, type = "bandpass", q = 1 }: Noise, at?: Vector3): void {
-    this.play(at, gain, delay, time, (context, output, start) => {
+    this.emit(at, gain, delay, time, (context, output, start) => {
       const source = context.createBufferSource();
       source.buffer = this.noise;
       source.loop = true;
@@ -406,7 +419,7 @@ export class Sound {
   }
 
   /** Starts a source with a quick attack and a soft end, placed around the listener. */
-  private play(
+  private emit(
     at: Vector3 | undefined,
     gain: number,
     delay: number,

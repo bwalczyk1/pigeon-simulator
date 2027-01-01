@@ -9,10 +9,13 @@ import type { MapPlan } from "./maps/map-plan.ts";
 import type { Pigeon } from "./pigeon/pigeon.ts";
 import type { Hud } from "./ui/hud.ts";
 import {
+  APPLAUSE,
   BITE_LABELS,
   BOARDED_LABEL,
+  BOOS,
   BUGLER_COMPLAINTS,
   complaintsAbout,
+  CONCERT_STARTED,
   COURSE_FAILED,
   courseLabels,
   CRASH_LABELS,
@@ -23,6 +26,7 @@ import {
   LAJKONIK_COMPLAINTS,
   lossComplaints,
   MOUNTED_LABEL,
+  MUSICIAN_COMPLAINTS,
   NEAR_MISS_LABEL,
   pick,
   PROCESSION_STARTED,
@@ -39,9 +43,11 @@ import {
   SHARK_ESCAPE_LABELS,
   SHARKS_CAME,
   SHOO_LABELS,
+  SINGER_COMPLAINTS,
   SNOWBALL_LABELS,
   SOLD_OUT_CALLS,
   SPAT_LABELS,
+  STATUE_COMPLAINTS,
   STRIPPED_LABELS,
   SUNBATHER_COMPLAINTS,
   SWIMMER_COMPLAINTS,
@@ -71,6 +77,9 @@ const COMPLAINTS: Partial<Record<Target, string[]>> = {
   sunbather: SUNBATHER_COMPLAINTS,
   diner: DINER_COMPLAINTS,
   waiter: WAITER_COMPLAINTS,
+  singer: SINGER_COMPLAINTS,
+  musician: MUSICIAN_COMPLAINTS,
+  statue: STATUE_COMPLAINTS,
 };
 
 type Hit = Extract<LifeEvent, { type: "hit" }>;
@@ -354,6 +363,19 @@ export class Feedback {
 
       case "sellerCalled":
         hud.popup(pick(event.isSoldOut ? SOLD_OUT_CALLS : SELLER_CALLS), above(event.position, 0.45), "speech");
+        break;
+
+      case "concertStarted":
+        hud.notice(CONCERT_STARTED);
+        break;
+
+      case "clapped":
+      case "booed":
+        hud.popup(pick(event.type === "clapped" ? APPLAUSE : BOOS), above(event.position, 0.45), "speech");
+        break;
+
+      case "tone":
+        sound.play(event.instrument, event.pitch, event.length, event.position);
         break;
 
       case "note":

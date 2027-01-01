@@ -3,6 +3,7 @@ import type { CourseSpot } from "../life/courses.ts";
 import { GULL } from "../pigeon/species.ts";
 import { Beach, kioskFood, type KioskPlace } from "../props/beach.ts";
 import { isWithin, WoodenPier } from "../props/pier.ts";
+import { type TownPlan, TownProps } from "../props/town.ts";
 import { KRAKOW } from "./krakow.ts";
 import type { MapPlan } from "./map-plan.ts";
 import { CHIP_RACE } from "./sopot-race.ts";
@@ -39,6 +40,13 @@ const KIOSKS: KioskPlace[] = [
   { x: -109, y: 2.7, z: 48.5, yaw: 0.58, treat: "iceCream" },
 ];
 
+/** An accordion near Krzywy Domek, Neptune on Plac Przyjaciół Sopotu, and concerts in front of the old shell. */
+const TOWN: TownPlan = {
+  musician: { x: -319.5, y: 3.29, z: 257.5, yaw: -2.9 },
+  statue: { x: -219, y: 3.05, z: 168, yaw: -1.9 },
+  stage: { x: -173.8, y: 3, z: 35.6, yaw: -1.912 },
+};
+
 /** People stroll all along the pier and Monciak, and some of them stop at a booth. */
 const STROLL = [
   ...Array.from({ length: 24 }, (_, i) => ({ x: 14 + i * 12, z: -5 - i * 7.32 })),
@@ -73,9 +81,10 @@ export const SOPOT: MapPlan = {
   paving: "grains",
   courses: COURSES,
   race: CHIP_RACE,
+  town: TOWN,
   // A good way out at sea, where no tiles are.
   area: { minX: -498, maxX: 640, minZ: -520, maxZ: 404 },
-  meetingPoints: [...STROLL, ...KIOSKS],
+  meetingPoints: [...STROLL, ...KIOSKS, TOWN.musician, TOWN.statue],
   food: kioskFood(KIOSKS),
   litterAt: () => "crumbs",
 
@@ -87,7 +96,7 @@ export const SOPOT: MapPlan = {
     const { piers } = shore.info;
     const isFree = (x: number, z: number) => piers.every(({ outline }) => !isWithin([x, z], outline) && outline.every(([px, pz]) => Math.hypot(px - x, pz - z) > 5));
 
-    return [...piers.map((pier) => new WoodenPier(pier, shore, KIOSKS)), new Beach(shore, KIOSKS, isFree)];
+    return [...piers.map((pier) => new WoodenPier(pier, shore, KIOSKS)), new Beach(shore, KIOSKS, isFree), new TownProps(TOWN)];
   },
 
   createRepairs: () => [],

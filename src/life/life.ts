@@ -10,6 +10,7 @@ import type { World } from "../world/world.ts";
 import { Ambush, type AmbushEvent, type Prey } from "./ambush.ts";
 import { type BaubleEvent, Baubles } from "./baubles.ts";
 import { Bugler, BuglerStage } from "./bugler.ts";
+import { Diner } from "./cafes.ts";
 import { Carriages } from "./carriages.ts";
 import { Chase } from "./chase.ts";
 import { CourseRings } from "./course-rings.ts";
@@ -36,6 +37,8 @@ import { Stamina } from "./stamina.ts";
 import { Sunbather, Sunbathers } from "./sunbathers.ts";
 import { Surfboard, type SurfEvent, type SurfTrick } from "./surfboard.ts";
 import { Bay, Swimmer, Swimmers } from "./swimmers.ts";
+import { Town, type TownEvent } from "./town.ts";
+import { Townsperson } from "./townspeople.ts";
 
 const MOST_PEOPLE = 160;
 const MOST_BIRDS = 48;
@@ -111,6 +114,7 @@ export type LifeEvent =
   | { type: "callStarted"; position: Vector3 }
   | ProcessionEvent
   | SellerEvent
+  | TownEvent
   | { type: "ringPassed"; index: number; position: Vector3; award: Award }
   | { type: "courseFinished"; position: Vector3; award: Award }
   | { type: "courseFailed" }
@@ -154,6 +158,7 @@ export class Life {
   seller: CornSeller | null = null;
   swimmers: Swimmers | null = null;
   sunbathers: Sunbathers | null = null;
+  town: Town | null = null;
   /** On the Christmas tree, in winter only. */
   baubles: Baubles | null = null;
   private sellerStage: SellerStage | null = null;
@@ -163,7 +168,7 @@ export class Life {
   private readonly parade: ProcessionStage | null = null;
   /** How sharks see the player. */
   private readonly player: Player = { position: new Vector3(), velocity: new Vector3(), isPlayer: true };
-  private readonly shadows = new Decals("shadow", MOST_PEOPLE + MOST_BIRDS + 60);
+  private readonly shadows = new Decals("shadow", MOST_PEOPLE + MOST_BIRDS + 110);
   private readonly ground: Ground;
   private readonly world: World;
   private layout: PropLayout | null = null;
@@ -226,6 +231,7 @@ export class Life {
     this.seller?.reset();
     this.baubles?.reset();
     this.sunbathers?.reset();
+    this.town?.reset();
     this.crowd.guests = [];
     this.courses?.reset();
     this.race?.reset();
@@ -269,6 +275,7 @@ export class Life {
     const events: LifeEvent[] = [];
     this.world.furniture.market?.step(dt);
     this.bathe(position, level.people, events, dt);
+    events.push(...(this.town?.step(position, actions !== null, dt) ?? []));
     this.crowd.guests = this.guestsAround(position);
     this.crowd.step(position, level.people, dt);
     this.crumble(dt);
@@ -337,6 +344,7 @@ export class Life {
 
     this.swimmers?.update(viewpoint, level.contourDistance);
     this.sunbathers?.update(viewpoint, level.contourDistance);
+    this.town?.render(viewpoint, level.contourDistance);
 
     if (this.seller) {
       this.sellerStage?.render(this.seller, viewpoint, level.contourDistance);
@@ -477,6 +485,11 @@ export class Life {
       this.group.add(this.swimmers.group, this.sunbathers.group);
     }
 
+    if (plan.town) {
+      this.town = new Town(plan.town, furniture.tables, this.ground);
+      this.group.add(this.town.group);
+    }
+
     if (plan.attractions.includes("cornSeller") && shore) {
       this.seller = new CornSeller(findStrolls(shore, this.ground));
       this.sellerStage = new SellerStage();
@@ -506,9 +519,9 @@ export class Life {
   /** Those who have a way or a place of their own, but can be met and hit like anybody else. */
   private guestsAround({ x, z }: Vector3): Pedestrian[] {
     const { seller } = this;
-    const bathers = [...(this.swimmers?.people ?? []), ...(this.sunbathers?.people ?? [])];
+    const others = [...(this.swimmers?.people ?? []), ...(this.sunbathers?.people ?? []), ...(this.town?.people ?? [])];
 
-    return [...(seller?.isOut ? [seller] : []), ...bathers.filter((person) => Math.hypot(person.x - x, person.z - z) < COMPANY)];
+    return [...(seller?.isOut ? [seller] : []), ...others.filter((person) => Math.hypot(person.x - x, person.z - z) < COMPANY)];
   }
 
   private somebodyAt(point: Vector3): Victim | null {
@@ -561,7 +574,7 @@ export class Life {
     }
 
     if (person) {
-      const unspoilt = person instanceof Swimmer ? "swimmer" : person instanceof Sunbather ? "sunbather" : "person";
+      const unspoilt = person instanceof Townsperson ? person.role : person instanceof Swimmer ? "swimmer" : person instanceof Sunbather ? "sunbather" : "person";
 
       return person.isDirty ? "dirtyPerson" : unspoilt;
     }
@@ -614,6 +627,13 @@ export class Life {
 
         if (into > POKE) {
           this.takeSnack(person, events);
+
+          // As with the trumpeter.
+          if (person instanceof Townsperson && person.isStar) {
+            const { role } = person;
+            person.startle();
+            events.push({ type: "hit", by: "pigeon", target: role, position: position.clone(), award: this.score.hit(role, 0), person });
+          }
         }
 
         if (into > 2) {
@@ -1000,8 +1020,8 @@ export class Life {
     let count = 0;
 
     for (const person of this.crowd.everybody) {
-      // The feet of a swimmer are below the water.
-      if (!(person instanceof Swimmer)) {
+      // The feet of a swimmer are below the water, and those of a guest below the table.
+      if (!(person instanceof Swimmer) && !(person instanceof Diner && person.settled > 0.5)) {
         const { x, y, z, size } = person;
         this.shadows.set(count++, { position: new Vector3(x, y, z), radius: 0.42 * size, color: SHADOW });
       }

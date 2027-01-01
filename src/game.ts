@@ -41,6 +41,7 @@ const RING_IN_REACH = 8;
 /** The surfboard helps against sharks only if it is close enough to swim there. */
 const BOARD = { inReach: 2, tooFar: 14 };
 const LAJKONIK_IN_REACH = 12;
+const STAGE_IN_REACH = 14;
 /** His calls would cover it from here on. */
 const CORN_IN_REACH = 28;
 /** A course shows where it begins from this distance on. */
@@ -643,6 +644,17 @@ export class Game {
 
       if (lajkonik) {
         return lajkonik;
+      }
+    }
+
+    const concert = life.town?.concert;
+
+    if (concert?.isOn) {
+      const { x, y, z } = concert.middle;
+      const stage = at("🎤", new Vector3(x, y + 4, z), STAGE_IN_REACH);
+
+      if (stage) {
+        return stage;
       }
     }
 

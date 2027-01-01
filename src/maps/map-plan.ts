@@ -8,6 +8,7 @@ import type { FlightArea } from "../pigeon/pigeon-body.ts";
 import type { Species } from "../pigeon/species.ts";
 import type { Instance, PropReach } from "../props/prop-set.ts";
 import type { PropModel } from "../props/prop-model.ts";
+import type { TownPlan } from "../props/town.ts";
 import type { Collider } from "../world/collider.ts";
 import type { LightSource } from "../world/lamp-lights.ts";
 import type { Opening } from "../world/opening.ts";
@@ -69,6 +70,8 @@ export interface MapPlan {
   courses: readonly CourseSpot[][];
   /** A race against other birds. */
   race?: RacePlan;
+  /** Artists in the streets, if there are any; the cafés get guests and waiters, too. */
+  town?: TownPlan;
   /** Where the bird can fly, if that is more than the tiles. */
   area?: FlightArea;
   /** Where people gather, like booths. */
