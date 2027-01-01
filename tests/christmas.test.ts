@@ -3,8 +3,9 @@ import { afterEach, describe, expect, it } from "vitest";
 import { createRoute } from "../src/life/carriages.ts";
 import { Ground } from "../src/life/ground.ts";
 import { Meals } from "../src/life/meals.ts";
+import { IDLE_CONTROLS, PigeonBody } from "../src/pigeon/pigeon-body.ts";
 import { ChristmasMarket } from "../src/props/christmas-market.ts";
-import { STALL } from "../src/props/market-models.ts";
+import { STALL, TREE_EDGES } from "../src/props/market-models.ts";
 import { randomFrom } from "../src/props/parts.ts";
 import { Settings } from "../src/settings.ts";
 import { Collider } from "../src/world/collider.ts";
@@ -95,6 +96,55 @@ describe("ChristmasMarket", () => {
     expect(meals.items.length).toBeGreaterThan(5);
     meals.guests = [];
     expect(meals.items).toHaveLength(0);
+  });
+});
+
+describe("the branches of the Christmas tree", () => {
+  const DT = 1 / 60;
+  const { collider, market } = createSquare();
+  const { tree } = market;
+
+  /** Whether a place is behind the surface of a layer of branches, from where no way leads out. */
+  const isInside = ({ x, y, z }: Vector3) =>
+    TREE_EDGES.some(({ height, radius }) => {
+      const above = y - tree.y - height;
+
+      return above > 0.03 && above < 1.3 && Math.hypot(x - tree.x, z - tree.z) < (radius - above * 0.95) * 0.95 - 0.05;
+    });
+
+  /** Comes from a random side; `each` gets the time and the course. */
+  const visit = (random: () => number, mode: "flying" | "grounded", controls: (time: number) => Partial<typeof IDLE_CONTROLS>) => {
+    const body = new PigeonBody(collider, { minX: -190, maxX: 190, minZ: -190, maxZ: 190 });
+    const angle = random() * Math.PI * 2;
+    const course = new Vector3(-Math.cos(angle), 0, -Math.sin(angle));
+    const height = mode === "flying" ? 0.5 + random() * 13 : 0.12;
+    const side = (random() - 0.5) * 4;
+    const start = new Vector3(tree.x, tree.y + height, tree.z).addScaledVector(course, -6);
+    const aimYaw = Math.atan2(-course.x, -course.z);
+    body.place(start.add(new Vector3(-course.z * side, 0, course.x * side)), aimYaw, mode);
+    body.velocity.copy(course).multiplyScalar(mode === "flying" ? 5 + random() * 21 : 2);
+
+    for (let time = 0; time < 3; time += DT) {
+      body.step({ ...IDLE_CONTROLS, aimYaw, ...controls(time) }, DT);
+
+      if (isInside(body.position)) {
+        return true;
+      }
+    }
+
+    return false;
+  };
+
+  it("let no pigeon in that flies into them", () => {
+    const random = randomFrom(11);
+    const visits = Array.from({ length: 240 }, (_, i) => visit(random, "flying", () => ({ flap: i % 2 === 0, dive: i % 3 === 0, aimPitch: (i % 5) * 0.2 - 0.4 })));
+    expect(visits.filter(Boolean)).toHaveLength(0);
+  });
+
+  it("let no pigeon in that walks and hops on them", () => {
+    const random = randomFrom(12);
+    const visits = Array.from({ length: 120 }, () => visit(random, "grounded", () => ({ walkForward: 1, run: true, takeoff: random() < 0.02 })));
+    expect(visits.filter(Boolean)).toHaveLength(0);
   });
 });
 

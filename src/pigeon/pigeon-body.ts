@@ -517,22 +517,25 @@ export class PigeonBody {
     const { ground, landing, takeoff, radius } = this.tuning;
     const { position, velocity } = this;
     const before = position.clone();
+    const ceiling = this.collider.raycast(position, UP, radius + ground.stepHeight);
 
-    // Walking slightly above the surface keeps small bumps of the scan from blocking the way.
-    position.y += ground.stepHeight;
+    // Walking slightly above the surface keeps small bumps of the scan from blocking the way. Where something is close
+    // above, like the next branches of a tree, the pigeon must not end up inside of it.
+    const raise = ceiling ? Math.max(0, ceiling.distance - radius) : ground.stepHeight;
+    position.y += raise;
     this.collider.moveSphere(position, velocity.clone().multiplyScalar(dt), radius);
     const hit = this.collider.groundBelow(position, radius + ground.stepHeight + ground.dropHeight);
     this.carrier = hit?.carrier ? { part: hit.carrier, pose: { ...hit.carrier.pose } } : null;
 
     if (hit?.kind === "water" && this.waves) {
-      position.y -= ground.stepHeight;
+      position.y -= raise;
       this.mode = "swimming";
 
       return;
     }
 
     if (!hit) {
-      position.y -= ground.stepHeight;
+      position.y -= raise;
       this.mode = "flying";
       this.airTime = takeoff.boostTime;
 
