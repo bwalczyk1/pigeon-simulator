@@ -20,6 +20,8 @@ interface Tone {
   time: number;
   gain: number;
   delay?: number;
+  /** Share of the time in which the tone stays as loud as it is, instead of fading at once. */
+  hold?: number;
   /** Trembling of the pitch: hertz up and down, and times per second. */
   vibrato?: [depth: number, speed: number];
   filter?: { type: BiquadFilterType; frequency: number; q?: number };
@@ -252,12 +254,12 @@ export class Sound {
   play(instrument: "voice" | "guitar" | "accordion", pitch: number, length: number, at: Vector3): void {
     if (instrument === "voice") {
       // Rather hummed than sung.
-      this.tone({ type: "triangle", from: pitch, to: pitch, time: length, gain: 0.34, vibrato: [pitch * 0.008, 5.5] }, at);
-      this.tone({ type: "sine", from: pitch * 2, to: pitch * 2, time: length * 0.8, gain: 0.07 }, at);
+      this.tone({ type: "triangle", from: pitch, to: pitch, time: length, hold: 0.6, gain: 0.13, vibrato: [pitch * 0.008, 5.5] }, at);
+      this.tone({ type: "sine", from: pitch * 2, to: pitch * 2, time: length, hold: 0.4, gain: 0.03 }, at);
     } else if (instrument === "guitar") {
       this.tone({ type: "sawtooth", from: pitch, to: pitch, time: length, gain: 0.17, filter: { type: "lowpass", frequency: pitch * 4, q: 0.6 } }, at);
     } else {
-      this.tone({ type: "square", from: pitch, to: pitch, time: length, gain: 0.13, vibrato: [pitch * 0.004, 5], filter: { type: "lowpass", frequency: 1900, q: 0.5 } }, at);
+      this.tone({ type: "square", from: pitch, to: pitch, time: length, hold: 0.7, gain: 0.06, vibrato: [pitch * 0.004, 5], filter: { type: "lowpass", frequency: 1900, q: 0.5 } }, at);
     }
   }
 
@@ -369,7 +371,7 @@ export class Sound {
     swell.start();
   }
 
-  private tone({ type, from, to, time, gain, delay = 0, vibrato, filter }: Tone, at?: Vector3): void {
+  private tone({ type, from, to, time, gain, delay = 0, hold = 0, vibrato, filter }: Tone, at?: Vector3): void {
     this.emit(at, gain, delay, time, (context, output, start) => {
       const source = context.createOscillator();
       source.type = type;
@@ -398,7 +400,7 @@ export class Sound {
       }
 
       return source;
-    });
+    }, hold);
   }
 
   private hiss({ from, to, time, gain, delay = 0, type = "bandpass", q = 1 }: Noise, at?: Vector3): void {
@@ -425,6 +427,7 @@ export class Sound {
     delay: number,
     time: number,
     create: (context: AudioContext, output: AudioNode, start: number) => AudioScheduledSourceNode,
+    hold = 0,
   ): void {
     const { context } = this;
 
@@ -443,6 +446,11 @@ export class Sound {
     const envelope = context.createGain();
     envelope.gain.setValueAtTime(0.0001, start);
     envelope.gain.exponentialRampToValueAtTime(volume, start + Math.min(0.012, time * 0.2));
+
+    if (hold > 0) {
+      envelope.gain.setValueAtTime(volume, start + time * hold);
+    }
+
     envelope.gain.exponentialRampToValueAtTime(0.0001, start + time);
     const pan = context.createStereoPanner();
     pan.pan.value = side;
