@@ -624,6 +624,47 @@ const CHECKS: Record<string, (layout: PropLayout) => string | Promise<string>> =
     }
   },
 
+  "6m the Christmas tree traps no pigeon"() {
+    const { settings } = game;
+    const chosen = settings.get("christmas");
+    const { tree } = world.furniture.market!;
+    const distance = () => Math.hypot(body.position.x - tree.x, body.position.z - tree.z);
+
+    /** Looks away from the tree and flaps until the pigeon has left it; returns whether that worked. */
+    const escape = () => {
+      for (let i = 0; i < 12 && distance() < 5; i++) {
+        view.yaw = Math.atan2(tree.x - body.position.x, tree.z - body.position.z);
+        view.pitch = [0, 0.6, -0.4][i % 3];
+        game.simulate(0.4, "KeyW", "Space");
+      }
+
+      return distance() >= 5;
+    };
+
+    try {
+      for (const height of [0.12, 6]) {
+        settings.set("christmas", false);
+        start(tree.x, tree.y + height, tree.z);
+        settings.set("christmas", true);
+        expect(escape(), `trapped in the tree that appeared around it, ${height} m above the ground`);
+      }
+
+      for (let i = 0; i < 40; i++) {
+        // Lands on the branches and walks towards the trunk.
+        const angle = i * 2.4;
+        const [x, z] = [Math.cos(angle), Math.sin(angle)];
+        start(tree.x + x * 5, tree.y + 2.2 + (i % 7) * 1.4, tree.z + z * 5, Math.atan2(x, z), 6);
+        game.simulate(1.2);
+        game.simulate(1, "KeyW", "ShiftLeft");
+        expect(escape(), `trapped after flight ${i + 1}`);
+      }
+    } finally {
+      settings.set("christmas", chosen);
+    }
+
+    return "40 flights into the branches and out again";
+  },
+
   "6m the Christmas tree loses its baubles to a pigeon that flies into it"() {
     const { settings } = game;
     const chosen = settings.get("christmas");

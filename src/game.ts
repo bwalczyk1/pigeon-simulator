@@ -395,6 +395,7 @@ export class Game {
 
       if (key === "christmas") {
         this.life.resettle();
+        this.leaveMarket();
       }
     });
 
@@ -675,6 +676,23 @@ export class Game {
     this.world.winter = settings.get("christmas");
     this.resolution.reset();
     this.resize();
+  }
+
+  /** The Christmas market is there at once, and a pigeon in the middle of its tree or a stall could not get out. */
+  private leaveMarket(): void {
+    const { pigeon, world } = this;
+    const { body } = pigeon;
+    const { x, y, z } = body.position;
+
+    if (!world.furniture.market?.at(x, z)) {
+      return;
+    }
+
+    const top = world.collider.groundBelow(new Vector3(x, 60, z), 100)?.point.y ?? y;
+
+    if (y < top) {
+      pigeon.place(new Vector3(x, top + body.radius, z), body.yaw);
+    }
   }
 
   private toggleView(): void {
