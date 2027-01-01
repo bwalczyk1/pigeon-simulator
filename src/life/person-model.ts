@@ -43,8 +43,11 @@ export type PersonKind =
   | "waffleEater"
   | "iceCreamEater"
   | "friesEater"
+  | "cheeseEater"
   | "cornSeller"
-  | "emptySeller";
+  | "emptySeller"
+  | "highlander"
+  | "highlandWoman";
 
 /** What falls or is taken from their hands. */
 export const SNACKS: Partial<Record<PersonKind, MealKind>> = {
@@ -52,6 +55,7 @@ export const SNACKS: Partial<Record<PersonKind, MealKind>> = {
   waffleEater: "waffle",
   iceCreamEater: "iceCream",
   friesEater: "fries",
+  cheeseEater: "oscypek",
   cornSeller: "corn",
 };
 
@@ -123,6 +127,14 @@ const fries = () => [
 
     return limb([x * 0.7, 0.03, z * 0.7], [x * 1.3, 0.14 + (i % 3) * 0.02, z * 1.3], 0.011, i % 2 === 0 ? "#f7cf57" : "#f1bd3c", 4);
   }),
+];
+
+/** Grilled smoked cheese in a napkin, with cranberries. */
+const cheese = () => [
+  box([0.15, 0.02, 0.13], "#fbf4e6", [0, 0, 0]),
+  ...[-0.03, 0.035].map((x, i) => column({ bottom: 0.058, height: 0.03, sides: 12 }, i ? "#e8b252" : "#f0c668").rotateZ(0.25).translate(x, 0.03 + i * 0.02, 0)),
+  ...[-0.03, 0.035].map((x, i) => ring(0.056, 0.008, "#b9702a", 12).rotateX(Math.PI / 2).rotateZ(0.25).translate(x, 0.045 + i * 0.02, 0)),
+  ball(0.03, "#c22a3c", [0.01, 0.085, 0.01], [1.2, 0.6, 1.1]),
 ];
 
 /** Cob on a stick. */
@@ -229,6 +241,89 @@ function cap(): BufferGeometry[] {
   ];
 }
 
+/** Black felt hat with shells around it and the feather of an eagle. */
+function highlandHat(): BufferGeometry[] {
+  const shells = Array.from({ length: 12 }, (_, i) => {
+    const angle = (i / 12) * Math.PI * 2;
+
+    return ball(0.02, "#fbf6ea", [Math.cos(angle) * 0.214, HEAD_HEIGHT + 0.168, 0.01 + Math.sin(angle) * 0.214]);
+  });
+
+  return [
+    column({ bottom: 0.335, top: 0.32, height: 0.03, sides: 20 }, "#25232d", [0, HEAD_HEIGHT + 0.115, 0.01]),
+    column({ bottom: 0.215, top: 0.15, height: 0.16, sides: 18 }, "#25232d", [0, HEAD_HEIGHT + 0.14, 0.01]),
+    column({ bottom: 0.217, top: 0.207, height: 0.035, sides: 18 }, "#b8323a", [0, HEAD_HEIGHT + 0.15, 0.01]),
+    ...shells,
+    limb([0.19, HEAD_HEIGHT + 0.16, 0.04], [0.29, HEAD_HEIGHT + 0.37, 0.17], 0.017, "#f4efe4", 5),
+    limb([0.262, HEAD_HEIGHT + 0.31, 0.134], [0.296, HEAD_HEIGHT + 0.385, 0.177], 0.021, "#4a3a30", 5),
+  ].map((part) => tag(part, HEAD));
+}
+
+/** Woollen trousers with a blue stripe and the embroidered hearts below the belt. */
+function woollenLegs(): BufferGeometry[] {
+  return [-1, 1].flatMap((side) => {
+    const index = side < 0 ? LEFT_LEG : RIGHT_LEG;
+
+    return [
+      tag(limb([side * 0.1, HIP, 0], [side * 0.1, 0.15, 0], 0.09, "#f6f0e2", 8), index),
+      tag(limb([side * 0.186, HIP - 0.04, 0], [side * 0.186, 0.17, 0], 0.012, "#2f56b0", 4), index),
+      tag(ball(0.034, "#2f56b0", [side * 0.1, HIP - 0.06, -0.088], [1.1, 1.5, 0.35]), index),
+      tag(ball(0.018, "#d8394b", [side * 0.1, HIP - 0.06, -0.099], [1.1, 1.5, 0.35]), index),
+      // Leather moccasins with straps.
+      tag(ball(0.1, "#9a6236", [side * 0.1, 0.06, -0.045], [0.85, 0.6, 1.4]), index),
+      tag(column({ bottom: 0.094, height: 0.07, sides: 10 }, "#7a4a28", [side * 0.1, 0.13, 0]), index),
+    ];
+  });
+}
+
+/** Sheepskin waistcoat with its wool around the edges, and a wide leather belt. */
+function waistcoat(): BufferGeometry[] {
+  return [
+    torso([[0.01, 0.7], [0.19, 0.71], [0.2, 0.84], [0.205, 1.02], [0.18, 1.2], [0.1, 1.31], [0.01, 1.33]], OWN),
+    tag(turnedShape([[0.215, 0.84], [0.232, 0.86], [0.238, 1.02], [0.212, 1.19], [0.14, 1.27]], "#8a5632", 14).scale(1, 1, 0.78), BODY),
+    tag(ring(0.222, 0.022, "#f4ecd8", 16).rotateX(Math.PI / 2).scale(1, 1, 0.8).translate(0, 0.85, 0), BODY),
+    ...[-1, 1].map((side) => tag(limb([side * 0.035, 1.24, -0.125], [side * 0.05, 0.87, -0.178], 0.018, "#f4ecd8", 5), BODY)),
+    ...[0, 1, 2].map((i) => tag(ball(0.014, "#d8394b", [0.105, 0.95 + i * 0.09, -0.163]), BODY)),
+    ...[0, 1, 2].map((i) => tag(ball(0.014, "#d8394b", [-0.105, 0.95 + i * 0.09, -0.163]), BODY)),
+    tag(turnedShape([[0.2, 0.7], [0.216, 0.71], [0.216, 0.82], [0.2, 0.83]], "#5b3a22", 14).scale(1, 1, 0.78), BODY),
+    ...[-0.05, 0.05].map((x) => tag(box([0.03, 0.08, 0.012], "#e2b84a", [x, 0.725, -0.172]), BODY)),
+  ];
+}
+
+const whiteArms = () => ([-1, 1] as const).flatMap((side) => {
+  const index = side < 0 ? LEFT_ARM : RIGHT_ARM;
+
+  return [
+    tag(limb([side * 0.2, SHOULDER, 0], [side * 0.27, 0.86, 0], 0.07, "#fbf8f0", 8), index),
+    tag(ball(0.068, WHITE, [side * 0.285, 0.76, 0]), index, SKIN),
+  ];
+});
+
+/** Skirt and headscarf full of roses, a bodice with laces and a necklace of corals. */
+function highlandDress(): BufferGeometry[] {
+  const roses = Array.from({ length: 22 }, (_, i) => {
+    const angle = i * 2.399;
+    const height = 0.44 + ((i * 7) % 22) * 0.016;
+    const radius = 0.345 - (height - 0.42) * 0.42;
+
+    return tag(ball(0.032, i % 3 === 0 ? "#ffd34f" : "#fbf3ea", [Math.cos(angle) * radius, height, Math.sin(angle) * radius * 0.8], [1, 1, 1]), BODY);
+  });
+
+  return [
+    torso([[0.01, 0.8], [0.165, 0.81], [0.17, 0.95], [0.19, 1.08], [0.17, 1.2], [0.09, 1.31], [0.01, 1.33]], OWN),
+    tag(turnedShape([[0.01, 0.38], [0.35, 0.39], [0.34, 0.45], [0.27, 0.66], [0.18, 0.86], [0.01, 0.87]], WHITE, 18).scale(1, 1, 0.8), BODY, SHIRT),
+    ...roses,
+    tag(turnedShape([[0.176, 0.85], [0.184, 0.95], [0.2, 1.07], [0.17, 1.17]], "#2b2530", 14).scale(1, 1, 0.78), BODY),
+    ...[0, 1, 2, 3].map((i) => tag(box([0.08, 0.012, 0.012], "#d8394b", [0, 0.91 + i * 0.05, -0.155]), BODY)),
+    ...[0.11, 0.135].map((radius, i) => tag(ring(radius, 0.016, "#d8283c", 16).rotateX(Math.PI / 2 - 0.35).translate(0, 1.275 - i * 0.035, -0.02 - i * 0.02), BODY)),
+    tag(ball(0.226, WHITE, [0, HEAD_HEIGHT + 0.055, 0.035], [0.99, 0.92, 0.98]), HEAD, SHIRT),
+    tag(ball(0.07, WHITE, [0, HEAD_HEIGHT - 0.14, 0.2], [1.3, 1.5, 0.6]), HEAD, SHIRT),
+    ...[[0.12, 0.17, -0.1], [-0.12, 0.17, -0.1], [0, 0.245, -0.02], [0.19, 0.08, 0.08], [-0.19, 0.08, 0.08], [0.08, 0.17, 0.18], [-0.08, 0.17, 0.18]].map(([x, y, z], i) =>
+      tag(ball(0.03, i % 2 === 0 ? "#fbf3ea" : "#ffd34f", [x, HEAD_HEIGHT + y, z]), HEAD),
+    ),
+  ];
+}
+
 const MODELS: Record<PersonKind, () => BufferGeometry[]> = {
   stroller: () => [torso(SHIRT_PROFILE, SHIRT), ...legs(TROUSERS, 0.088), ...arm(-1), ...arm(1), ...head(), ...shortHair()],
 
@@ -259,6 +354,10 @@ const MODELS: Record<PersonKind, () => BufferGeometry[]> = {
   waffleEater: () => [...eater(waffle()), ...cap()],
   iceCreamEater: () => [...eater(iceCream()), ...cap()],
   friesEater: () => [...eater(fries()), ...cap()],
+  cheeseEater: () => [...eater(cheese()), ...cap()],
+
+  highlander: () => [...waistcoat(), ...woollenLegs(), ...whiteArms(), ...head(), ...shortHair(), ...highlandHat()],
+  highlandWoman: () => [...highlandDress(), ...legs(SKIN, 0.065), ...whiteArms(), ...head()],
 
   cornSeller: () => [
     torso(SHIRT_PROFILE, SHIRT),
