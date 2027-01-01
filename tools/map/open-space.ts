@@ -212,34 +212,38 @@ export function findGround(heights: Grid, isOpen: (index: number) => boolean): G
 }
 
 /** Planes that follow a slope: metres between their middles, and from there to the heights that they are fitted to. */
-const PLANES = { step: 4, reach: 11, passes: 12, fewest: 20 };
+const PLANES = { step: 4, reach: 11, passes: 10, fewest: 8 };
 /** Only the lowest height in every square with sides this long is looked at. */
-const SAMPLE = 1;
+const SAMPLE = 2;
 /** Metres above and below a plane from which on heights hardly count; what stands on the ground is always above. */
 const DOUBT = { above: 0.15, below: 0.5 };
 
 /** Height and slopes of the plane that lies below most of the samples, seen from a place among them. */
-function fitPlane(samples: readonly [x: number, y: number, z: number][]): [height: number, alongX: number, alongZ: number] {
+function fitPlane(xs: number[], ys: number[], zs: number[]): [height: number, alongX: number, alongZ: number] {
   let plane: [number, number, number] = [0, 0, 0];
+  const nears = xs.map((x, i) => Math.exp(-(x * x + zs[i] * zs[i]) / (PLANES.reach / 2) ** 2 / 2));
 
   for (let pass = 0; pass < PLANES.passes; pass++) {
     // Begins with rather tolerant doubts, or the first plane would decide everything.
     const patience = Math.max(1, 8 * 0.6 ** pass);
-    const sums = new Float64Array(9);
+    let [n, x, z, xx, xz, zz, y, xy, zy] = [0, 0, 0, 0, 0, 0, 0, 0, 0];
 
-    for (const [x, y, z] of samples) {
-      const miss = y - plane[0] - plane[1] * x - plane[2] * z;
+    for (let i = 0; i < xs.length; i++) {
+      const miss = ys[i] - plane[0] - plane[1] * xs[i] - plane[2] * zs[i];
       const doubt = miss / ((miss > 0 ? DOUBT.above : DOUBT.below) * patience);
-      const near = Math.exp(-(x * x + z * z) / (PLANES.reach / 2) ** 2 / 2);
-      const weight = near * (pass === 0 ? 1 : 1 / (1 + doubt * doubt));
-      const terms = [1, x, z, x * x, x * z, z * z, y, x * y, z * y];
-
-      for (const [i, term] of terms.entries()) {
-        sums[i] += term * weight;
-      }
+      const weight = nears[i] * (pass === 0 ? 1 : 1 / (1 + doubt * doubt));
+      const [alongX, alongZ] = [xs[i] * weight, zs[i] * weight];
+      n += weight;
+      x += alongX;
+      z += alongZ;
+      xx += alongX * xs[i];
+      xz += alongX * zs[i];
+      zz += alongZ * zs[i];
+      y += ys[i] * weight;
+      xy += alongX * ys[i];
+      zy += alongZ * ys[i];
     }
 
-    const [n, x, z, xx, xz, zz, y, xy, zy] = sums;
     // Keeps planes flat in the direction in which there are no samples.
     const [a, b] = [xx + n * 0.05, zz + n * 0.05];
     const det = n * (a * b - xz * xz) - x * (x * b - xz * z) + z * (x * xz - a * z);
@@ -277,20 +281,22 @@ function findSlopes(heights: Grid, isOpen: (index: number) => boolean): Grid {
     const middle = lowest.indexAt(x, z);
     const column = middle % lowest.width;
     const row = Math.floor(middle / lowest.width);
-    const samples: [number, number, number][] = [];
+    const [xs, ys, zs]: number[][] = [[], [], []];
 
     for (let r = Math.max(0, row - reach); r <= Math.min(lowest.height - 1, row + reach); r++) {
       for (let c = Math.max(0, column - reach); c <= Math.min(lowest.width - 1, column + reach); c++) {
         const value = lowest.data[r * lowest.width + c];
 
         if (Number.isFinite(value)) {
-          samples.push([lowest.x(c) - x, value, lowest.z(r) - z]);
+          xs.push(lowest.x(c) - x);
+          ys.push(value);
+          zs.push(lowest.z(r) - z);
         }
       }
     }
 
-    if (samples.length >= PLANES.fewest) {
-      for (const [i, value] of fitPlane(samples).entries()) {
+    if (xs.length >= PLANES.fewest) {
+      for (const [i, value] of fitPlane(xs, ys, zs).entries()) {
         planes[i].data[node] = value;
       }
     }
