@@ -3,7 +3,8 @@
 A 3D browser game in which you are a pigeon in the real Main Market Square of Kraków: you fly between the towers, land
 on Mickiewicz's head, steal pretzels and drop what pigeons drop on tourists. A second map is the pier and the beach of
 Sopot, where you are a herring gull that rides the waves on a surfboard and has to watch out for sharks. It opens after a
-round of three minutes with 3000 points in Kraków.
+round of three minutes with 3000 points in Kraków. As many points in Sopot open the third one: Zakopane below the Tatra
+mountains, where a raven steals smoked cheese.
 
 **[Play it here](https://bwalczyk1.github.io/pigeon-simulator/)**, on a computer or a phone. The game itself is in Polish.
 
@@ -75,6 +76,21 @@ go up and down with the same waves that can be seen. The long wooden pier is a m
 block, because a gull wants to fly below it.
 
 ![The gull above the pier of Sopot, with the marina at its end](docs/images/sopot.jpg)
+
+### The raven and the mountains
+
+The third map goes up and down: between the street Krupówki and the top of Gubałówka lie 300 metres. A raven flies there,
+larger than the gull and more agile. It steals smoked cheese at the wooden booths of the highlanders, rises in the wind
+that meets the slope, and can ride up on the roof of the funicular, whose two cars pass each other halfway.
+
+On a slope the ground cannot be told from what stands on it by its height. The scripts look for even surfaces instead and
+follow every road from its middle as far as there is no jump, which leads across bridges and along terraces, but not onto
+parked cars. Each tile measures its heights from its own middle, because the numbers in its files reach only 128 metres.
+
+The scan ends after some hundred metres, but from the top one sees half of the Tatra mountains. They are made up by the
+scripts: ridges and valleys lie where they really are and are as high as they really are, and the slopes between them are
+found by letting every point become the average of its neighbours. Giewont, which looks like a sleeping knight, has a finer
+shape of its own. Houses and forests around the tiles come from OpenStreetMap.
 
 ### The life around it
 
@@ -150,18 +166,20 @@ npm install
 npm run setup       # unpacks the Khronos texture tools into tools/bin
 npm run map:build krakow-rynek   # downloads the source data and builds the map; can be interrupted
 npm run map:build sopot-molo     # the same for the second map
+npm run map:build zakopane       # and for the third one, about 1 GB to download
 npm run dev
 ```
 
 `npm test` runs the unit tests, and [docs/verification.md](docs/verification.md) describes the checks in the browser.
-While `npm run dev` runs, `?map=sopot-molo&unlocked` at the end of the address opens Sopot without any points.
+While `npm run dev` runs, `?map=sopot-molo&unlocked` or `?map=zakopane&unlocked` at the end of the address opens the other
+maps without any points.
 
 ## Data
 
 The city model is the 3D mesh published by the Head Office of Geodesy and Cartography (GUGiK) at
-[geoportal.gov.pl](https://www.geoportal.gov.pl/pl/dane/3d-mesh/), captured on 3 October 2021 (Kraków) and 14 May 2024
-(Sopot) and processed by this project.
+[geoportal.gov.pl](https://www.geoportal.gov.pl/pl/dane/3d-mesh/), captured on 3 October 2021 (Kraków), 14 May 2024
+(Sopot) and 8 August 2025 (Zakopane) and processed by this project.
 
-Outlines of squares, streets and buildings, the coastline and the positions of lamps, benches, trees and bins come from
+Outlines of squares, streets, buildings and forests, the coastline, the track of the funicular and the positions of lamps, benches, trees and bins come from
 [OpenStreetMap](https://www.openstreetmap.org/copyright), © OpenStreetMap contributors, available under the Open
 Database License.
