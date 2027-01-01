@@ -164,6 +164,7 @@ export function findStreets(
       ((STREETS.test(tags.highway) && tags.area === "yes") ||
         tags.place === "square" ||
         tags.amenity === "parking" ||
+        tags.amenity === "marketplace" ||
         tags.natural === "beach"),
   );
 
