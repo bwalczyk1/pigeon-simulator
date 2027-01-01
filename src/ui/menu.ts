@@ -7,14 +7,14 @@ import type { Settings, SettingValues } from "../settings.ts";
 import { button, element } from "./elements.ts";
 import { BIRDS, plural, stopwatch } from "./texts.ts";
 
-const keyboard = ({ name, of }: (typeof BIRDS)["gull"]): [string, string][] => [
+const keyboard = ({ name, of, hurry }: (typeof BIRDS)["gull"]): [string, string][] => [
   ["Mysz / ← → ↑ ↓", "kierunek lotu i patrzenia"],
   ["W / lewy przycisk", "machanie skrzydłami, na ziemi chodzenie"],
   ["Spacja / klik", "start z ziemi"],
   ["Q / prawy przycisk", "bomba"],
   ["S", "hamowanie i lądowanie"],
   ["Żółty okrąg", `stań w nim, a ${name} naje się bez klawiszy`],
-  ["Shift", "nurkowanie, na ziemi bieg"],
+  ["Shift", `nurkowanie, ${hurry}`],
   ["A / D", "skręt"],
   ["V", `widok z oczu ${of}`],
   ["F", "tryb fotograficzny"],

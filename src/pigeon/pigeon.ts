@@ -148,7 +148,7 @@ export class Pigeon {
         speed: riding || swimming ? 0 : body.speed,
         pitch: body.pitch,
         pecking: this.pecking,
-        swimming: swimming ? Math.min(1, body.speed / SWIMMING.speed) : null,
+        swimming: swimming ? Math.min(1, body.speed / SWIMMING.rush) : null,
         skating: riding ? this.skating : null,
       },
       dt,

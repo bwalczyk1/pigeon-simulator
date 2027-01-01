@@ -107,19 +107,19 @@ describe("a gull in the sea", () => {
     }
   };
 
-  it("sits on the water, paddles slowly to the beach and walks ashore", () => {
+  it("sits on the water, paddles to the beach and walks ashore", () => {
     const { body } = createSea();
-    body.place(new Vector3(9, 2, 400), 0);
+    body.place(new Vector3(18, 2, 400), 0);
     steps(body, 3, { brake: true });
     expect(body.mode).toBe("swimming");
     expect(body.position.y).toBeGreaterThan(LEVEL);
     expect(body.position.y).toBeLessThan(LEVEL + body.radius + SWELL.height);
 
     const from = body.position.x;
-    steps(body, 4, { aimYaw: Math.PI / 2, walkForward: 1, run: true });
+    steps(body, 4, { aimYaw: Math.PI / 2, walkForward: 1 });
     expect(body.mode).toBe("swimming");
-    expect(from - body.position.x).toBeGreaterThan(1.5);
-    expect(from - body.position.x).toBeLessThan(4);
+    expect(from - body.position.x).toBeGreaterThan(5);
+    expect(from - body.position.x).toBeLessThan(8);
 
     steps(body, 14, { aimYaw: Math.PI / 2, walkForward: 1 });
     expect(body.mode).toBe("grounded");
@@ -128,6 +128,21 @@ describe("a gull in the sea", () => {
     // And back into the water.
     steps(body, 9, { aimYaw: -Math.PI / 2, walkForward: 1, run: true });
     expect(body.mode).toBe("swimming");
+  });
+
+  it("swims faster in a hurry, but never as fast as a shark", () => {
+    const [calm, hurried] = [false, true].map((run) => {
+      const { body } = createSea();
+      body.place(new Vector3(200, 1, 400), 0);
+      steps(body, 3, { brake: true });
+      steps(body, 3, { walkForward: 1, run });
+
+      return Math.hypot(body.velocity.x, body.velocity.z);
+    });
+
+    expect(calm).toBeGreaterThan(1.7);
+    expect(hurried).toBeGreaterThan(calm * 1.5);
+    expect(hurried).toBeLessThan(4.4);
   });
 
   it("takes off from the water", () => {

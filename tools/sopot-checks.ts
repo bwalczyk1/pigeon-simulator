@@ -79,7 +79,11 @@ export const SOPOT_CHECKS: Record<string, (layout: PropLayout) => string | Promi
     const from = body.position.x;
     sail(3, "KeyW");
     const swum = from - body.position.x;
-    expect(swum > 1 && swum < 4, `swam ${swum.toFixed(1)} m in 3 s`);
+    expect(swum > 3.5 && swum < 7, `swam ${swum.toFixed(1)} m in 3 s`);
+    const between = body.position.x;
+    sail(1.5, "KeyW", "ShiftLeft");
+    const hurried = between - body.position.x;
+    expect(hurried / 1.5 > (swum / 3) * 1.2, `only ${(hurried / 1.5).toFixed(1)} m/s in a hurry`);
 
     for (let i = 0; i < 40 && body.mode === "swimming"; i++) {
       sail(1, "KeyW");
@@ -87,7 +91,7 @@ export const SOPOT_CHECKS: Record<string, (layout: PropLayout) => string | Promi
 
     expect(body.mode === "grounded", `${body.mode} at the beach`);
 
-    return `swam ${(swum / 3).toFixed(1)} m/s and walked ashore`;
+    return `swam ${(swum / 3).toFixed(1)} m/s, ${(hurried / 1.5).toFixed(1)} m/s in a hurry, and walked ashore`;
   },
 
   "9b the wind above the beach carries the gull"() {

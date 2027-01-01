@@ -8,9 +8,9 @@ import type { LocalWords } from "../maps/map-plan.ts";
 import type { Species } from "../pigeon/species.ts";
 
 /** How the player's bird is called. */
-export const BIRDS: Record<Species["id"], { name: string; Name: string; of: string; between: string; shout: string }> = {
-  pigeon: { name: "gołąb", Name: "Gołąb", of: "gołębia", between: "gołębiami", shout: "Gołębie!!!" },
-  gull: { name: "mewa", Name: "Mewa", of: "mewy", between: "mewami", shout: "Mewy!!!" },
+export const BIRDS: Record<Species["id"], { name: string; Name: string; of: string; between: string; hurry: string; shout: string }> = {
+  pigeon: { name: "gołąb", Name: "Gołąb", of: "gołębia", between: "gołębiami", hurry: "na ziemi bieg", shout: "Gołębie!!!" },
+  gull: { name: "mewa", Name: "Mewa", of: "mewy", between: "mewami", hurry: "na ziemi bieg, na wodzie szybsze pływanie", shout: "Mewy!!!" },
 };
 
 const HIT_LABELS: Record<Target, string[]> = {

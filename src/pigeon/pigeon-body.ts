@@ -43,8 +43,8 @@ export type Wind = (position: Vector3) => number;
 /** Seconds without control after being knocked out of the air, in which the pigeon rolls over once. */
 const LIMP_TIME = 0.9;
 
-/** A bird on the water sinks in this far, compared with its radius, and cannot paddle fast. */
-export const SWIMMING = { draught: 0.62, speed: 0.75, acceleration: 1.6, turnRate: 3.2 };
+/** A bird on the water sinks in this far, compared with its radius, and paddles this fast, usually and in a hurry. */
+export const SWIMMING = { draught: 0.62, speed: 1.9, rush: 3.2, acceleration: 2.2, turnRate: 3.2 };
 
 /** "held" in somebody's hands and "riding" on a skateboard, which decide where the pigeon is. */
 export type PigeonMode = "flying" | "grounded" | "swimming" | "held" | "riding";
@@ -457,7 +457,7 @@ export class PigeonBody {
     this.followGround(dt);
   }
 
-  /** Paddles slowly, up and down with the waves, until there is sand below the feet. */
+  /** Paddles up and down with the waves until there is sand below the feet. */
   private swim(controls: PigeonControls, dt: number): void {
     const { radius, ground } = this.tuning;
     const { position, velocity } = this;
@@ -468,7 +468,7 @@ export class PigeonBody {
       return;
     }
 
-    const wanted = this.wayOf(controls).multiplyScalar(SWIMMING.speed);
+    const wanted = this.wayOf(controls).multiplyScalar(controls.run ? SWIMMING.rush : SWIMMING.speed);
     velocity.setY(0).lerp(wanted, 1 - Math.exp(-SWIMMING.acceleration * dt));
 
     if (wanted.lengthSq() > 0.01) {
