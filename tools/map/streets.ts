@@ -3,7 +3,7 @@ import { join } from "node:path";
 import type { MapConfig } from "../../maps/map-config.ts";
 import { SUN_DIRECTION } from "../../src/world/sun.ts";
 import type { ShoreInfo } from "../../src/world/tile-format.ts";
-import { cornersOf, findCars, type FoundCar, paintCar } from "./cars.ts";
+import { cornersOf, findCars, type FoundCar, overlaps, paintCar, type PaintedCar } from "./cars.ts";
 import { blur, Grid } from "./grid.ts";
 import {
   type Bounds,
@@ -13,13 +13,14 @@ import {
   distanceToMarked,
   FIELD_STEP,
   findGround,
+  findSlopingGround,
   type OpenSpace,
   saveField,
   saveOpenSpace,
   workDirectory,
 } from "./open-space.ts";
 import { isInside, loadOsm, middle, type OsmObject, type Point } from "./osm.ts";
-import { findStreetProps, type StreetLayout } from "./props.ts";
+import { findStreetProps, joinLayouts, type StreetLayout } from "./props.ts";
 import { clearedBy, findSea, findWaterline, isOnPier, type Sea, showsGround, slopeIntoSea } from "./sea.ts";
 import { sheetBounds, tileBounds, tileKey } from "./sheets.ts";
 
@@ -51,6 +52,37 @@ export function mapBounds(config: MapConfig): Bounds {
     maxX: Math.max(...tiles.map(({ maxX }) => maxX)),
     minZ: Math.min(...tiles.map(({ minZ }) => minZ)),
     maxZ: Math.max(...tiles.map(({ maxZ }) => maxZ)),
+  };
+}
+
+/** A part of the map whose streets are cleaned together. */
+export interface District {
+  /** The names of its files begin with this. */
+  name: string;
+  bounds: Bounds;
+  /** What belongs to it; the rest is there only for the surroundings. */
+  core: Bounds;
+}
+
+function wholeMap(config: MapConfig): District {
+  const bounds = mapBounds(config);
+
+  return { name: "", bounds, core: bounds };
+}
+
+/** The whole map, unless every sheet is cleaned on its own. */
+export function districtOf(config: MapConfig, key: string): District {
+  if (!config.slopes) {
+    return wholeMap(config);
+  }
+
+  const core = tileBounds(config, key);
+  const { margin } = config.slopes;
+
+  return {
+    name: `${key}.`,
+    bounds: { minX: core.minX - margin, maxX: core.maxX + margin, minZ: core.minZ - margin, maxZ: core.maxZ + margin },
+    core,
   };
 }
 
@@ -97,7 +129,7 @@ function findFixtures(heights: Grid, isOpen: (index: number) => boolean): Uint8A
 
 /**
  * Finds all streets and beaches of the map with everything that stands on them. `square` is cleaned separately, and
- * whatever lies within the outlines of `keep` stays as scanned.
+ * whatever lies within the outlines of `keep` stays as scanned. `isSteep` tells that the streets go up and down.
  */
 export function findStreets(
   osm: OsmObject[],
@@ -105,8 +137,10 @@ export function findStreets(
   square: OpenSpace | null,
   keep: Point[][] = [],
   sea: Sea | null = null,
+  isSteep = false,
 ): { space: OpenSpace; clutter: Clutter } {
   const shape = view.low;
+  const groundOf = isSteep ? findSlopingGround : findGround;
   const lines = osm.filter(({ tags, points }) => STREETS.test(tags.highway) && tags.area !== "yes" && points.length > 1);
 
   const places = osm.filter(
@@ -149,7 +183,7 @@ export function findStreets(
   });
 
   const isGround = (i: number, margin: number) => inside.data[i] > margin && (!sea || showsGround(sea, i));
-  const roughGround = findGround(view.low, (i) => isGround(i, 0.4));
+  const roughGround = groundOf(view.low, (i) => isGround(i, 0.4));
   const heights = view.high.map((height, i) => (Number.isFinite(height) ? height - roughGround.data[i] : 0));
   const tall = distanceToMarked(shape, (i) => inside.data[i] > 0 && heights.data[i] > TALL, NOTHING_NEAR);
   const fixtures = findFixtures(heights, (i) => inside.data[i] > 0 && tall.data[i] > MARGIN);
@@ -161,7 +195,7 @@ export function findStreets(
     return near < NOTHING_NEAR ? Math.min(distance, near - MARGIN) : distance;
   });
 
-  let ground = findGround(view.low, (i) => isGround(i, 0.3));
+  let ground = groundOf(view.low, (i) => isGround(i, 0.3));
 
   if (sea) {
     ground = slopeIntoSea(ground, sea);
@@ -184,13 +218,19 @@ export function findStreets(
 }
 
 /** Puts the reduced sheets of reduce-sheet.ts together. */
-async function loadCityView(config: MapConfig): Promise<CityView> {
-  const low = Grid.covering(mapBounds(config), FIELD_STEP);
+async function loadCityView(config: MapConfig, bounds: Bounds): Promise<CityView> {
+  const low = Grid.covering(bounds, FIELD_STEP);
   low.data.fill(Infinity);
   const high = low.map(() => -Infinity);
   const colors = new Float32Array(low.data.length * 3);
 
-  for (const sheet of config.sheets) {
+  const near = config.sheets.filter((sheet) => {
+    const { minX, maxX, minZ, maxZ } = sheetBounds(config, sheet);
+
+    return maxX > bounds.minX && minX < bounds.maxX && maxZ > bounds.minZ && minZ < bounds.maxZ;
+  });
+
+  for (const sheet of near) {
     const key = tileKey(sheet);
     const part = Grid.covering(sheetBounds(config, sheet), FIELD_STEP);
 
@@ -292,24 +332,65 @@ function isShaded(high: Grid, x: number, y: number, z: number): boolean {
 /** Green cars are rare in Kraków, bushes of the size of a car are not. */
 const isBush = ([r, g, b]: [number, number, number]) => g > r * 1.04 && g > b * 1.04;
 
-/** Cleans the streets of the whole map and its beaches. Every sheet has to be reduced before. */
+const foundFile = (config: MapConfig, key: string) => join(workDirectory(config, "streets"), `${key}.found.json`);
+
+/** Cleans the streets of one sheet, where that does not happen for the whole map at once. */
+export async function cleanSheet(config: MapConfig, sheet: string): Promise<void> {
+  const key = tileKey(sheet);
+  const found = await cleanDistrict(config, await loadOsm(config), null, districtOf(config, key));
+  await writeFile(foundFile(config, key), JSON.stringify(found));
+}
+
+/** What was found on all sheets by cleanSheet. */
+async function joinSheets(config: MapConfig): Promise<CleanDistrict> {
+  const cars: PaintedCar[] = [];
+  const layouts: StreetLayout[] = [];
+
+  for (const sheet of config.sheets) {
+    const found = JSON.parse(await readFile(foundFile(config, tileKey(sheet)), "utf8")) as CleanDistrict;
+    // Neighbours see a car on their border slightly differently.
+    const isNew = found.cars.map((own) => cars.every((car) => !overlaps(car, own)));
+    layouts.push({ ...found.layout, cars: found.layout.cars.filter((_, i) => isNew[i]) });
+    cars.push(...found.cars.filter((_, i) => isNew[i]));
+  }
+
+  return { layout: joinLayouts(layouts), cars, shore: undefined };
+}
+
+/** Cleans the streets of the whole map and its beaches. Every sheet has to be reduced before, and on slopes cleaned as well. */
 export async function buildStreets(
   config: MapConfig,
   square: OpenSpace | null,
 ): Promise<{ layout: StreetLayout; shore: ShoreInfo | undefined }> {
-  const osm = await loadOsm(config);
-  const view = await loadCityView(config);
+  const { layout, cars, shore } = config.slopes
+    ? await joinSheets(config)
+    : await cleanDistrict(config, await loadOsm(config), square, wholeMap(config));
+
+  await writeFile(join(workDirectory(config, "streets"), "cars.json"), JSON.stringify(cars));
+
+  return { layout, shore };
+}
+
+interface CleanDistrict {
+  layout: StreetLayout;
+  /** As long as the cars of the layout. */
+  cars: PaintedCar[];
+  shore: ShoreInfo | undefined;
+}
+
+async function cleanDistrict(config: MapConfig, osm: OsmObject[], square: OpenSpace | null, { name, bounds, core }: District): Promise<CleanDistrict> {
+  const view = await loadCityView(config, bounds);
   const sea = config.sea ? findSea(view.low, osm, config.sea) : null;
-  const { space, clutter } = findStreets(osm, view, square, config.square?.keep, sea);
+  const { space, clutter } = findStreets(osm, view, square, config.square?.keep, sea, config.slopes !== undefined);
   const directory = workDirectory(config, "streets");
-  await saveOpenSpace(config, "streets", space);
+  await saveOpenSpace(config, "streets", space, name);
 
   if (sea) {
     await saveField(config, "streets", "offshore", sea.offshore);
     await saveField(config, "streets", "waterline", findWaterline(view.high, view.colors, sea));
   }
 
-  await writeFile(join(directory, "clutter.f32"), new Uint8Array(clutter.heights.data.buffer));
+  await writeFile(join(directory, `${name}clutter.f32`), new Uint8Array(clutter.heights.data.buffer));
 
   // A car a little inside of a wall was in fact something leaning against it.
   const isFree = (car: FoundCar) => cornersOf(car).every(([x, z]) => space.inside.sample(x, z) > -WALL_TOLERANCE);
@@ -317,7 +398,7 @@ export async function buildStreets(
   const carFree = [...(config.carFree ?? []), ...osm.filter(({ tags }) => tags.natural === "beach").map(({ points }) => points)];
   const mayPark = ({ x, z }: FoundCar) => !carFree.some((outline) => isInside([x, z], outline));
 
-  const cars = findCars(clutter.heights, streetFinder(osm, config.carsAmongPedestrians)).filter((car) => isFree(car) && mayPark(car)).flatMap((car) => {
+  const all = findCars(clutter.heights, streetFinder(osm, config.carsAmongPedestrians)).filter((car) => isFree(car) && mayPark(car)).flatMap((car) => {
     const cell = view.high.indexAt(car.x, car.z);
     const color = [0, 1, 2].map((channel) => view.colors[cell * 3 + channel]) as [number, number, number];
 
@@ -328,11 +409,15 @@ export async function buildStreets(
     return paintCar(car, color, isShaded(view.high, car.x, space.ground.sample(car.x, car.z) + car.height + 0.3, car.z));
   });
 
-  await writeFile(join(directory, "cars.json"), JSON.stringify(cars));
-
   // Whatever stands on a pier belongs to the model of the pier.
   const onLand = sea ? osm.filter(({ points }) => !isOnPier(sea, middle(points))) : osm;
-  const layout = findStreetProps(onLand, space, clutter, cars);
+  const layout = findStreetProps(onLand, space, clutter, all);
+  const isOwn = ({ x, z }: { x: number; z: number }) => x >= core.minX && x < core.maxX && z >= core.minZ && z < core.maxZ;
+  const cars = layout.cars.filter((_, i) => isOwn(all[i]));
 
-  return { layout, shore: sea?.shore };
+  for (const kind of Object.keys(layout) as (keyof StreetLayout)[]) {
+    Object.assign(layout, { [kind]: layout[kind].filter(isOwn) });
+  }
+
+  return { layout: { ...layout, cars }, cars: all.filter(isOwn), shore: sea?.shore };
 }

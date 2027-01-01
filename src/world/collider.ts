@@ -319,7 +319,7 @@ export class Collider {
 
     await Promise.all(
       byDistance.map(async (tile) => {
-        this.addSerialized(await pool.loadCollision(tile.collision), new Vector3(tile.center.x, 0, tile.center.z));
+        this.addSerialized(await pool.loadCollision(tile.collision), new Vector3(tile.center.x, tile.center.y ?? 0, tile.center.z));
         onTile(++done);
       }),
     );

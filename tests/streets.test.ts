@@ -110,6 +110,17 @@ describe("findStreets", () => {
     expect(clutter.heights.sample(30, 30)).toBeCloseTo(2.8, 1);
     expect(space.inside.sample(8, 32)).toBeLessThan(0);
   });
+
+  it("finds the ground of a steep street up to its upper end", () => {
+    const climb = heights.map((height, i) => height + area.x(i % area.width) * 0.3);
+    const steep = findStreets(osm, { ...view, low: climb, high: climb }, null, [], null, true);
+
+    for (const [x, z] of [[2, 20], [12, 18], [30, 30], [38.5, 22]]) {
+      expect(steep.space.ground.sample(x, z)).toBeCloseTo(x * 0.3, 0.7);
+    }
+
+    expect(steep.clutter.heights.sample(12, 18)).toBeCloseTo(1.5, 0.7);
+  });
 });
 
 describe("paintCar", () => {
@@ -216,6 +227,18 @@ describe("flattenWalls", () => {
   it("removes the noise from walls and roofs", () => {
     expect(roughness(scan(0.08))).toBeGreaterThan(0.07);
     expect(roughness(flattenWalls(scan(0.08)))).toBeLessThan(0.02);
+  });
+
+  it("leaves the border of a sheet alone if its neighbour has the same points", () => {
+    const mesh = scan(0.08);
+    const flat = flattenWalls(mesh, true);
+    const last = mesh.positions.length / 3 - 1;
+
+    for (const point of [0, 12, 25 * 10, last]) {
+      expect(flat.positions.slice(point * 3, point * 3 + 3)).toEqual(mesh.positions.slice(point * 3, point * 3 + 3));
+    }
+
+    expect(flat.positions[(25 * 10 + 12) * 3 + 2]).not.toBe(mesh.positions[(25 * 10 + 12) * 3 + 2]);
   });
 
   it("keeps ornaments that stand out", () => {

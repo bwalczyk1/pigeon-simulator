@@ -71,6 +71,12 @@ describe("weld", () => {
     expect(mesh.positions[0]).toBe(-100);
     expect(mesh.positions[2]).toBe(50);
   });
+
+  it("measures heights from the middle of a tile in the mountains", () => {
+    const [flat, high] = [CENTER, { ...CENTER, y: 288 }].map((center) => weld(bumpyGrid(2), center));
+
+    expect(high.positions[1]).toBeCloseTo(flat.positions[1] - 288, 4);
+  });
 });
 
 describe("simplify", () => {

@@ -24,6 +24,16 @@ export interface MapConfig {
   /** Outlines within which nothing is a parked car, although hedges and walls there have the size of one. */
   carFree?: [x: number, z: number][][];
   detail: DetailConfig;
+  slopes?: SlopesConfig;
+}
+
+/**
+ * For a map in the mountains, whose streets go up and down. Each sheet is cleaned on its own instead of the whole map at
+ * once, which would need too much memory.
+ */
+export interface SlopesConfig {
+  /** Metres around a sheet that are looked at as well, so that the streets of neighbours fit together. */
+  margin: number;
 }
 
 /** How far triangles are joined: down to a share of them, unless that would move the surface by more metres than allowed. */

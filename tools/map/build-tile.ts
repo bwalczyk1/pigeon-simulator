@@ -4,7 +4,7 @@ import sharp from "sharp";
 import type { MapConfig } from "../../maps/map-config.ts";
 import { mapNamed } from "../../maps/maps.ts";
 import { SUN_DIRECTION } from "../../src/world/sun.ts";
-import type { ClearedTile, TexturedLevel, TileInfo } from "../../src/world/tile-format.ts";
+import { type ClearedTile, POSITION_STEP, type TexturedLevel, type TileCenter, type TileInfo } from "../../src/world/tile-format.ts";
 import { cornersOf, type FoundCar } from "./cars.ts";
 import { cutMesh } from "./cut.ts";
 import { flattenWalls } from "./flatten.ts";
@@ -27,7 +27,7 @@ import { cleanPhoto, drawShadow, hull } from "./photo.ts";
 import { cutWater, DEEPEST } from "./sea.ts";
 import { loadSheet, outputDirectory, sheetTextures, tileBounds, tileCenter, tileKey, unpackSheet } from "./sheets.ts";
 import { buildSurface, SURFACE_ERROR } from "./square.ts";
-import { mapBounds } from "./streets.ts";
+import { type District, districtOf } from "./streets.ts";
 import { encode, photographFiles } from "./textures.ts";
 import { renderTopView } from "./top-view.ts";
 import { sampleVertexColors } from "./vertex-colors.ts";
@@ -63,9 +63,32 @@ function carShadow(car: FoundCar): Point[] {
   ]);
 }
 
-async function buildStreet(config: MapConfig, key: string, target: string, map: OpenSpace): Promise<TileInfo["street"]> {
+/** Leaves some room below and above for what the game or a smooth surface adds. */
+const HIGHEST = 32767 * POSITION_STEP - 8;
+
+/** In the mountains heights do not fit into the numbers of a tile unless they are measured from the middle of the tile. */
+function middleOf(config: MapConfig, key: string, { positions, cornerPositions }: ObjMesh): TileCenter {
+  const center = tileCenter(config, key);
+  let lowest = Infinity;
+  let highest = -Infinity;
+
+  for (const point of cornerPositions) {
+    lowest = Math.min(lowest, positions[point * 3 + 1]);
+    highest = Math.max(highest, positions[point * 3 + 1]);
+  }
+
+  return Math.max(-lowest, highest) < HIGHEST ? center : { ...center, y: Math.round((lowest + highest) / 2) };
+}
+
+async function buildStreet(
+  config: MapConfig,
+  key: string,
+  center: TileCenter,
+  target: string,
+  map: OpenSpace,
+  district: District,
+): Promise<TileInfo["street"]> {
   const bounds = tileBounds(config, key);
-  const { x, z } = tileCenter(config, key);
 
   const around = {
     minX: bounds.minX - SURROUNDINGS,
@@ -76,7 +99,7 @@ async function buildStreet(config: MapConfig, key: string, target: string, map: 
 
   const space = { inside: map.inside.crop(around), ground: map.ground.crop(around) };
   const lowest = config.sea ? config.sea.level - DEEPEST : -Infinity;
-  const mesh = weld(buildSurface(bounds, space, lowest), { x, z });
+  const mesh = weld(buildSurface(bounds, space, lowest), center);
 
   if (mesh.indices.length === 0) {
     return null;
@@ -86,7 +109,7 @@ async function buildStreet(config: MapConfig, key: string, target: string, map: 
   await writeFile(join(target, "street.bin"), surface.bytes);
 
   const directory = workDirectory(config, "streets");
-  const { buffer, byteOffset, byteLength } = await readFile(join(directory, "clutter.f32"));
+  const { buffer, byteOffset, byteLength } = await readFile(join(directory, `${district.name}clutter.f32`));
   const heights = new Grid(map.inside, new Float32Array(buffer.slice(byteOffset, byteOffset + byteLength))).crop(around);
   const view = await renderTopView(config, bounds, STREET_TEXTURE_STEP);
   const photo = cleanPhoto(view, space, { heights, colors: new Float32Array() }, []);
@@ -114,7 +137,6 @@ async function buildStreet(config: MapConfig, key: string, target: string, map: 
 /** Converts one source sheet into all geometry files of a tile. Returns null when nothing is left of it. */
 export async function buildTile(config: MapConfig, sheet: string): Promise<TileInfo | ClearedTile | null> {
   const key = tileKey(sheet);
-  const center = tileCenter(config, key);
   const target = join(outputDirectory(config), key);
   await mkdir(target, { recursive: true });
 
@@ -126,13 +148,16 @@ export async function buildTile(config: MapConfig, sheet: string): Promise<TileI
 
   const textures = await sheetTextures(await unpackSheet(config, sheet));
   const textureFiles = new Map(textures.map(({ material, file }) => [material, file]));
-  const straight = flattenWalls(await loadSheet(config, sheet));
-  const streets = await loadOpenSpace(config, "streets", mapBounds(config));
+  const scan = await loadSheet(config, sheet);
+  const center = middleOf(config, key, scan);
+  const straight = flattenWalls(scan, config.slopes !== undefined);
+  const district = districtOf(config, key);
+  const streets = await loadOpenSpace(config, "streets", district.bounds, district.name);
   const { square, sea, detail } = config;
   const land = cutOpenSpaces(straight, square ? [await loadOpenSpace(config, "square", square.bounds), streets] : [streets]);
-  const field = (name: string) => loadField(config, "streets", name, mapBounds(config));
+  const field = (name: string) => loadField(config, "streets", name, district.bounds);
   const mesh = sea ? cutWater(land, await field("offshore"), await field("waterline"), sea.level) : land;
-  const street = await buildStreet(config, key, target, streets);
+  const street = await buildStreet(config, key, center, target, streets, district);
 
   if (mesh.cornerPositions.length === 0) {
     return street && { key, center, street };
@@ -171,11 +196,13 @@ export async function buildTile(config: MapConfig, sheet: string): Promise<TileI
     maxY = Math.max(maxY, bare.positions[point * 3 + 1]);
   }
 
+  const { y = 0 } = center;
+
   return {
     key,
     center,
-    minY,
-    maxY,
+    minY: minY + y,
+    maxY: maxY + y,
     textured,
     street,
     colored: await save("far.bin", encodeColored(bare.positions, colors, coloredIndices)),

@@ -184,7 +184,7 @@ export class TileStreamer {
     const mesh = new Mesh(geometry, material);
     mesh.name = info.key;
     mesh.scale.setScalar(POSITION_STEP);
-    mesh.position.set(info.center.x, 0, info.center.z);
+    mesh.position.set(info.center.x, info.center.y ?? 0, info.center.z);
     mesh.matrixAutoUpdate = false;
     mesh.updateMatrix();
 

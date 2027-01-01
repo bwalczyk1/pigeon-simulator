@@ -1,6 +1,6 @@
 import { gzipSync } from "node:zlib";
 import { MeshoptEncoder, MeshoptSimplifier } from "meshoptimizer";
-import { POSITION_STEP, POSITION_STRIDE, type PositionSteps, VERTEX_STRIDE } from "../../src/world/tile-format.ts";
+import { POSITION_STEP, POSITION_STRIDE, type PositionSteps, type TileCenter, VERTEX_STRIDE } from "../../src/world/tile-format.ts";
 import type { Simplification } from "../../maps/map-config.ts";
 import type { ObjMesh } from "./obj.ts";
 
@@ -28,12 +28,12 @@ export interface EncodedGeometry {
 }
 
 /** Shifts positions so that they are relative to the tile centre. */
-function tilePositions(mesh: ObjMesh, center: { x: number; z: number }): Float32Array {
+function tilePositions(mesh: ObjMesh, center: TileCenter): Float32Array {
   const positions = new Float32Array(mesh.positions.length);
 
   for (let i = 0; i < positions.length; i += 3) {
     positions[i] = mesh.positions[i] - center.x;
-    positions[i + 1] = mesh.positions[i + 1];
+    positions[i + 1] = mesh.positions[i + 1] - (center.y ?? 0);
     positions[i + 2] = mesh.positions[i + 2] - center.z;
   }
 
@@ -41,7 +41,7 @@ function tilePositions(mesh: ObjMesh, center: { x: number; z: number }): Float32
 }
 
 /** The source has a separate uv per corner; merges the corners that are in fact identical. */
-export function weld(mesh: ObjMesh, center: { x: number; z: number }): WeldedMesh {
+export function weld(mesh: ObjMesh, center: TileCenter): WeldedMesh {
   const source = tilePositions(mesh, center);
   const corners = mesh.cornerPositions.length;
   const indices = new Uint32Array(corners);
@@ -88,7 +88,7 @@ export function weld(mesh: ObjMesh, center: { x: number; z: number }): WeldedMes
 }
 
 /** The bare surface without texture seams, which simplifies much better. */
-export function surface(mesh: ObjMesh, center: { x: number; z: number }): PositionMesh {
+export function surface(mesh: ObjMesh, center: TileCenter): PositionMesh {
   return { positions: tilePositions(mesh, center), indices: mesh.cornerPositions };
 }
 

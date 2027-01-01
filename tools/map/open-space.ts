@@ -211,6 +211,119 @@ export function findGround(heights: Grid, isOpen: (index: number) => boolean): G
   return blur(bare, Math.round(0.75 / heights.step));
 }
 
+/** Planes that follow a slope: metres between their middles, and from there to the heights that they are fitted to. */
+const PLANES = { step: 4, reach: 11, passes: 12, fewest: 20 };
+/** Only the lowest height in every square with sides this long is looked at. */
+const SAMPLE = 1;
+/** Metres above and below a plane from which on heights hardly count; what stands on the ground is always above. */
+const DOUBT = { above: 0.15, below: 0.5 };
+
+/** Height and slopes of the plane that lies below most of the samples, seen from a place among them. */
+function fitPlane(samples: readonly [x: number, y: number, z: number][]): [height: number, alongX: number, alongZ: number] {
+  let plane: [number, number, number] = [0, 0, 0];
+
+  for (let pass = 0; pass < PLANES.passes; pass++) {
+    // Begins with rather tolerant doubts, or the first plane would decide everything.
+    const patience = Math.max(1, 8 * 0.6 ** pass);
+    const sums = new Float64Array(9);
+
+    for (const [x, y, z] of samples) {
+      const miss = y - plane[0] - plane[1] * x - plane[2] * z;
+      const doubt = miss / ((miss > 0 ? DOUBT.above : DOUBT.below) * patience);
+      const near = Math.exp(-(x * x + z * z) / (PLANES.reach / 2) ** 2 / 2);
+      const weight = near * (pass === 0 ? 1 : 1 / (1 + doubt * doubt));
+      const terms = [1, x, z, x * x, x * z, z * z, y, x * y, z * y];
+
+      for (const [i, term] of terms.entries()) {
+        sums[i] += term * weight;
+      }
+    }
+
+    const [n, x, z, xx, xz, zz, y, xy, zy] = sums;
+    // Keeps planes flat in the direction in which there are no samples.
+    const [a, b] = [xx + n * 0.05, zz + n * 0.05];
+    const det = n * (a * b - xz * xz) - x * (x * b - xz * z) + z * (x * xz - a * z);
+
+    plane = [
+      (y * (a * b - xz * xz) - x * (xy * b - xz * zy) + z * (xy * xz - a * zy)) / det,
+      (n * (xy * b - xz * zy) - y * (x * b - xz * z) + z * (x * zy - xy * z)) / det,
+      (n * (a * zy - xy * xz) - x * (x * zy - xy * z) + y * (x * xz - a * z)) / det,
+    ];
+  }
+
+  return plane;
+}
+
+/** Roughly the height of the ground, made of planes that blend into each other. */
+function findSlopes(heights: Grid, isOpen: (index: number) => boolean): Grid {
+  const { minX, minZ, step, width, height } = heights;
+  const bounds = { minX, maxX: minX + width * step, minZ, maxZ: minZ + height * step };
+  const lowest = Grid.covering(bounds, SAMPLE).map(() => Infinity);
+
+  for (const [i, value] of heights.data.entries()) {
+    if (isOpen(i)) {
+      const at = lowest.indexAt(heights.x(i % width), heights.z(Math.floor(i / width)));
+      lowest.data[at] = Math.min(lowest.data[at], value);
+    }
+  }
+
+  const nodes = Grid.covering(bounds, PLANES.step);
+  const reach = Math.ceil(PLANES.reach / SAMPLE);
+  const planes = [0, 1, 2].map(() => nodes.map(() => NaN));
+
+  for (let node = 0; node < nodes.data.length; node++) {
+    const x = nodes.x(node % nodes.width);
+    const z = nodes.z(Math.floor(node / nodes.width));
+    const middle = lowest.indexAt(x, z);
+    const column = middle % lowest.width;
+    const row = Math.floor(middle / lowest.width);
+    const samples: [number, number, number][] = [];
+
+    for (let r = Math.max(0, row - reach); r <= Math.min(lowest.height - 1, row + reach); r++) {
+      for (let c = Math.max(0, column - reach); c <= Math.min(lowest.width - 1, column + reach); c++) {
+        const value = lowest.data[r * lowest.width + c];
+
+        if (Number.isFinite(value)) {
+          samples.push([lowest.x(c) - x, value, lowest.z(r) - z]);
+        }
+      }
+    }
+
+    if (samples.length >= PLANES.fewest) {
+      for (const [i, value] of fitPlane(samples).entries()) {
+        planes[i].data[node] = value;
+      }
+    }
+  }
+
+  const [level, alongX, alongZ] = planes.map((values) => fillHoles(values, (i) => Number.isNaN(values.data[i])));
+
+  return heights.map((_, i) => {
+    const x = heights.x(i % width);
+    const z = heights.z(Math.floor(i / width));
+    const column = Math.max(0, Math.min(nodes.width - 2, Math.floor((x - minX) / PLANES.step - 0.5)));
+    const row = Math.max(0, Math.min(nodes.height - 2, Math.floor((z - minZ) / PLANES.step - 0.5)));
+    const u = Math.max(0, Math.min(1, (x - nodes.x(column)) / PLANES.step));
+    const v = Math.max(0, Math.min(1, (z - nodes.z(row)) / PLANES.step));
+    let sum = 0;
+
+    for (const [c, r, share] of [[0, 0, (1 - u) * (1 - v)], [1, 0, u * (1 - v)], [0, 1, (1 - u) * v], [1, 1, u * v]]) {
+      const node = (row + r) * nodes.width + column + c;
+      sum += share * (level.data[node] + alongX.data[node] * (x - nodes.x(column + c)) + alongZ.data[node] * (z - nodes.z(row + r)));
+    }
+
+    return sum;
+  });
+}
+
+/** The same on a slope, whose upper end would count as clutter unless all heights are measured from the slope. */
+export function findSlopingGround(heights: Grid, isOpen: (index: number) => boolean): Grid {
+  const slopes = findSlopes(heights, isOpen);
+  const level = findGround(heights.map((height, i) => height - slopes.data[i]), isOpen);
+
+  return level.map((height, i) => height + slopes.data[i]);
+}
+
 export function findOpenSpace(config: MapConfig, square: SquareConfig, osm: OsmObject[], view: TopView): OpenSpace {
   const shape = Grid.covering(square.bounds, FIELD_STEP);
   const byId = new Map(osm.map((object) => [object.id, object]));
@@ -308,12 +421,13 @@ export type SpaceName = "square" | "streets";
 
 export const workDirectory = (config: MapConfig, name: SpaceName) => join("data/work", config.id, name);
 
-export async function saveOpenSpace(config: MapConfig, name: SpaceName, space: OpenSpace): Promise<void> {
+/** `part` is the beginning of the names of its files, if the space is saved in parts. */
+export async function saveOpenSpace(config: MapConfig, name: SpaceName, space: OpenSpace, part = ""): Promise<void> {
   const directory = workDirectory(config, name);
   await mkdir(directory, { recursive: true });
 
   for (const field of ["inside", "ground"] as const) {
-    await saveField(config, name, field, space[field]);
+    await saveField(config, name, part + field, space[field]);
   }
 }
 
@@ -330,6 +444,6 @@ export async function loadField(config: MapConfig, name: SpaceName, field: strin
   return new Grid(Grid.covering(bounds, FIELD_STEP), data);
 }
 
-export async function loadOpenSpace(config: MapConfig, name: SpaceName, bounds: Bounds): Promise<OpenSpace> {
-  return { inside: await loadField(config, name, "inside", bounds), ground: await loadField(config, name, "ground", bounds) };
+export async function loadOpenSpace(config: MapConfig, name: SpaceName, bounds: Bounds, part = ""): Promise<OpenSpace> {
+  return { inside: await loadField(config, name, `${part}inside`, bounds), ground: await loadField(config, name, `${part}ground`, bounds) };
 }

@@ -3,7 +3,8 @@
  *
  * Positions are stored on one global grid, so neighbouring tiles and detail
  * levels round identically. Every tile is relative to its own centre, which is
- * a whole number of metres from the world origin.
+ * a whole number of metres from the world origin. The numbers reach 128 m in
+ * every direction.
  */
 export const POSITION_STEP = 1 / 256;
 
@@ -64,10 +65,16 @@ export interface TexturedLevel {
   groups: { start: number; count: number; texture: string[] }[];
 }
 
+/** Middle of a tile in world space; without `y` its heights are those of the world. */
+export interface TileCenter {
+  x: number;
+  y?: number;
+  z: number;
+}
+
 export interface TileInfo {
   key: string;
-  /** Tile centre in world space. */
-  center: { x: number; z: number };
+  center: TileCenter;
   minY: number;
   maxY: number;
   /** From the most detailed one down. */

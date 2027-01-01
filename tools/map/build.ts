@@ -30,6 +30,11 @@ async function buildMap(config: MapConfig, geometryOnly: boolean): Promise<void>
   await fetchSheets(config);
   const square = config.square && (await buildSquare(config, config.square));
   await forEachSheet(config, "top view", "tools/map/reduce-sheet.ts");
+
+  if (config.slopes) {
+    await forEachSheet(config, "streets", "tools/map/clean-sheet.ts");
+  }
+
   const { layout, shore } = await buildStreets(config, square?.space ?? null);
   await mkdir(outputDirectory(config), { recursive: true });
   const props = await writeProps(config, square?.props ?? null, layout);

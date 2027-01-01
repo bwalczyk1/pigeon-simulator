@@ -228,12 +228,30 @@ function solve([a, b, c, d, e, f]: number[], [x, y, z]: number[]): [number, numb
   ];
 }
 
+/** Marks the points of all edges that belong to one triangle only. */
+function findBorder(mesh: ObjMesh): Uint8Array {
+  const { count, neighbors } = analyse(mesh);
+  const border = new Uint8Array(mesh.positions.length / 3);
+
+  for (let side = 0; side < count * 3; side++) {
+    if (neighbors[side] < 0) {
+      const face = Math.floor(side / 3) * 3;
+      border[mesh.cornerPositions[side]] = 1;
+      border[mesh.cornerPositions[face + ((side + 1) % 3)]] = 1;
+    }
+  }
+
+  return border;
+}
+
 /**
  * Removes scanning noise from buildings: points of walls and roofs move onto the planes these are made of, and points
  * where planes meet move to the exact edge or corner. Anything further than TOLERANCE from a plane keeps its shape.
+ * `keepsBorder` leaves the border of the sheet alone, whose neighbour would move the same points elsewhere.
  */
-export function flattenWalls(mesh: ObjMesh): ObjMesh {
+export function flattenWalls(mesh: ObjMesh, keepsBorder = false): ObjMesh {
   const { planes, faces } = findPlanes(mesh);
+  const fixed = keepsBorder ? findBorder(mesh) : null;
   const points = mesh.positions.length / 3;
   const touching: (number[] | undefined)[] = new Array(points);
 
@@ -254,7 +272,7 @@ export function flattenWalls(mesh: ObjMesh): ObjMesh {
   for (let point = 0; point < points; point++) {
     const list = touching[point];
 
-    if (!list) {
+    if (!list || fixed?.[point]) {
       continue;
     }
 

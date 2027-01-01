@@ -5,10 +5,10 @@ import type { GeometryPool } from "./geometry-pool.ts";
 import { type MapTextures, textureSize } from "./map-textures.ts";
 import { createPavingMaterial, GRAINS, NO_SHADOWS, type PavingLook, STREET_SLAB } from "./paving-material.ts";
 import { NEXT_CHANCE } from "./retry.ts";
-import { type MapManifest, POSITION_STEP, type TileInfo } from "./tile-format.ts";
+import { type MapManifest, POSITION_STEP, type TileCenter, type TileInfo } from "./tile-format.ts";
 import { createTexturedGeometry } from "./tile-geometry.ts";
 
-type StreetTile = { center: { x: number; z: number }; street: NonNullable<TileInfo["street"]> };
+type StreetTile = { center: TileCenter; street: NonNullable<TileInfo["street"]> };
 
 /** Smooth surfaces of all streets, which replace the scanned ones with their melted cars and people. */
 export class Streets {
@@ -61,7 +61,7 @@ export class Streets {
     await Promise.all(
       this.tiles.map(async ({ center, street }) => {
         const data = await this.pool.loadCollision(street.surface, "surface");
-        collider.addSerialized(data, new Vector3(center.x, 0, center.z), "ground");
+        collider.addSerialized(data, new Vector3(center.x, center.y ?? 0, center.z), "ground");
       }),
     );
   }
@@ -87,7 +87,7 @@ export class Streets {
 
     const material = createPavingMaterial({ bounds, angle, slab: this.slab }, map, { value: NO_SHADOWS });
     const mesh = new Mesh(createTexturedGeometry(decoded), material);
-    mesh.position.set(center.x, 0, center.z);
+    mesh.position.set(center.x, center.y ?? 0, center.z);
     mesh.scale.setScalar(POSITION_STEP);
     mesh.updateMatrix();
     mesh.matrixAutoUpdate = false;

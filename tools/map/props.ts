@@ -204,6 +204,17 @@ export function findStreetProps(osm: OsmObject[], space: OpenSpace, clutter: Clu
   };
 }
 
+export function joinLayouts(layouts: StreetLayout[]): StreetLayout {
+  return {
+    cars: layouts.flatMap(({ cars }) => cars),
+    streetLamps: layouts.flatMap(({ streetLamps }) => streetLamps),
+    benches: layouts.flatMap(({ benches }) => benches),
+    bins: layouts.flatMap(({ bins }) => bins),
+    bollards: layouts.flatMap(({ bollards }) => bollards),
+    cafeUmbrellas: layouts.flatMap(({ cafeUmbrellas }) => cafeUmbrellas),
+  };
+}
+
 export function findProps(square: SquareConfig, osm: OsmObject[], space: OpenSpace, clutter: Clutter): PropLayout {
   const { isOpen, place, turned, select, points } = placer(osm, space);
 
