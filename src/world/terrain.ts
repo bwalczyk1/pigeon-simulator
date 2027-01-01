@@ -54,7 +54,7 @@ export class Terrain {
 
     for (const [i, patch] of patches.entries()) {
       const geometry = i === 0 ? createGround(patch, tiles, DIVE.belowTiles) : createGround(patch, patches.slice(0, i).map(areaOf), DIVE.belowPatch);
-      const mesh = new Mesh(geometry, createMapMaterial({ vertexColors: true }, { isFaceted: i > 0 }));
+      const mesh = new Mesh(geometry, createMapMaterial({ vertexColors: true }, { isFaceted: i > 0 && i < patches.length - 1 }));
       mesh.name = patch.file;
       mesh.matrixAutoUpdate = false;
       this.group.add(mesh);

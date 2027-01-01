@@ -45,9 +45,9 @@ export const zakopane: MapConfig = {
   },
 
   detail: {
-    textured: [{ share: 0, maxError: 0.03 }, { share: 0.2, maxError: 0.25 }],
-    colored: { share: 0.15, maxError: 0.5 },
-    collision: { share: 0, maxError: 0.08 },
+    textured: [{ share: 0, maxError: 0.04 }, { share: 0.15, maxError: 0.28 }],
+    colored: { share: 0.1, maxError: 0.6 },
+    collision: { share: 0, maxError: 0.12 },
   },
 
   // Meadows and forest on the slope and behind it, without the stations of the funicular and the market at the top.

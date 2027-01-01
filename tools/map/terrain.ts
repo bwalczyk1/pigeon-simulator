@@ -13,7 +13,7 @@ import { mapBounds } from "./streets.ts";
 
 /** Metres between the points of the ground close to the tiles and of the mountains, and how far the former reaches. */
 const NEAR = { step: 20, reach: 600 };
-const FAR = { step: 80 };
+const FAR = { step: 65 };
 const LANDMARK = { step: 24 };
 /** Rounds in which the ground between ridges and valleys finds its height, in every resolution from the coarsest up. */
 const ROUNDS = 400;
@@ -202,11 +202,11 @@ const between = (value: number, from: number, to: number) => Math.max(0, Math.mi
 function coverAt(x: number, z: number, height: number, slope: number, woods: number): number[] {
   const shade = noise(x / 31, z / 27);
   const pick = (colors: number[][]) => mix(colors[0], colors[1], shade);
-  const ragged = (noise(x / 210 + 40, z / 210) - 0.5) * 160;
+  const ragged = (noise(x / 210 + 40, z / 210) - 0.5) * 190;
   const wood = Math.max(between(height + ragged, 1000, 1060), between(slope, 0.28, 0.4), between(woods, 0.55, 0.62)) * between(woods, 0, 0.1);
   const low = mix(mix(pick(MEADOW), MEADOW[2], noise(x / 60, z / 90)), pick(FOREST), wood);
   const high = mix(mix(low, pick(PINES), between(height + ragged, 1500, 1580)), pick(GRASS), between(height + ragged, 1780, 1880));
-  const bare = Math.max(between(slope + (noise(x / 70, z / 110) - 0.5) * 0.45, 0.78, 0.92), between(height + ragged, 1980, 2150));
+  const bare = Math.max(between(slope + (noise(x / 70, z / 110) - 0.5) * 0.45, 0.78, 0.92), between(height + ragged, 1850, 2000));
   // Gullies run down the walls.
   const strata = noise(x / 46, z / 300) * 0.6 + noise(x / 19, height / 35) * 0.4;
 
@@ -327,9 +327,12 @@ export async function buildTerrain(config: MapConfig, { lines, bounds, landmark 
 
   distant.heights = rough.map((height, i) => {
     const above = height + origin.h;
-    const wild = between(above, 1000, 1700) * 120 * between(reach.data[i], 0, 260) + 14 * between(reach.data[i], 0, 200);
+    const [x, z] = [far.x(i % far.width), far.z(Math.floor(i / far.width))];
+    const wild = between(above, 1000, 1700) * 170 * between(reach.data[i], 0, 260) + 14 * between(reach.data[i], 0, 200);
+    // The highest ridges are jagged, and not as straight as the lines.
+    const jagged = between(above, 1850, 2150) * 130;
 
-    return height + (crests(far.x(i % far.width) / 700, far.z(Math.floor(i / far.width)) / 700) - 0.45) * wild;
+    return height + (crests(x / 700, z / 700) - 0.45) * wild + (crests(x / 260 + 31, z / 260) - 0.5) * jagged;
   });
 
   const near = latticeOf(

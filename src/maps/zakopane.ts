@@ -30,7 +30,7 @@ export const ZAKOPANE: MapPlan = {
   exposure: 1,
   paving: "grains",
   courses: [],
-  haze: [700, 15000],
+  haze: [900, 19000],
   // From the south over the main ridge, as it does before the weather changes.
   wind: { x: -2.5, z: -9 },
   meetingPoints: [],

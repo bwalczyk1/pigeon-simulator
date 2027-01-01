@@ -11,9 +11,9 @@ const SOLID = 90;
 /** Height of a roof compared with the walls below it, and how far it sticks out compared with the length and the width. */
 const ROOF = { height: 1.15, eaves: 0.09, gable: 0.06 };
 const WHITE = "#ffffff";
-const WALLS = ["#efe4cf", "#e8d6b4", "#f4efe6", "#b98a5c", "#a87748", "#d9c3a0"].map((color) => new Color(color));
-const ROOFS = ["#6b6870", "#7d4b3f", "#57545c", "#8d5a44", "#4f5d58", "#77706a"].map((color) => new Color(color));
-const SPRUCES = ["#3f6b4a", "#4a7850", "#386044", "#557f4c"].map((color) => new Color(color));
+const WALLS = ["#d9d2c6", "#cfc4b0", "#e2dfd8", "#a58a70", "#96785c", "#c6b9a6"].map((color) => new Color(color));
+const ROOFS = ["#6f6e75", "#83665c", "#5f5d66", "#8a6c60", "#646b68", "#7a746e"].map((color) => new Color(color));
+const SPRUCES = ["#5a6a4a", "#657553", "#52624a", "#6f7c55"].map((color) => new Color(color));
 const UP = new Vector3(0, 1, 0);
 
 /** House of one metre in every direction with its ridge along the x axis; the roof of Zakopane is steep. */
