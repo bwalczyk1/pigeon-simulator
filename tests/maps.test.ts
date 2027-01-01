@@ -2,7 +2,9 @@ import { describe, expect, it } from "vitest";
 import { krakowRynek } from "../maps/krakow-rynek/map.config.ts";
 import { MAPS, mapNamed, wantedMaps } from "../maps/maps.ts";
 import { sopotMolo } from "../maps/sopot-molo/map.config.ts";
+import { zakopane } from "../maps/zakopane/map.config.ts";
 import { sheetBounds, tileBounds, tileCenter, tileKey } from "../tools/map/sheets.ts";
+import { districtOf, mapBounds } from "../tools/map/streets.ts";
 
 describe("sheets", () => {
   it("are known by their column and row", () => {
@@ -53,6 +55,21 @@ describe("sheets", () => {
     }
 
     expect(neighbours).toBeGreaterThan(map.sheets.length);
+  });
+});
+
+describe("districts", () => {
+  it("are the whole map where it is flat", () => {
+    expect(districtOf(sopotMolo, "154_52")).toEqual({ name: "", bounds: mapBounds(sopotMolo), core: mapBounds(sopotMolo) });
+  });
+
+  it("are single sheets with their surroundings in the mountains", () => {
+    const { name, bounds, core } = districtOf(zakopane, "5688_1594");
+
+    expect(name).toBe("5688_1594.");
+    expect(core).toEqual(tileBounds(zakopane, "5688_1594"));
+    expect(core.minX - bounds.minX).toBe(64);
+    expect(bounds.maxZ - core.maxZ).toBe(64);
   });
 });
 

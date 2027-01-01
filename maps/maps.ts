@@ -1,8 +1,9 @@
 import { krakowRynek } from "./krakow-rynek/map.config.ts";
 import type { MapConfig } from "./map-config.ts";
 import { sopotMolo } from "./sopot-molo/map.config.ts";
+import { zakopane } from "./zakopane/map.config.ts";
 
-export const MAPS: readonly MapConfig[] = [krakowRynek, sopotMolo];
+export const MAPS: readonly MapConfig[] = [krakowRynek, sopotMolo, zakopane];
 
 export function mapNamed(id: string): MapConfig {
   const config = MAPS.find((map) => map.id === id);
