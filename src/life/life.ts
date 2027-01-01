@@ -344,7 +344,7 @@ export class Life {
 
     this.swimmers?.update(viewpoint, level.contourDistance);
     this.sunbathers?.update(viewpoint, level.contourDistance);
-    this.town?.render(viewpoint, level.contourDistance);
+    this.town?.render(viewpoint, level);
 
     if (this.seller) {
       this.sellerStage?.render(this.seller, viewpoint, level.contourDistance);

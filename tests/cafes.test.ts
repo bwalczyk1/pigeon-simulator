@@ -1,4 +1,4 @@
-import { BoxGeometry, PlaneGeometry, Vector3 } from "three";
+import { BoxGeometry, InstancedMesh, PlaneGeometry, Vector3 } from "three";
 import { describe, expect, it } from "vitest";
 import { Cafes, type Diner, groupTables, type Waiter } from "../src/life/cafes.ts";
 import { Grudge } from "../src/life/grudge.ts";
@@ -163,6 +163,23 @@ describe("guests of a café", () => {
     run(4);
     cafes.reset();
     expect(cafes.diners.every(({ isSettled, isDirty, isCalm }) => isSettled && !isDirty && isCalm)).toBe(true);
+  });
+
+  it("are drawn up to a distance that depends on the device", () => {
+    const { cafes } = createGarden(rows(3));
+
+    const drawn = (distance: number, propDistance: number) => {
+      cafes.update(new Vector3(distance, GROUND + 5, 0), { propDistance, contourDistance: 60 });
+      let count = 0;
+      cafes.group.traverse((item) => (count += item instanceof InstancedMesh ? item.count : 0));
+
+      return count;
+    };
+
+    expect(drawn(20, 1)).toBeGreaterThan(drawn(90, 1));
+    expect(drawn(90, 1)).toBeGreaterThan(0);
+    expect(drawn(90, 0.5)).toBe(0);
+    expect(drawn(200, 1)).toBe(0);
   });
 
   it("rest while nobody is there to see them", () => {

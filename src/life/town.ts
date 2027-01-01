@@ -1,4 +1,5 @@
 import { Group, Vector3 } from "three";
+import type { PropReach } from "../props/prop-set.ts";
 import type { TownPlan } from "../props/town.ts";
 import type { Turned } from "../world/prop-layout.ts";
 import { Accordionist, type AudiencePlan, createAccordionistMesh, createStatueMesh, findStep, gatherAudience, type Listener, ListenerMeshes, Statue } from "./artists.ts";
@@ -121,10 +122,11 @@ export class Town {
     return events;
   }
 
-  render(viewpoint: Vector3, contourDistance: number): void {
+  /** Slow devices only show those who are near. */
+  render(viewpoint: Vector3, { propDistance, contourDistance }: PropReach): void {
     const { accordionist, statue } = this;
-    const isVisible = isWithin(VISIBLE, viewpoint);
-    this.cafes.update(viewpoint, contourDistance);
+    const isVisible = isWithin(VISIBLE * propDistance, viewpoint);
+    this.cafes.update(viewpoint, { propDistance, contourDistance });
     this.listenerMeshes.update(this.listeners.filter(isVisible), viewpoint, contourDistance);
     this.accordionistMesh.update([accordionist].filter(isVisible), viewpoint, contourDistance);
     this.statueMesh.update([statue].filter(isVisible), viewpoint, contourDistance);

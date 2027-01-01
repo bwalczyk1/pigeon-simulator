@@ -1,5 +1,6 @@
 import { Group, MathUtils, type Vector3 } from "three";
 import { SEAT_HEIGHT, seatsAt } from "../props/cafe.ts";
+import type { PropReach } from "../props/prop-set.ts";
 import type { Turned } from "../world/prop-layout.ts";
 import { ActorMesh, type ActorLook } from "./actor-mesh.ts";
 import { PERSON_LOOK } from "./crowd.ts";
@@ -324,8 +325,8 @@ export class Cafes {
     }
   }
 
-  update(viewpoint: Vector3, contourDistance: number): void {
-    const isVisible = ({ x, z }: Townsperson) => Math.hypot(x - viewpoint.x, z - viewpoint.z) < VISIBLE;
+  update(viewpoint: Vector3, { propDistance, contourDistance }: PropReach): void {
+    const isVisible = ({ x, z }: Townsperson) => Math.hypot(x - viewpoint.x, z - viewpoint.z) < VISIBLE * propDistance;
     const diners = this.diners.filter(isVisible);
     const waiters = this.waiters.filter(isVisible);
 
