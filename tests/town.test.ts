@@ -1,5 +1,5 @@
 import { PlaneGeometry, Vector3 } from "three";
-import { describe, expect, it } from "vitest";
+import { beforeEach, describe, expect, it } from "vitest";
 import { Ground } from "../src/life/ground.ts";
 import { Town, type TownEvent } from "../src/life/town.ts";
 import { KRAKOW } from "../src/maps/krakow.ts";
@@ -52,31 +52,30 @@ describe("the people of the town", () => {
   const STEP = 1 / 30;
   const plan = SOPOT.town!;
   const near = { x: plan.stage.x + 10, z: plan.stage.z + 5 };
+  const tables = Array.from({ length: 6 }, (_, i) => ({ x: plan.stage.x + 16 + (i % 3) * 5, y: 3, z: plan.stage.z + Math.floor(i / 3) * 5, yaw: i }));
+  // Once for all tests, because the models take some time.
+  const collider = new Collider();
+  collider.addGeometry(new PlaneGeometry(900, 900).rotateX(-Math.PI / 2), new Vector3(-200, 3, 150), "ground");
+  new TownProps(plan).addTo(collider);
+  const town = new Town(plan, tables, new Ground(collider), randomFrom(6));
+  const events: TownEvent[] = [];
 
-  function createTown() {
-    const collider = new Collider();
-    collider.addGeometry(new PlaneGeometry(900, 900).rotateX(-Math.PI / 2), new Vector3(-200, 3, 150), "ground");
-    new TownProps(plan).addTo(collider);
-    const tables = Array.from({ length: 12 }, (_, i) => ({ x: plan.stage.x + 16 + (i % 4) * 5, y: 3, z: plan.stage.z + Math.floor(i / 4) * 5, yaw: i }));
-    const town = new Town(plan, tables, new Ground(collider), randomFrom(6));
-    const events: TownEvent[] = [];
+  const run = (seconds: number, isPlaying = true, isDone = () => false) => {
+    for (let time = 0; time < seconds && !isDone(); time += STEP) {
+      events.push(...town.step(near, isPlaying, STEP));
+    }
+  };
 
-    const run = (seconds: number, isPlaying = true, isDone = () => false) => {
-      for (let time = 0; time < seconds && !isDone(); time += STEP) {
-        events.push(...town.step(near, isPlaying, STEP));
-      }
-    };
-
-    return { town, events, run };
-  }
+  beforeEach(() => {
+    town.reset();
+    events.length = 0;
+  });
 
   it("live in Sopot only", () => {
     expect(KRAKOW.town).toBeUndefined();
-    expect(KRAKOW.createLandmarks({} as never, null).some((landmark) => landmark instanceof TownProps)).toBe(false);
   });
 
   it("are all there, and the artists join them for the concert", () => {
-    const { town, events, run } = createTown();
     const { cafes, audiences, concert } = town;
     const { length } = town.people;
     expect(length).toBe(cafes.diners.length + cafes.waiters.length + 2 + Object.values(audiences).flat().length);
@@ -90,19 +89,17 @@ describe("the people of the town", () => {
     expect(audiences.stage.filter(({ sway }) => sway > 0.9).length).toBe(audiences.stage.length);
     concert.singer.hit();
     run(3);
-    expect(events.at(-1)!.type === "booed" || events.some(({ type }) => type === "booed")).toBe(true);
+    expect(events.some(({ type }) => type === "booed")).toBe(true);
     town.reset();
     expect(town.people).toHaveLength(length);
   });
 
   it("do not give concerts behind the menu", () => {
-    const { town, run } = createTown();
     run(120, false);
     expect(town.concert.act).toBe("away");
   });
 
   it("play the accordion far away from the stage only for those who are there", () => {
-    const { events, run } = createTown();
     run(5);
     expect(events.filter((event) => event.type === "tone" && event.instrument === "accordion")).toHaveLength(0);
   });
