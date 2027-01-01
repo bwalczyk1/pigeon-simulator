@@ -19,7 +19,7 @@ import { renderTopView } from "./top-view.ts";
 const TEXTURE_STEP = 0.05;
 
 /** Seen at a flat angle far into the distance, so it needs far more mipmaps than the walls. */
-const TEXTURE_LEVEL = { divisor: 1, quality: 160, flatten: 3, mipmaps: 9 };
+const TEXTURE_LEVEL = { quality: 160, flatten: 3, mipmaps: 9 };
 
 const SURFACE_STEP = 1;
 export const SURFACE_ERROR = 0.01;

@@ -76,7 +76,7 @@ export class Streets {
   private async load({ center, street }: StreetTile): Promise<void> {
     const half = this.manifest.tileSize / 2;
     const angle = this.manifest.square?.pavingAngle ?? 0;
-    const [decoded, map] = await Promise.all([this.pool.loadVisual(street.surface), this.textures.load(street.texture)]);
+    const [decoded, map] = await Promise.all([this.pool.loadVisual(street.surface), this.textures.load([street.texture])]);
 
     const bounds = {
       minX: center.x - half,

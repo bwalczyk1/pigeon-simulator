@@ -124,7 +124,7 @@ export class TileStreamer {
     const source = info.textured[level];
 
     const [geometry, textures] = await Promise.all([
-      this.pool.loadVisual(source),
+      this.pool.loadLayers(source.layers),
       Promise.all(source.groups.map((group) => this.textures.load(group.texture))),
     ]);
 

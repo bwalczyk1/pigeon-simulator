@@ -16,9 +16,9 @@ export type PositionSteps = [x: number, y: number, z: number];
 /** x, y, z, padding as int16, followed by u, v as uint16 or r, g, b, a as uint8. */
 export const VERTEX_STRIDE = 12;
 
-/** x, y, z, padding as int16. */
-export const COLLISION_STRIDE = 8;
-
+/** The two parts of such a vertex, which are also stored on their own. */
+export const POSITION_STRIDE = 8;
+export const UV_STRIDE = 4;
 
 /**
  * Atlas charts are only a few texels apart, so the smallest mipmaps would blend
@@ -26,6 +26,7 @@ export const COLLISION_STRIDE = 8;
  */
 export const TEXTURE_MIPMAPS = 4;
 
+/** A gzipped file with vertices and indices that were packed by meshopt. */
 export interface GeometryInfo {
   file: string;
   vertices: number;
@@ -36,8 +37,31 @@ export interface GeometryInfo {
   steps?: PositionSteps;
 }
 
-export interface TexturedLevel extends GeometryInfo {
-  groups: { start: number; count: number; texture: string }[];
+/**
+ * What a level of detail adds to the level below it: vertices and its own triangles, in one gzipped file. Vertices on the
+ * edge of a piece of the photograph have the same position but different uvs, so every position is stored once.
+ */
+export interface LayerInfo {
+  file: string;
+  /** Number of vertices in this file, and of different positions among them. */
+  vertices: number;
+  positions: number;
+  /** Number of vertices that come from the layer below, always its first ones. */
+  shared: number;
+  indices: number;
+  /**
+   * Sizes of the encoded parts in the order of the file. References tell for every vertex how many positions back its
+   * own is, 0 stands for the next new one. If vertices are shared, one bit per vertex of the level follows, which is set
+   * when the next vertex comes from the layer below.
+   */
+  streams: [positions: number, uvs: number, references: number, indices: number];
+}
+
+export interface TexturedLevel {
+  /** The layer of the half level; the finest level has a second one. */
+  layers: LayerInfo[];
+  /** Triangles that show the same picture. Its files work like the layers. */
+  groups: { start: number; count: number; texture: string[] }[];
 }
 
 export interface TileInfo {

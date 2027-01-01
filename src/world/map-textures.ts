@@ -1,6 +1,7 @@
 import type { CompressedTexture, WebGLRenderer } from "three";
 import { KTX2Loader } from "three/addons/loaders/KTX2Loader.js";
 import { retry } from "./retry.ts";
+import { halveTexture, isWhole, joinTexture, pictureSize } from "./split-texture.ts";
 import { TextureUploader } from "./texture-uploader.ts";
 
 const WORKERS = 3;
@@ -23,8 +24,9 @@ export class MapTextures {
       .detectSupport(renderer);
   }
 
-  async load(file: string): Promise<CompressedTexture> {
-    const texture = await retry(() => this.loader.loadAsync(`${this.baseUrl}/${file}`));
+  /** Loads a picture that is stored in one file, or in two: without the second one it has half the size. */
+  async load(files: readonly string[]): Promise<CompressedTexture> {
+    const texture = await retry(async () => this.transcode(await this.download(files)));
     this.fit(texture);
     texture.anisotropy = 8;
     await this.uploader.add(texture);
@@ -35,6 +37,39 @@ export class MapTextures {
   /** Call once per frame. */
   update(): void {
     this.uploader.update();
+  }
+
+  private async download([first, second]: readonly string[]): Promise<ArrayBuffer> {
+    const file = await this.fetchFile(first);
+
+    if (isWhole(file)) {
+      return file;
+    }
+
+    const { width, height } = pictureSize(file);
+
+    // Nobody has to wait for a size that the graphics card cannot take.
+    if (!second || Math.max(width, height) > this.maxSize) {
+      return halveTexture(file);
+    }
+
+    return joinTexture(file, await this.fetchFile(second));
+  }
+
+  private async fetchFile(file: string): Promise<ArrayBuffer> {
+    const response = await fetch(`${this.baseUrl}/${file}`);
+
+    if (!response.ok) {
+      throw new Error(`${file}: ${response.status}`);
+    }
+
+    return response.arrayBuffer();
+  }
+
+  private transcode(file: ArrayBuffer): Promise<CompressedTexture> {
+    return new Promise((resolve, reject) => {
+      this.loader.parse(file, resolve, reject);
+    });
   }
 
   /** Leaves out the mipmaps that are too large for the graphics card, as on some phones. */

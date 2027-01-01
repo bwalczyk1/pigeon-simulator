@@ -1,5 +1,6 @@
+import { gzipSync } from "node:zlib";
 import { MeshoptEncoder, MeshoptSimplifier } from "meshoptimizer";
-import { COLLISION_STRIDE, POSITION_STEP, type PositionSteps, VERTEX_STRIDE } from "../../src/world/tile-format.ts";
+import { POSITION_STEP, POSITION_STRIDE, type PositionSteps, VERTEX_STRIDE } from "../../src/world/tile-format.ts";
 import type { Simplification } from "../../maps/map-config.ts";
 import type { ObjMesh } from "./obj.ts";
 
@@ -151,17 +152,26 @@ export function groupByMaterial(
 
 type VertexWriter = (view: DataView, offset: number, vertex: number) => void;
 
-function encode(
+/** Vertices in the units of the file and in the order in which the triangles use them. */
+export interface PackedMesh {
+  bytes: Uint8Array;
+  indices: Uint32Array;
+  /** Number that every vertex had before. */
+  sources: Uint32Array;
+}
+
+function pack(
   positions: Float32Array,
   source: Uint32Array,
   stride: number,
   writeExtra: VertexWriter,
   steps: PositionSteps = [POSITION_STEP, POSITION_STEP, POSITION_STEP],
-): EncodedGeometry {
+): PackedMesh {
   const indices = source.slice();
   const [remap, unique] = MeshoptEncoder.reorderMesh(indices, true, false);
-  const vertices = new Uint8Array(unique * stride);
-  const view = new DataView(vertices.buffer);
+  const bytes = new Uint8Array(unique * stride);
+  const view = new DataView(bytes.buffer);
+  const sources = new Uint32Array(unique);
 
   for (let vertex = 0; vertex < remap.length; vertex++) {
     if (remap[vertex] === 0xffffffff) {
@@ -169,6 +179,7 @@ function encode(
     }
 
     const offset = remap[vertex] * stride;
+    sources[remap[vertex]] = vertex;
 
     for (let axis = 0; axis < 3; axis++) {
       const value = Math.round(positions[vertex * 3 + axis] / steps[axis]);
@@ -183,35 +194,55 @@ function encode(
     writeExtra(view, offset + 8, vertex);
   }
 
-  const encodedVertices = MeshoptEncoder.encodeVertexBuffer(vertices, unique, stride);
-  const encodedIndices = MeshoptEncoder.encodeIndexBuffer(new Uint8Array(indices.buffer), indices.length, 4);
-  const bytes = new Uint8Array(encodedVertices.length + encodedIndices.length);
-  bytes.set(encodedVertices);
-  bytes.set(encodedIndices, encodedVertices.length);
-
-  return { bytes, vertices: unique, indices: indices.length, vertexBytes: encodedVertices.length };
+  return { bytes, indices, sources };
 }
 
-export function encodeTextured(mesh: WeldedMesh, indices: Uint32Array, steps?: PositionSteps): EncodedGeometry {
+export const encodeVertices = (bytes: Uint8Array, stride: number) =>
+  MeshoptEncoder.encodeVertexBuffer(bytes, bytes.length / stride, stride);
+
+export const encodeIndices = (indices: Uint32Array) =>
+  MeshoptEncoder.encodeIndexBuffer(new Uint8Array(indices.buffer, indices.byteOffset, indices.byteLength), indices.length, 4);
+
+/** Meshopt only shortens the numbers; what repeats among them is left to gzip. */
+export const compress = (streams: Uint8Array[]): Uint8Array => gzipSync(Buffer.concat(streams), { level: 9 });
+
+function encode({ bytes, indices, sources }: PackedMesh, stride: number): EncodedGeometry {
+  const vertices = encodeVertices(bytes, stride);
+
+  return {
+    bytes: compress([vertices, encodeIndices(indices)]),
+    vertices: sources.length,
+    indices: indices.length,
+    vertexBytes: vertices.length,
+  };
+}
+
+export function packTextured(mesh: WeldedMesh, indices: Uint32Array, steps?: PositionSteps): PackedMesh {
   const writeUv: VertexWriter = (view, offset, vertex) => {
     // KTX2 images start at the top, OBJ texture coordinates at the bottom.
     view.setUint16(offset, Math.round(mesh.uvs[vertex * 2] * 65535), true);
     view.setUint16(offset + 2, Math.round((1 - mesh.uvs[vertex * 2 + 1]) * 65535), true);
   };
 
-  return encode(mesh.positions, indices, VERTEX_STRIDE, writeUv, steps);
+  return pack(mesh.positions, indices, VERTEX_STRIDE, writeUv, steps);
+}
+
+export function encodeTextured(mesh: WeldedMesh, indices: Uint32Array, steps?: PositionSteps): EncodedGeometry {
+  return encode(packTextured(mesh, indices, steps), VERTEX_STRIDE);
 }
 
 export function encodeColored(positions: Float32Array, colors: Uint8Array, indices: Uint32Array): EncodedGeometry {
-  return encode(positions, indices, VERTEX_STRIDE, (view, offset, vertex) => {
+  const writeColor: VertexWriter = (view, offset, vertex) => {
     for (let channel = 0; channel < 3; channel++) {
       view.setUint8(offset + channel, colors[vertex * 3 + channel]);
     }
 
     view.setUint8(offset + 3, 255);
-  });
+  };
+
+  return encode(pack(positions, indices, VERTEX_STRIDE, writeColor), VERTEX_STRIDE);
 }
 
 export function encodeCollision(positions: Float32Array, indices: Uint32Array): EncodedGeometry {
-  return encode(positions, indices, COLLISION_STRIDE, () => undefined);
+  return encode(pack(positions, indices, POSITION_STRIDE, () => undefined), POSITION_STRIDE);
 }

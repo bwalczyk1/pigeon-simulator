@@ -27,7 +27,9 @@ the ground. A set of scripts in `tools/map` turns 16 sheets of it (800 x 800 m, 
 - Parked cars, umbrellas, trees and stalls are recognised in the scan and in the photographs, with their size and
   colour. Lamps, benches and outlines of buildings come from OpenStreetMap. The game puts its own models in these places.
 - Every tile is stored in three levels of detail: full textures, half-size textures, and colours of vertices only.
-  Textures are compressed for the graphics card (KTX2), and there is a simpler mesh for collisions.
+  Textures are compressed for the graphics card (KTX2), and there is a simpler mesh for collisions. The finest level
+  contains only what the half one lacks, and parts of the photographs that no triangle shows are smoothed, so that they
+  take hardly any space.
 
 The game loads the levels by distance, decodes geometry in web workers and uploads textures in small pieces, so that
 flying does not stutter.

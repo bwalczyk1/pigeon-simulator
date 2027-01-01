@@ -25,7 +25,7 @@ export class Square {
   async loadSurface(): Promise<void> {
     const { surface, texture, center, bounds, pavingAngle, rosettes } = this.info;
     const look = { bounds, angle: pavingAngle, slab: SQUARE_SLAB, rosette: rosettes[0] };
-    const [decoded, map] = await Promise.all([this.pool.loadVisual(surface), this.textures.load(texture)]);
+    const [decoded, map] = await Promise.all([this.pool.loadVisual(surface), this.textures.load([texture])]);
     const mesh = new Mesh(createTexturedGeometry(decoded), createPavingMaterial(look, map, this.shadows));
     mesh.position.set(center.x, 0, center.z);
     mesh.scale.set(...surface.steps!);
