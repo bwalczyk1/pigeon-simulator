@@ -21,6 +21,8 @@ const HIT_LABELS: Record<Target, string[]> = {
   dirtyPerson: ["I jeszcze raz!", "Poprawka!"],
   swimmer: ["Trafiony, zatopiony!", "Kąpiel z niespodzianką!"],
   sunbather: ["Opalenizna w kropki!", "Faktor 50!", "Olejek do opalania!"],
+  diner: ["Śmietanka do kawy!", "Deser od mewy!"],
+  waiter: ["Napiwek!", "Reklamacja przyjęta!"],
   carriage: ["Kurs z niespodzianką!", "Dorożka do mycia!"],
   christmasTree: ["Nowa bombka na choince!", "Bombka!"],
   stall: ["Grzaniec z wkładką!", "Promocja świąteczna!"],
@@ -52,6 +54,10 @@ export const complaintsAbout = (species: Species["id"]): string[] => [...COMPLAI
 /** The same from those who wear nothing but a swimsuit. */
 export const SWIMMER_COMPLAINTS = ["Fuj!", "Ratownik!", "Bleee…", "A woda była taka czysta!", "Dobrze, że tu się umyję!", "Mewy!!!"];
 export const SUNBATHER_COMPLAINTS = ["Fuj!", "To nie ten krem!", "Mój ręcznik!", "A tak dobrze się leżało!", "Serio?!", "Mewy!!!"];
+
+/** And from those who sit in a café or work there. */
+export const DINER_COMPLAINTS = ["Kelner! Mewa w kawie!", "Tego nie było w karcie!", "Poproszę rachunek… i serwetkę!", "Fuj!", "Jedna gwiazdka!"];
+export const WAITER_COMPLAINTS = ["To ma być napiwek?!", "Moja muszka!", "Ten stolik jest zarezerwowany!", "Składam wypowiedzenie!"];
 
 /** What they shout when there are sharks. */
 export const SHARK_CRIES = ["Rekin!!!", "Ratunku!", "Wszyscy z wody!", "Szybko, na brzeg!"];

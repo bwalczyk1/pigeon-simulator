@@ -1,5 +1,6 @@
 import { BufferAttribute, BufferGeometry, Color, Vector3 } from "three";
 import { paint } from "../engine/paint.ts";
+import type { Turned } from "../world/prop-layout.ts";
 import { ball, box, column, join } from "./parts.ts";
 import type { PropModel } from "./prop-model.ts";
 
@@ -84,6 +85,11 @@ export function createPole(): PropModel {
 
 const TABLE_DISTANCE = 0.62;
 const TABLE_HEIGHT = 0.74;
+/** Angles around the table at which its chairs stand, and their distance from it. */
+const CHAIRS = [0.5, 2.1, 3.9];
+const CHAIR_DISTANCE = 0.72;
+/** Upper side of a chair. */
+export const SEAT_HEIGHT = 0.49;
 
 function chair(seat: string): BufferGeometry[] {
   const leg = (x: number, z: number) => box([0.035, 0.44, 0.035], "#4d4038", [x, 0, z]);
@@ -102,9 +108,9 @@ function chair(seat: string): BufferGeometry[] {
 
 /** Table with chairs and leftovers on it, standing beside the pole of its umbrella. */
 export function createTable(): PropModel {
-  const chairs = [0.5, 2.1, 3.9].map((angle) =>
+  const chairs = CHAIRS.map((angle) =>
     join(chair("#c98a54"))
-      .translate(0, 0, 0.72)
+      .translate(0, 0, CHAIR_DISTANCE)
       .rotateY(angle)
       .translate(TABLE_DISTANCE, 0, 0),
   );
@@ -121,11 +127,23 @@ export function createTable(): PropModel {
     ]),
     collision: join([
       column({ bottom: 0.4, height: 0.05, sides: 8 }, POLE, [TABLE_DISTANCE, TABLE_HEIGHT - 0.05, 0]),
-      ...[0.5, 2.1, 3.9].map((angle) =>
-        box([0.42, 0.49, 0.42], POLE, [0, 0, 0.72]).rotateY(angle).translate(TABLE_DISTANCE, 0, 0),
+      ...CHAIRS.map((angle) =>
+        box([0.42, SEAT_HEIGHT, 0.42], POLE, [0, 0, CHAIR_DISTANCE]).rotateY(angle).translate(TABLE_DISTANCE, 0, 0),
       ),
     ]),
   };
+}
+
+/** The chairs of a table: places on the ground below them, looking at the table. */
+export function seatsAt({ x, y, z, yaw }: Turned): Turned[] {
+  const [sin, cos] = [Math.sin(yaw), Math.cos(yaw)];
+
+  return CHAIRS.map((angle) => {
+    const right = TABLE_DISTANCE + Math.sin(angle) * CHAIR_DISTANCE;
+    const back = Math.cos(angle) * CHAIR_DISTANCE;
+
+    return { x: x + right * cos + back * sin, y, z: z + back * cos - right * sin, yaw: yaw + angle };
+  });
 }
 
 /** Used by the stalls for their awnings. */

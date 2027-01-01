@@ -77,7 +77,7 @@ export function legs(slot: number, radius: number): BufferGeometry[] {
   });
 }
 
-function arm(side: -1 | 1): BufferGeometry[] {
+export function arm(side: -1 | 1): BufferGeometry[] {
   const index = side < 0 ? LEFT_ARM : RIGHT_ARM;
 
   return [
@@ -87,7 +87,7 @@ function arm(side: -1 | 1): BufferGeometry[] {
 }
 
 /** Forearm in front of the chest, holding something to eat, which is made around the origin. */
-function snackingArm(snack: BufferGeometry[]): BufferGeometry[] {
+export function snackingArm(snack: BufferGeometry[]): BufferGeometry[] {
   const [x, y, z] = SNACK_PLACE;
 
   return [
@@ -101,7 +101,7 @@ function snackingArm(snack: BufferGeometry[]): BufferGeometry[] {
 const pretzel = () => [ring(0.085, 0.034, "#d98d3c", 14), ring(0.085, 0.014, "#f3dba4", 14).translate(0, 0.005, -0.026)];
 
 /** Waffle with whipped cream and a strawberry. */
-const waffle = () => [
+export const waffle = () => [
   box([0.2, 0.03, 0.24], "#d9984a", [0, 0, 0]),
   ...[-0.05, 0.05].map((at) => box([0.205, 0.012, 0.02], "#b87832", [0, 0.022, at])),
   ball(0.075, "#fffaf2", [0, 0.055, 0.02], [1.1, 0.7, 1.2]),
@@ -109,13 +109,13 @@ const waffle = () => [
   ball(0.03, "#e23b3b", [0.02, 0.145, 0.02]),
 ];
 
-const iceCream = () => [
+export const iceCream = () => [
   column({ bottom: 0.008, top: 0.05, height: 0.16, sides: 10 }, "#dba25a", [0, -0.05, 0]),
   ball(0.062, "#fbe3ea", [0, 0.14, 0]),
   ball(0.052, "#8a5a3c", [0.01, 0.215, 0]),
 ];
 
-const fries = () => [
+export const fries = () => [
   column({ bottom: 0.045, top: 0.075, height: 0.12, sides: 8 }, "#e5433a", [0, -0.04, 0]),
   ...Array.from({ length: 11 }, (_, i) => {
     const angle = i * 2.4;

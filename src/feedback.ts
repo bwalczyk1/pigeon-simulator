@@ -16,6 +16,7 @@ import {
   COURSE_FAILED,
   courseLabels,
   CRASH_LABELS,
+  DINER_COMPLAINTS,
   DODGED_LABEL,
   FALSE_START,
   hitLabels,
@@ -46,6 +47,7 @@ import {
   SWIMMER_COMPLAINTS,
   THEFT_LABELS,
   TRICK_LABELS,
+  WAITER_COMPLAINTS,
   WIPEOUT_LABELS,
 } from "./ui/texts.ts";
 
@@ -67,6 +69,8 @@ const COMPLAINTS: Partial<Record<Target, string[]>> = {
   lajkonik: LAJKONIK_COMPLAINTS,
   swimmer: SWIMMER_COMPLAINTS,
   sunbather: SUNBATHER_COMPLAINTS,
+  diner: DINER_COMPLAINTS,
+  waiter: WAITER_COMPLAINTS,
 };
 
 type Hit = Extract<LifeEvent, { type: "hit" }>;

@@ -243,7 +243,7 @@ export class Person {
     }
   }
 
-  private changeMood(): void {
+  protected changeMood(): void {
     if (this.mood === "shocked") {
       this.mood = "fleeing";
       this.timer = FLIGHT_TIME;

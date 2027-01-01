@@ -4,7 +4,7 @@ import { ChristmasMarket } from "../props/christmas-market.ts";
 import type { PropReach } from "../props/prop-set.ts";
 import { Props, sunlightTest } from "../props/props.ts";
 import type { Collider } from "./collider.ts";
-import type { PropLayout } from "./prop-layout.ts";
+import type { PropLayout, Turned } from "./prop-layout.ts";
 import { retry } from "./retry.ts";
 
 /** Our own models that stand around on the ground: lamps, benches, trees, cars and in winter a market. */
@@ -32,6 +32,11 @@ export class Furniture {
     this.shown = props;
 
     return props.meshes;
+  }
+
+  /** Tables of cafés, known together with the models. */
+  get tables(): readonly Turned[] {
+    return this.shown?.tables ?? [];
   }
 
   set winter(isWinter: boolean) {

@@ -1,7 +1,7 @@
 import { Color, ExtrudeGeometry, Shape, type Vector3 } from "three";
 import { paint } from "../engine/paint.ts";
 import type { Collider } from "../world/collider.ts";
-import type { Place, PropLayout } from "../world/prop-layout.ts";
+import type { Place, PropLayout, Turned } from "../world/prop-layout.ts";
 import { SUN_DIRECTION } from "../world/sun.ts";
 import { createCanopy, createPole, createTable, UMBRELLA_HEIGHT } from "./cafe.ts";
 import { CAR_LENGTH, createCar, createVan, VAN_LENGTH } from "./car.ts";
@@ -62,6 +62,9 @@ function createChain(posts: Place[], origin: Place): PropModel {
 
 /** Our own models on the square, in the same cartoon style as the pigeon. `others` belong to one map only. */
 export class Props extends PropSet {
+  /** Tables below the umbrellas of the cafés. */
+  readonly tables: readonly Turned[];
+
   constructor(layout: PropLayout, others: readonly { model: PropModel; at: Place; yaw: number }[] = []) {
     super();
     const random = randomFrom(3);
@@ -108,7 +111,8 @@ export class Props extends PropSet {
     })));
 
     this.add(createPole(), umbrellas.map(({ at }) => ({ at, scale: [1, at.height / UMBRELLA_HEIGHT, 1] })));
-    this.add(createTable(), layout.cafeUmbrellas.map((at) => ({ at, yaw: random() * Math.PI * 2 })));
+    this.tables = layout.cafeUmbrellas.map(({ x, y, z }) => ({ x, y, z, yaw: random() * Math.PI * 2 }));
+    this.add(createTable(), this.tables.map((at) => ({ at, yaw: at.yaw })));
     this.add(createFlowerRack(), layout.flowerUmbrellas.map((at) => ({ at, yaw: at.yaw })));
     this.add(createFlowerTent(), layout.flowerTents.map((at) => ({ at, yaw: at.yaw })));
     this.add(createPretzelCart(), layout.pretzelCarts.map((at) => ({ at, yaw: at.yaw })));
