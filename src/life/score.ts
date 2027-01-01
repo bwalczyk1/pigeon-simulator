@@ -8,7 +8,7 @@ const HIGHEST_MULTIPLIER = 5;
 /** Extra points per metre of height. */
 const HEIGHT_BONUS = 2;
 
-export type Target = "bugler" | "lajkonik" | "rival" | "carriage" | "christmasTree" | "stall" | "kiosk" | "parasol" | "person" | "dirtyPerson" | "swimmer" | "sunbather" | "car" | "monument" | "table" | "ground";
+export type Target = "bugler" | "lajkonik" | "rival" | "carriage" | "christmasTree" | "stall" | "highlandStall" | "funicular" | "kiosk" | "parasol" | "person" | "dirtyPerson" | "swimmer" | "sunbather" | "car" | "monument" | "table" | "ground";
 
 const VALUES: Record<Target, number> = {
   bugler: 1000,
@@ -17,6 +17,8 @@ const VALUES: Record<Target, number> = {
   carriage: 70,
   christmasTree: 120,
   stall: 50,
+  highlandStall: 60,
+  funicular: 120,
   kiosk: 60,
   parasol: 40,
   person: 100,

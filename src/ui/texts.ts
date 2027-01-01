@@ -25,6 +25,8 @@ const HIT_LABELS: Record<Target, string[]> = {
   carriage: ["Kurs z niespodzianką!", "Dorożka do mycia!"],
   christmasTree: ["Nowa bombka na choince!", "Bombka!"],
   stall: ["Grzaniec z wkładką!", "Promocja świąteczna!"],
+  highlandStall: ["Oscypek z posypką!", "Hej, to nie bryndza!"],
+  funicular: ["Gapowicz na dachu!", "Kurs z niespodzianką!", "Kolejka do mycia!"],
   kiosk: ["Polewa gratis!", "Dodatkowa śmietana!"],
   parasol: ["Kocyk do prania!", "Krem z filtrem!"],
   car: ["Prosto z myjni!", "Nowy lakier!"],
@@ -66,9 +68,9 @@ const LOSSES: Record<MealKind, string[]> = {
   iceCream: ["Moje lody!", "To była kolejka na pół godziny!"],
   fries: ["Moje frytki!", "Wszystkie frytki?!"],
   corn: ["Moja kukurydza!", "To było na sprzedaż!"],
+  oscypek: ["Mój oscypek!", "Jeszcze ciepły był!", "Hej, mój serek!"],
 };
 
-  oscypek: ["Mój oscypek!", "Jeszcze ciepły był!", "Hej, mój serek!"],
 export const lossComplaints = (kind: MealKind): string[] => [...LOSSES[kind], ...LOSSES[kind], "Hej, to moje!", "Złodziej!", "To było śniadanie!"];
 
 /** Above food out of somebody's hands. */
@@ -80,9 +82,9 @@ export const THEFT_LABELS: Record<MealKind, string[]> = {
   iceCream: ["Lody na wynos!", "Bez kolejki!"],
   fries: ["Frytki na wynos!", "Z dostawą do dzioba!"],
   corn: ["Kukurydza zwędzona!", "Prosto z garnka!"],
+  oscypek: ["Oscypek zwędzony!", "Z żurawiną!", "Prosto z grilla!"],
 };
 
-  oscypek: ["Oscypek zwędzony!", "Z żurawiną!", "Prosto z grilla!"],
 /** What people shout who chase the bird away. */
 export const SHOO_LABELS = ["Sio!", "A kysz!", "I nie wracaj!"];
 
