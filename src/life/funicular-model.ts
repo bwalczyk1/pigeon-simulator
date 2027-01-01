@@ -1,4 +1,5 @@
-import type { BufferGeometry } from "three";
+import { BufferAttribute, BufferGeometry, Color, type Vector3 } from "three";
+import { paint } from "../engine/paint.ts";
 import { box, column, hull, join, type Outline } from "../props/parts.ts";
 
 /** Size of a car in metres; it looks along -z, and its origin lies on the rails in its middle. */
@@ -48,6 +49,68 @@ export function createFunicularCar(paint: string): BufferGeometry {
     ...fronts,
     ...wheels,
   ]);
+}
+
+/** Cross-section of the track: pairs of places to the side and above the ground, and the colours of the strips between them. */
+const BED: { from: [aside: number, up: number]; to: [aside: number, up: number]; color: string }[] = [
+  { from: [-1.75, -0.35], to: [-1.25, 0.12], color: "#8f8b86" },
+  { from: [-1.25, 0.12], to: [1.25, 0.12], color: "#a39e97" },
+  { from: [1.25, 0.12], to: [1.75, -0.35], color: "#8f8b86" },
+  ...[-0.62, 0.54].flatMap((x): typeof BED => [
+    { from: [x, 0.12], to: [x, 0.3], color: "#5d5a60" },
+    { from: [x, 0.3], to: [x + 0.08, 0.3], color: "#c9ced6" },
+    { from: [x + 0.08, 0.3], to: [x + 0.08, 0.12], color: "#5d5a60" },
+  ]),
+];
+const SLEEPER = { length: 2, width: 0.24, up: 0.17, color: "#6f5a4a" };
+
+/** Ballast, sleepers and rails through points that lie about two metres apart. */
+export function createTrack(points: readonly Vector3[]): BufferGeometry {
+  const positions: number[] = [];
+  const colors: Color[] = [];
+
+  const sides = points.map((_, i) => {
+    const before = points[Math.max(0, i - 1)];
+    const after = points[Math.min(points.length - 1, i + 1)];
+    const length = Math.hypot(after.x - before.x, after.z - before.z);
+
+    return { x: -(after.z - before.z) / length, z: (after.x - before.x) / length };
+  });
+
+  const corner = (i: number, [aside, up]: [number, number], ahead = 0) => {
+    const { x, y, z } = points[i];
+    const next = points[Math.min(points.length - 1, i + 1)];
+    const side = sides[i];
+
+    return [x + side.x * aside + (next.x - x) * ahead, y + up + (next.y - y) * ahead, z + side.z * aside + (next.z - z) * ahead];
+  };
+
+  const quad = (a: number[], b: number[], c: number[], d: number[], color: Color) => {
+    positions.push(...a, ...c, ...b, ...b, ...c, ...d);
+    colors.push(...Array.from({ length: 6 }, () => color));
+  };
+
+  const strips = BED.map(({ color, ...strip }) => ({ ...strip, color: new Color(color) }));
+  const wood = new Color(SLEEPER.color);
+
+  for (let i = 0; i < points.length - 1; i++) {
+    for (const { from, to, color } of strips) {
+      quad(corner(i, from), corner(i + 1, from), corner(i, to), corner(i + 1, to), color);
+    }
+
+    for (const at of [0.1, 0.43, 0.76]) {
+      const half = SLEEPER.length / 2;
+      const end = at + SLEEPER.width / 2;
+      quad(corner(i, [-half, SLEEPER.up], at), corner(i, [-half, SLEEPER.up], end), corner(i, [half, SLEEPER.up], at), corner(i, [half, SLEEPER.up], end), wood);
+    }
+  }
+
+  const geometry = new BufferGeometry();
+  geometry.setAttribute("position", new BufferAttribute(new Float32Array(positions), 3));
+  geometry.computeVertexNormals();
+  let vertex = 0;
+
+  return paint(geometry, () => colors[vertex++]);
 }
 
 /** What one bumps into and sits on. */

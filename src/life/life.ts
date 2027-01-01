@@ -20,6 +20,7 @@ import { Decals } from "./decals.ts";
 import { Droppings, type Impact } from "./droppings.ts";
 import { Flock, type Threat } from "./flock.ts";
 import { Ground } from "./ground.ts";
+import { Funicular } from "./funicular.ts";
 import { Grudge } from "./grudge.ts";
 import { type Meal, type MealKind, Meals, mealSources, REACH } from "./meals.ts";
 import { PERSON_RADIUS } from "./person.ts";
@@ -147,6 +148,7 @@ export class Life {
   /** Sharks along the way of the race. */
   ambush: Ambush<Rival | Player> | null = null;
   carriages: Carriages | null = null;
+  funicular: Funicular | null = null;
   /** Not there in winter. */
   skateboard: Skateboard | null = null;
   surfboard: Surfboard | null = null;
@@ -229,6 +231,7 @@ export class Life {
     this.crowd.guests = [];
     this.courses?.reset();
     this.race?.reset();
+    this.funicular?.reset();
     this.untilDrop = 0;
   }
 
@@ -274,6 +277,7 @@ export class Life {
     this.crumble(dt);
     this.meals?.step(dt);
     const threats: Threat[] = (this.carriages?.items ?? []).map(({ horses }) => ({ position: horses, radius: 2.6 }));
+    this.funicular?.step(dt);
     events.push(...(this.carriages?.step(this.passersby, dt) ?? []).map((position): LifeEvent => ({ type: "hoof", position })));
 
     for (const impact of this.droppings.step(dt)) {
@@ -347,6 +351,7 @@ export class Life {
     this.raceStage?.render(viewpoint, alpha, level.contourDistance, dt);
     this.ambush?.render(alpha);
     this.carriages?.render(viewpoint, level.contourDistance);
+    this.funicular?.render(viewpoint, alpha, level.contourDistance);
     this.aimAt = aiming && body.mode === "flying" && this.stamina.droppings > 0 ? this.aim(pigeon) : null;
     this.droppings.render(alpha, this.aimAt);
     this.snowballs.render(alpha);
@@ -446,6 +451,11 @@ export class Life {
         this.ambush = new Ambush(collider, shore, surfaceAt, plan.race.sharks);
         this.group.add(this.ambush.group);
       }
+    }
+
+    if (plan.funicular) {
+      this.funicular = new Funicular(collider, plan.funicular, (x, z) => collider.groundBelow(new Vector3(x, collider.sky, z), collider.sky + 150)?.point.y ?? 0);
+      this.group.add(this.funicular.group);
     }
 
     if (plan.attractions.includes("carriages")) {
@@ -566,7 +576,7 @@ export class Life {
       return person.isDirty ? "dirtyPerson" : unspoilt;
     }
 
-    if (surface?.kind === "car" || surface?.kind === "carriage") {
+    if (surface?.kind === "car" || surface?.kind === "carriage" || surface?.kind === "funicular") {
       return surface.kind;
     }
 

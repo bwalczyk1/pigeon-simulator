@@ -1,7 +1,7 @@
 import { PlaneGeometry, Vector3 } from "three";
 import { describe, expect, it } from "vitest";
 import { Funicular, type FunicularPlan } from "../src/life/funicular.ts";
-import { CAR } from "../src/life/funicular-model.ts";
+import { CAR, createTrack } from "../src/life/funicular-model.ts";
 import { IDLE_CONTROLS, PigeonBody } from "../src/pigeon/pigeon-body.ts";
 import { RAVEN } from "../src/pigeon/species.ts";
 import { Collider, MovingPart } from "../src/world/collider.ts";
@@ -38,11 +38,21 @@ describe("the funicular", () => {
 
     run(funicular, 60, () => {
       for (const { position, pitch } of funicular.cars) {
-        expect(Math.abs(position.y + position.x * 0.25)).toBeLessThan(0.5);
+        expect(Math.abs(position.y + position.x * 0.25)).toBeLessThan(0.8);
         expect(pitch).toBeGreaterThan(0.1);
         expect(pitch).toBeLessThan(0.35);
       }
     });
+  });
+
+  it("has a track that looks up", () => {
+    const track = createTrack([new Vector3(0, 0, 0), new Vector3(-2, 0.5, -1), new Vector3(-4, 1, -2)]);
+    const { normal, position } = track.attributes;
+    const tops = Array.from({ length: normal.count }, (_, i) => normal.getY(i)).filter((y) => Math.abs(y) > 0.7);
+
+    expect(tops.length).toBeGreaterThan(20);
+    expect(Math.min(...tops)).toBeGreaterThan(0);
+    expect(position.count).toBe(track.attributes.color.count);
   });
 
   it("moves both cars at once, which pass each other without touching", () => {

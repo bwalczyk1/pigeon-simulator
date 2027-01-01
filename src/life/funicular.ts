@@ -3,7 +3,7 @@ import { mergeVertices } from "three/addons/utils/BufferGeometryUtils.js";
 import { createOutlineGeometry } from "../props/prop-set.ts";
 import type { Collider, MovingPart } from "../world/collider.ts";
 import { createOutlineMaterial, createToonMaterial } from "../world/toon.ts";
-import { CAR, createFunicularCar, createFunicularCollision } from "./funicular-model.ts";
+import { CAR, createFunicularCar, createFunicularCollision, createTrack } from "./funicular-model.ts";
 
 /** The line on the map, from the lower station to the upper one. */
 export interface FunicularPlan {
@@ -20,8 +20,9 @@ const STOP = 9;
 /** Metres that each car moves aside where they pass each other, and over which it does. */
 const ASIDE = 1.75;
 const SWITCH = 14;
-/** Distance from the middle of a car to its wheels. */
+/** Distance from the middle of a car to its wheels, and the height of the rails that these stand on. */
 const WHEELS = CAR.length * 0.33;
+const RAILS = 0.3;
 /** Metres on both sides over which the height of the track is smoothed; the scan shows a car on it somewhere. */
 const SMOOTHING = { lowest: 9, average: 12 };
 const PAINTS = ["#d8433a", "#2f6fb8"];
@@ -105,6 +106,8 @@ export class Funicular {
       return model;
     });
 
+    this.group.add(new Mesh(createTrack(this.pointsOf(-1, 0, this.length)), toon));
+    this.group.add(new Mesh(createTrack(this.pointsOf(1, plan.loop[0] - SWITCH, plan.loop[1] + SWITCH)), toon));
     this.cars = PAINTS.map(() => ({ position: new Vector3(), yaw: 0, pitch: 0 }));
     this.place();
     this.previous = this.cars.map(({ position, ...car }) => ({ ...car, position: position.clone() }));
@@ -168,6 +171,13 @@ export class Funicular {
     return point;
   }
 
+  /** Places along one side of the track, for its rails. */
+  private pointsOf(side: number, from: number, to: number): Vector3[] {
+    const count = Math.round((to - from) / 2);
+
+    return Array.from({ length: count + 1 }, (_, i) => this.at(MathUtils.lerp(from, to, i / count), side));
+  }
+
   private place(): void {
     for (const [i, car] of this.cars.entries()) {
       const side = i === 0 ? 1 : -1;
@@ -175,6 +185,7 @@ export class Funicular {
       const way = MathUtils.mapLinear(i === 0 ? this.way : this.length - this.way, 0, this.length, CAR.length / 2, this.length - CAR.length / 2);
       const [lower, upper] = [this.at(way - WHEELS, side), this.at(way + WHEELS, side)];
       car.position.addVectors(lower, upper).multiplyScalar(0.5);
+      car.position.y += RAILS;
       car.yaw = Math.atan2(lower.x - upper.x, lower.z - upper.z);
       car.pitch = Math.atan2(upper.y - lower.y, Math.hypot(upper.x - lower.x, upper.z - lower.z));
       this.parts[i].place(car.position.x, car.position.y, car.position.z, car.yaw, car.pitch);
