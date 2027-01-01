@@ -21,7 +21,7 @@ import {
 import { Grid } from "./grid.ts";
 import { encodeLayers } from "./layers.ts";
 import type { ObjMesh } from "./obj.ts";
-import { cutValue, FIELD_STEP, loadField, loadOpenSpace, type OpenSpace, wallFoot, workDirectory } from "./open-space.ts";
+import { cutValue, eavesFoot, FIELD_STEP, loadField, loadOpenSpace, type OpenSpace, wallFoot, workDirectory } from "./open-space.ts";
 import type { Point } from "./osm.ts";
 import { cleanPhoto, drawShadow, hull } from "./photo.ts";
 import { cutWater, DEEPEST } from "./sea.ts";
@@ -33,16 +33,16 @@ import { renderTopView } from "./top-view.ts";
 import { sampleVertexColors } from "./vertex-colors.ts";
 
 /** Removes the parts of a sheet that are replaced by the smooth surfaces of the square and the streets. */
-function cutOpenSpaces(mesh: ObjMesh, spaces: OpenSpace[]): ObjMesh {
+function cutOpenSpaces(mesh: ObjMesh, spaces: OpenSpace[], footOf: typeof eavesFoot): ObjMesh {
   const cuts = (x: number, y: number, z: number) => spaces.map((space) => cutValue(space, x, y, z));
 
   return cutMesh(
     mesh,
     (x, y, z) => Math.max(...cuts(x, y, z)),
-    (x, y, z) => {
+    (x, y, z, lean) => {
       const values = cuts(x, y, z);
 
-      return wallFoot(spaces[values.indexOf(Math.max(...values))], x, y, z);
+      return footOf(spaces[values.indexOf(Math.max(...values))], x, y, z, lean);
     },
   );
 }
@@ -155,7 +155,8 @@ export async function buildTile(config: MapConfig, sheet: string): Promise<TileI
   const streets = await loadOpenSpace(config, "streets", district.bounds, district.name);
   const { square, sea } = config;
   const detail = config.lean?.sheets.includes(key) ? config.lean.detail : config.detail;
-  const land = cutOpenSpaces(straight, square ? [await loadOpenSpace(config, "square", square.bounds), streets] : [streets]);
+  const spaces = square ? [await loadOpenSpace(config, "square", square.bounds), streets] : [streets];
+  const land = cutOpenSpaces(straight, spaces, config.slopes ? eavesFoot : wallFoot);
   const field = (name: string) => loadField(config, "streets", name, district.bounds);
   const mesh = sea ? cutWater(land, await field("offshore"), await field("waterline"), sea.level) : land;
   const street = await buildStreet(config, key, center, target, streets, district);

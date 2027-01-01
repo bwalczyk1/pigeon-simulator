@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { cutMesh } from "../tools/map/cut.ts";
 import { blur, fillHoles, Grid, highest, lowest } from "../tools/map/grid.ts";
 import type { ObjMesh } from "../tools/map/obj.ts";
-import { distanceField, findGround } from "../tools/map/open-space.ts";
+import { distanceField, eavesFoot, findGround, wallFoot } from "../tools/map/open-space.ts";
 import type { Point } from "../tools/map/osm.ts";
 import { castShadows, repairRosette } from "../tools/map/photo.ts";
 import { kindOf } from "../tools/map/props.ts";
@@ -151,6 +151,23 @@ describe("cutMesh", () => {
       const facing = (b[1] - a[1]) * (c[2] - a[2]) - (b[2] - a[2]) * (c[1] - a[1]);
       expect(facing).toBeLessThanOrEqual(1e-9);
     }
+  });
+});
+
+describe("eavesFoot", () => {
+  const shape = area(20, 0.25);
+  const space = { inside: shape.map((_, i) => shape.x(i % shape.width) - 10), ground: shape.map(() => 50) };
+
+  it("brings walls down to the ground below wide eaves, but no awnings", () => {
+    // 1.2 m in front of the outline, where the lower part of the wall has been cut off.
+    expect(wallFoot(space, 11.2, 52.3, 5)).toBeNull();
+    expect(eavesFoot(space, 11.2, 52.3, 5, 0.1)).toBeCloseTo(49.9, 5);
+    expect(eavesFoot(space, 11.2, 52.3, 5, 0.9)).toBeNull();
+    expect(eavesFoot(space, 11.2, 53.5, 5, 0.1)).toBeNull();
+  });
+
+  it("does the same as elsewhere at the foot of a wall", () => {
+    expect(eavesFoot(space, 10.2, 51, 5, 0.9)).toBe(wallFoot(space, 10.2, 51, 5));
   });
 });
 

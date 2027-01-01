@@ -8,12 +8,12 @@ const MAX_SIDE = 0.6;
  * taken as linear along their sides, passes zero.
  *
  * `curtain` may return a height for a point of the new edge; the mesh is then continued straight down to it, which
- * closes the gap below a wall whose foot has been cut off.
+ * closes the gap below a wall whose foot has been cut off. `lean` is the y component of the normal there, 0 for a wall.
  */
 export function cutMesh(
   mesh: ObjMesh,
   cut: (x: number, y: number, z: number) => number,
-  curtain?: (x: number, y: number, z: number) => number | null,
+  curtain?: (x: number, y: number, z: number, lean: number) => number | null,
 ): ObjMesh {
   const positions = Array.from(mesh.positions);
   const uvs = Array.from(mesh.uvs);
@@ -73,10 +73,10 @@ export function cutMesh(
     }
   };
 
-  const hang = (from: Corner, to: Corner) => {
+  const hang = (from: Corner, to: Corner, lean: number) => {
     const bottoms = [from, to].map(({ position, uv }): Corner | null => {
       const [x, y, z] = positions.slice(position * 3, position * 3 + 3);
-      const bottom = curtain!(x, y, z);
+      const bottom = curtain!(x, y, z, lean);
 
       if (bottom === null || bottom >= y) {
         return null;
@@ -100,6 +100,14 @@ export function cutMesh(
       keep(to, from, fromBottom);
       keep(to, fromBottom, toBottom);
     }
+  };
+
+  const leanOf = (corners: Corner[]) => {
+    const [a, b, c] = corners.map(({ position }) => positions.slice(position * 3, position * 3 + 3));
+    const [u, v] = [b, c].map((point) => point.map((value, axis) => value - a[axis]));
+    const normal = [u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0]];
+
+    return Math.abs(normal[1]) / (Math.hypot(...normal) || 1);
   };
 
   const clip = (corners: Corner[]) => {
@@ -133,7 +141,7 @@ export function cutMesh(
     }
 
     if (curtain && exit && entry) {
-      hang(exit, entry);
+      hang(exit, entry, leanOf(corners));
     }
   };
 

@@ -303,6 +303,19 @@ export function wallFoot({ inside, ground }: OpenSpace, x: number, y: number, z:
   return inside.sample(x, z) < WALL_FOOT && height < OVERHANG_HEIGHT - 0.05 ? ground.sample(x, z) - 0.1 : null;
 }
 
+/** Anything steeper than this is a wall and no awning, as the y component of its normal. */
+const STEEP = 0.6;
+
+/**
+ * The same for houses with wide eaves, whose walls stand further back than their outlines on the map: every wall goes
+ * down to the ground, however far from the outline it is.
+ */
+export function eavesFoot(space: OpenSpace, x: number, y: number, z: number, lean: number): number | null {
+  const isWall = lean < STEEP && y - space.ground.sample(x, z) < OVERHANG_HEIGHT + 0.05;
+
+  return isWall ? space.ground.sample(x, z) - 0.1 : wallFoot(space, x, y, z);
+}
+
 /** The square and the streets around it are cleaned separately. */
 export type SpaceName = "square" | "streets";
 
