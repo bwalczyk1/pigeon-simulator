@@ -180,6 +180,31 @@ export function cornersOf({ x, z, angle, length, width }: FoundCar): [x: number,
   });
 }
 
+/**
+ * Whether one can get at a car from both ends or from three sides. Strips along walls and banks have the height of a car,
+ * too, but they go on and on. `isOpen` tells where the ground is known to be free or to have something on it.
+ */
+export function standsFree({ x, z, angle, length, width }: FoundCar, clutter: Grid, isOpen: (x: number, z: number) => boolean): boolean {
+  const [cos, sin] = [Math.cos(angle), Math.sin(angle)];
+
+  const isFree = (points: [u: number, v: number][]) => {
+    const free = points.filter(([u, v]) => {
+      const [px, pz] = [x + u * cos - v * sin, z + u * sin + v * cos];
+
+      return isOpen(px, pz) && clutter.sample(px, pz) < BODY;
+    });
+
+    return free.length > points.length / 2;
+  };
+
+  const across = [-0.5, 0, 0.5];
+  const along = [-1.2, -0.4, 0.4, 1.2];
+  const [front, back] = [1, -1].map((side) => isFree(across.map((v) => [side * (length / 2 + 0.7), v])));
+  const [right, left] = [1, -1].map((side) => isFree(along.map((u) => [u, side * (width / 2 + 0.6)])));
+
+  return (front && back) || Number(front) + Number(back) + Number(right) + Number(left) > 2;
+}
+
 /** Whether two cars stand on the same ground; they do not if a line along one of their sides separates them. */
 export function overlaps(a: FoundCar, b: FoundCar): boolean {
   if (Math.hypot(a.x - b.x, a.z - b.z) > (a.length + b.length) / 2 + a.width) {

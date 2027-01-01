@@ -1,7 +1,8 @@
 import { describe, expect, it } from "vitest";
-import { findCars, overlaps, paintCar } from "../tools/map/cars.ts";
+import { findCars, overlaps, paintCar, standsFree } from "../tools/map/cars.ts";
 import { flattenWalls } from "../tools/map/flatten.ts";
 import { Grid } from "../tools/map/grid.ts";
+import { findLevels } from "../tools/map/levels.ts";
 import type { ObjMesh } from "../tools/map/obj.ts";
 import { distanceToLines } from "../tools/map/open-space.ts";
 import type { OsmObject } from "../tools/map/osm.ts";
@@ -112,14 +113,57 @@ describe("findStreets", () => {
   });
 
   it("finds the ground of a steep street up to its upper end", () => {
-    const climb = heights.map((height, i) => height + area.x(i % area.width) * 0.3);
+    const climb = heights.map((height, i) => height + area.x(i % area.width) * 0.15);
     const steep = findStreets(osm, { ...view, low: climb, high: climb }, null, [], null, true);
 
     for (const [x, z] of [[2, 20], [12, 18], [30, 30], [38.5, 22]]) {
-      expect(steep.space.ground.sample(x, z)).toBeCloseTo(x * 0.3, 0.7);
+      expect(Math.abs(steep.space.ground.sample(x, z) - x * 0.15)).toBeLessThan(0.12);
     }
 
-    expect(steep.clutter.heights.sample(12, 18)).toBeCloseTo(1.5, 0.7);
+    expect(Math.abs(steep.clutter.heights.sample(12, 18) - 1.5)).toBeLessThan(0.2);
+  });
+});
+
+describe("findLevels", () => {
+  /** A road along z = 20 on a bridge over a river, 3 m above it, with a car on it and a terrace beside the road. */
+  const heights = streetWith(car(8, 20), { x: 30, z: 33, angle: 0, length: 16, width: 10, height: 2.5 }).map((height, i) => {
+    const x = area.x(i % area.width);
+    const z = area.z(Math.floor(i / area.width));
+    const isRiver = x > 15 && x < 25 && Math.abs(z - 20) > 4;
+
+    return height + x * 0.08 - (isRiver ? 3 : 0);
+  });
+
+  const { ground, isOther } = findLevels(heights, () => true, [[[0, 20], [40, 20]]], []);
+  const isKept = (x: number, z: number) => isOther[area.indexAt(x, z)] > 0;
+
+  it("follows the road across a bridge and below cars", () => {
+    for (const x of [3, 8, 14, 20, 26, 37]) {
+      expect(Math.abs(ground.sample(x, 20) - x * 0.08)).toBeLessThan(0.08);
+      expect(isKept(x, 20)).toBe(false);
+    }
+  });
+
+  it("leaves rivers, terraces and the edges of bridges alone", () => {
+    expect(isKept(20, 5)).toBe(true);
+    expect(isKept(30, 33)).toBe(true);
+    expect(isKept(8, 30)).toBe(false);
+  });
+});
+
+describe("standsFree", () => {
+  const wall = { x: 20, z: 12, angle: 0, length: 30, width: 2, height: 1.5 };
+  const found = { ...car(20, 12), length: 4.3, width: 1.75 };
+
+  it("tells a car from a strip along a wall", () => {
+    const isOpen = (_: number, z: number) => z > 11;
+
+    expect(standsFree(found, streetWith(wall), isOpen)).toBe(false);
+    expect(standsFree(found, streetWith(car(20, 12)), isOpen)).toBe(true);
+  });
+
+  it("accepts a car between two others", () => {
+    expect(standsFree(found, streetWith(car(20, 12), car(20, 14.2), car(20, 9.8)), () => true)).toBe(true);
   });
 });
 

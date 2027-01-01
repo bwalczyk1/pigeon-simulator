@@ -3,8 +3,9 @@ import { join } from "node:path";
 import type { MapConfig } from "../../maps/map-config.ts";
 import { SUN_DIRECTION } from "../../src/world/sun.ts";
 import type { ShoreInfo } from "../../src/world/tile-format.ts";
-import { cornersOf, findCars, type FoundCar, overlaps, paintCar, type PaintedCar } from "./cars.ts";
+import { cornersOf, findCars, type FoundCar, overlaps, paintCar, type PaintedCar, standsFree } from "./cars.ts";
 import { blur, Grid } from "./grid.ts";
+import { findLevels } from "./levels.ts";
 import {
   type Bounds,
   type Clutter,
@@ -13,7 +14,6 @@ import {
   distanceToMarked,
   FIELD_STEP,
   findGround,
-  findSlopingGround,
   type OpenSpace,
   saveField,
   saveOpenSpace,
@@ -86,6 +86,22 @@ export function districtOf(config: MapConfig, key: string): District {
   };
 }
 
+/** Cells of a grid whose middles lie within an outline. */
+function cellsWithin(shape: Grid, outline: Point[]): number[] {
+  const [xs, zs] = [outline.map(([x]) => x), outline.map(([, z]) => z)];
+  const cells: number[] = [];
+
+  for (let x = Math.max(shape.x(0), Math.min(...xs)); x < Math.min(shape.x(shape.width), Math.max(...xs)); x += shape.step) {
+    for (let z = Math.max(shape.z(0), Math.min(...zs)); z < Math.min(shape.z(shape.height), Math.max(...zs)); z += shape.step) {
+      if (isInside([x, z], outline)) {
+        cells.push(shape.indexAt(x, z));
+      }
+    }
+  }
+
+  return cells;
+}
+
 /** Marks the higher parts of everything that is too high to be a car, a person or an umbrella. */
 function findFixtures(heights: Grid, isOpen: (index: number) => boolean): Uint8Array {
   const { width, height, data } = heights;
@@ -140,7 +156,6 @@ export function findStreets(
   isSteep = false,
 ): { space: OpenSpace; clutter: Clutter } {
   const shape = view.low;
-  const groundOf = isSteep ? findSlopingGround : findGround;
   const lines = osm.filter(({ tags, points }) => STREETS.test(tags.highway) && tags.area !== "yes" && points.length > 1);
 
   const places = osm.filter(
@@ -183,7 +198,22 @@ export function findStreets(
   });
 
   const isGround = (i: number, margin: number) => inside.data[i] > margin && (!sea || showsGround(sea, i));
-  const roughGround = groundOf(view.low, (i) => isGround(i, 0.4));
+
+  const levels = isSteep
+    ? findLevels(
+        view.low,
+        (i) => isGround(i, 0.4),
+        lines.map(({ points }) => points),
+        places.map(({ points }) => cellsWithin(shape, points)),
+      )
+    : null;
+
+  if (levels) {
+    const other = distanceToMarked(shape, (i) => levels.isOther[i] > 0, NOTHING_NEAR);
+    inside = inside.map((distance, i) => (other.data[i] < NOTHING_NEAR ? Math.min(distance, other.data[i] - MARGIN) : distance));
+  }
+
+  const roughGround = levels?.ground ?? findGround(view.low, (i) => isGround(i, 0.4));
   const heights = view.high.map((height, i) => (Number.isFinite(height) ? height - roughGround.data[i] : 0));
   const tall = distanceToMarked(shape, (i) => inside.data[i] > 0 && heights.data[i] > TALL, NOTHING_NEAR);
   const fixtures = findFixtures(heights, (i) => inside.data[i] > 0 && tall.data[i] > MARGIN);
@@ -195,7 +225,7 @@ export function findStreets(
     return near < NOTHING_NEAR ? Math.min(distance, near - MARGIN) : distance;
   });
 
-  let ground = groundOf(view.low, (i) => isGround(i, 0.3));
+  let ground = levels?.ground ?? findGround(view.low, (i) => isGround(i, 0.3));
 
   if (sea) {
     ground = slopeIntoSea(ground, sea);
@@ -396,7 +426,10 @@ async function cleanDistrict(config: MapConfig, osm: OsmObject[], square: OpenSp
   const isFree = (car: FoundCar) => cornersOf(car).every(([x, z]) => space.inside.sample(x, z) > -WALL_TOLERANCE);
 
   const carFree = [...(config.carFree ?? []), ...osm.filter(({ tags }) => tags.natural === "beach").map(({ points }) => points)];
-  const mayPark = ({ x, z }: FoundCar) => !carFree.some((outline) => isInside([x, z], outline));
+  const isOpen = (x: number, z: number) => space.inside.sample(x, z) > 0;
+
+  const mayPark = (car: FoundCar) =>
+    !carFree.some((outline) => isInside([car.x, car.z], outline)) && (!config.slopes || standsFree(car, clutter.heights, isOpen));
 
   const all = findCars(clutter.heights, streetFinder(osm, config.carsAmongPedestrians)).filter((car) => isFree(car) && mayPark(car)).flatMap((car) => {
     const cell = view.high.indexAt(car.x, car.z);
