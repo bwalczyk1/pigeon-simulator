@@ -36,6 +36,8 @@ export const zakopane: MapConfig = {
 
   carsAmongPedestrians: false,
   slopes: { margin: 64 },
+  // The funicular, and the loop where its cars pass each other; the raven on the roof needs some room, too.
+  railway: { ways: [13969512, 267743088], halfWidth: 3.4, height: 6.5 },
   // Up to the peaks around Morskie Oko in the south-east.
   surroundings: {
     lines: [...RIDGES, ...VALLEYS],

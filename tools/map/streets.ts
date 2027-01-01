@@ -249,7 +249,7 @@ export function findStreets(
 }
 
 /** Puts the reduced sheets of reduce-sheet.ts together. */
-async function loadCityView(config: MapConfig, bounds: Bounds): Promise<CityView> {
+export async function loadCityView(config: MapConfig, bounds: Bounds): Promise<CityView> {
   const low = Grid.covering(bounds, FIELD_STEP);
   low.data.fill(Infinity);
   const high = low.map(() => -Infinity);

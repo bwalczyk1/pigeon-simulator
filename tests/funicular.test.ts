@@ -4,7 +4,11 @@ import { Funicular, type FunicularPlan } from "../src/life/funicular.ts";
 import { CAR, createTrack } from "../src/life/funicular-model.ts";
 import { IDLE_CONTROLS, PigeonBody } from "../src/pigeon/pigeon-body.ts";
 import { RAVEN } from "../src/pigeon/species.ts";
+import { smoothBed } from "../src/life/rail-bed.ts";
 import { Collider, MovingPart } from "../src/world/collider.ts";
+import { Grid } from "../tools/map/grid.ts";
+import type { ObjMesh } from "../tools/map/obj.ts";
+import { clearTrack, findTrack } from "../tools/map/rails.ts";
 
 const STEP = 1 / 60;
 const PLAN: FunicularPlan = { track: [[0, 0], [-60, -40], [-120, -90], [-200, -130]], loop: [95, 145] };
@@ -29,6 +33,46 @@ describe("a part that tilts", () => {
     const front = part.turnOut(new Vector3(0, 0, -1));
     expect(front.y).toBeCloseTo(Math.sin(0.3), 6);
     expect(Math.atan2(-front.x, -front.z)).toBeCloseTo(0.7, 6);
+  });
+});
+
+describe("the track in the scan", () => {
+  const RAILWAY = { ways: [7], halfWidth: 3, height: 6 };
+  const heights = Grid.covering({ minX: 0, maxX: 80, minZ: 0, maxZ: 20 }, 0.25);
+  const slope = heights.map((_, i) => heights.x(i % heights.width) * 0.3 + (Math.abs(heights.x(i % heights.width) - 40) < 5 ? 3 : 0));
+  const parts = findTrack([{ id: 7, tags: { railway: "funicular" }, points: [[-20, 10], [100, 10]] }, { id: 8, tags: {}, points: [[0, 0], [50, 0]] }], RAILWAY, slope);
+
+  it("runs evenly below whatever stood on it", () => {
+    const bed = smoothBed(Array.from({ length: 80 }, (_, i) => i * 0.3 + (i > 35 && i < 46 ? 3 : 0)));
+    expect(Math.abs(bed[40] - 12)).toBeLessThan(0.2);
+
+    expect(parts).toHaveLength(1);
+
+    for (const { x, y } of parts[0]) {
+      expect(Math.abs(y - x * 0.3)).toBeLessThan(0.3);
+    }
+  });
+
+  it("is cleared of branches and bridges, but keeps its ground", () => {
+    /** Level sheets of 8 x 8 m around the track, at some heights above it. */
+    const sheets = [0.1, 4, 9].map((up) => 20 * 0.3 + up);
+    const positions = sheets.flatMap((y) => [16, y, 6, 24, y, 6, 24, y, 14, 16, y, 14]);
+    const corners = Uint32Array.from(sheets.flatMap((_, i) => [0, 3, 1, 1, 3, 2].map((corner) => corner + i * 4)));
+    const mesh: ObjMesh = { positions: Float64Array.from(positions), uvs: new Float32Array(24), cornerPositions: corners, cornerUvs: corners, groups: [{ material: "all", start: 0, count: 18 }] };
+    const cleared = clearTrack(mesh, parts, RAILWAY);
+
+    const isLeft = (x: number, z: number, y: number) =>
+      Array.from({ length: cleared.cornerPositions.length / 3 }, (_, i) => [0, 1, 2].map((k) => cleared.cornerPositions[i * 3 + k] * 3)).some((triangle) => {
+        const middle = [0, 1, 2].map((axis) => triangle.reduce((sum, at) => sum + cleared.positions[at + axis], 0) / 3);
+
+        return Math.hypot(middle[0] - x, middle[2] - z) < 0.8 && Math.abs(middle[1] - y) < 0.1;
+      });
+
+    expect(isLeft(20, 10, sheets[1])).toBe(false);
+    expect(isLeft(20, 6.4, sheets[1])).toBe(true);
+    // Large triangles stay whole where nothing is cut.
+    expect([...cleared.positions]).toEqual(expect.arrayContaining([sheets[0], sheets[2]]));
+    expect(clearTrack(mesh, [], RAILWAY)).toBe(mesh);
   });
 });
 

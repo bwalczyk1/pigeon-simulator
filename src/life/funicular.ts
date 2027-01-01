@@ -4,6 +4,7 @@ import { createOutlineGeometry } from "../props/prop-set.ts";
 import type { Collider, MovingPart } from "../world/collider.ts";
 import { createOutlineMaterial, createToonMaterial } from "../world/toon.ts";
 import { CAR, createFunicularCar, createFunicularCollision, createTrack } from "./funicular-model.ts";
+import { smoothBed } from "./rail-bed.ts";
 
 /** The line on the map, from the lower station to the upper one. */
 export interface FunicularPlan {
@@ -23,8 +24,6 @@ const SWITCH = 14;
 /** Distance from the middle of a car to its wheels, and the height of the rails that these stand on. */
 const WHEELS = CAR.length * 0.33;
 const RAILS = 0.3;
-/** Metres on both sides over which the height of the track is smoothed; the scan shows a car on it somewhere. */
-const SMOOTHING = { lowest: 9, average: 12 };
 const PAINTS = ["#d8433a", "#2f6fb8"];
 
 const { smoothstep, clamp } = MathUtils;
@@ -34,31 +33,6 @@ export interface FunicularCar {
   yaw: number;
   /** How steeply its front points up. */
   pitch: number;
-}
-
-/** The ground below every metre of a line. */
-function findHeights(curve: CatmullRomCurve3, length: number, heightAt: (x: number, z: number) => number): number[] {
-  const count = Math.ceil(length) + 1;
-
-  const ground = Array.from({ length: count }, (_, i) => {
-    const { x, z } = curve.getPointAt(Math.min(1, i / length));
-
-    return heightAt(x, z);
-  });
-
-  // Measured from a straight line, because the lowest place nearby would always lie further down the slope.
-  const slope = (ground[count - 1] - ground[0]) / (count - 1);
-  const level = ground.map((height, i) => height - slope * i);
-
-  const around = (values: number[], i: number, reach: number) => values.slice(Math.max(0, i - reach), i + reach + 1);
-  const eroded = level.map((_, i) => Math.min(...around(level, i, SMOOTHING.lowest)));
-  const opened = eroded.map((_, i) => Math.max(...around(eroded, i, SMOOTHING.lowest)));
-
-  return opened.map((_, i) => {
-    const near = around(opened, i, SMOOTHING.average);
-
-    return near.reduce((sum, height) => sum + height, 0) / near.length + slope * i;
-  });
 }
 
 /** Two cars on one rope: while one goes up, the other one comes down. Birds may ride on the roofs. */
@@ -84,7 +58,14 @@ export class Funicular {
     this.curve = new CatmullRomCurve3(plan.track.map(([x, z]) => new Vector3(x, 0, z)), false, "centripetal");
     this.curve.arcLengthDivisions = 1500;
     this.length = this.curve.getLength();
-    this.heights = findHeights(this.curve, this.length, heightAt);
+
+    this.heights = smoothBed(
+      Array.from({ length: Math.ceil(this.length) + 1 }, (_, i) => {
+        const { x, z } = this.curve.getPointAt(Math.min(1, i / this.length));
+
+        return heightAt(x, z);
+      }),
+    );
 
     const collision = createFunicularCollision();
     collision.deleteAttribute("color");

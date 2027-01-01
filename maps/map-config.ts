@@ -29,6 +29,7 @@ export interface MapConfig {
   /** Sheets with little to see from close by, like a forest, which need not take much space. */
   lean?: LeanConfig;
   slopes?: SlopesConfig;
+  railway?: RailwayConfig;
   /** What can be seen beyond the sheets, if that is more than haze. */
   surroundings?: SurroundingsConfig;
 }
@@ -49,6 +50,15 @@ export interface LeanConfig {
   detail: DetailConfig;
   /** Width and height of the photographs compared with the source. */
   pictures: number;
+}
+
+/** A railway whose cars are models of the game; nothing may hang above its track. */
+export interface RailwayConfig {
+  /** OpenStreetMap ways. */
+  ways: number[];
+  /** Metres to each side of the middle of the track and above the rails that have to be free. */
+  halfWidth: number;
+  height: number;
 }
 
 /**
