@@ -24,7 +24,17 @@ export interface MapConfig {
   /** Outlines within which nothing is a parked car, although hedges and walls there have the size of one. */
   carFree?: [x: number, z: number][][];
   detail: DetailConfig;
+  /** Sheets with little to see from close by, like a forest, which need not take much space. */
+  lean?: LeanConfig;
   slopes?: SlopesConfig;
+}
+
+export interface LeanConfig {
+  /** Columns and rows of the sheets. */
+  sheets: string[];
+  detail: DetailConfig;
+  /** Width and height of the photographs compared with the source. */
+  pictures: number;
 }
 
 /**

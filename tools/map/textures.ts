@@ -5,7 +5,7 @@ import { cpus } from "node:os";
 import { join } from "node:path";
 import { gunzipSync } from "node:zlib";
 import { MeshoptDecoder } from "meshoptimizer";
-import sharp from "sharp";
+import sharp, { type Sharp } from "sharp";
 import type { MapConfig } from "../../maps/map-config.ts";
 import { wantedMaps } from "../../maps/maps.ts";
 import { decodeLayers } from "../../src/world/geometry-decoder.ts";
@@ -25,6 +25,8 @@ export interface TextureSettings {
   /** Median filter size in pixels; gives the photographs a slightly painted look. */
   flatten: number;
   mipmaps: number;
+  /** Width and height compared with the source. */
+  scale?: number;
 }
 
 const PHOTOGRAPH: TextureSettings = { quality: 160, flatten: 3, mipmaps: TEXTURE_MIPMAPS };
@@ -37,11 +39,20 @@ export function photographFiles(index: number): [half: string, rest: string] {
   return [`t${index}.half.bin`, `t${index}.rest.bin`];
 }
 
+async function shrunk(picture: Sharp, scale: number): Promise<Sharp> {
+  const { width, height } = await picture.metadata();
+  // The formats of graphics cards need whole blocks of 4 x 4 texels, also in the picture of half the size.
+  const size = (side: number) => Math.max(8, Math.round((side * scale) / 8) * 8);
+
+  return picture.resize({ width: size(width), height: size(height), fit: "fill" });
+}
+
 /** `seen` are the uvs of all triangles that show the picture, if they show only parts of it. */
 export async function encode(source: string, target: string, settings: TextureSettings, seen?: number[]): Promise<void> {
-  const { quality, flatten, mipmaps } = settings;
+  const { quality, flatten, mipmaps, scale = 1 } = settings;
   const partial = `${target}.part`;
-  const original = sharp(source, { limitInputPixels: false }).removeAlpha().raw();
+  const picture = sharp(source, { limitInputPixels: false }).removeAlpha();
+  const original = (scale === 1 ? picture : await shrunk(picture, scale)).raw();
   const { data, info } = await original.toBuffer({ resolveWithObject: true });
   const { width, height } = info;
   const raw = { width, height, channels: 3 as const };
@@ -113,6 +124,7 @@ async function buildSheetTextures(config: MapConfig, sheet: string): Promise<voi
 
   const record = (await readJson<Record<string, string>>(join(target, RECORD))) ?? {};
   const seen = await findSeen(config, tile);
+  const scale = config.lean?.sheets.includes(key) ? config.lean.pictures : 1;
 
   for (const [index, { file }] of (await sheetTextures(await unpackSheet(config, sheet))).entries()) {
     const [half, rest] = photographFiles(index);
@@ -123,14 +135,15 @@ async function buildSheetTextures(config: MapConfig, sheet: string): Promise<voi
       continue;
     }
 
-    const triangles = createHash("sha256").update(Uint16Array.from(uvs)).digest("hex").slice(0, 16);
+    const size = scale === 1 ? "" : ` x ${scale}`;
+    const triangles = createHash("sha256").update(Uint16Array.from(uvs)).digest("hex").slice(0, 16) + size;
 
     if (record[half] === triangles && existsSync(join(target, half)) && existsSync(join(target, rest))) {
       continue;
     }
 
     const whole = join(target, `t${index}.ktx2`);
-    await encode(file, whole, PHOTOGRAPH, uvs);
+    await encode(file, whole, { ...PHOTOGRAPH, scale }, uvs);
     const parts = splitTexture(new Uint8Array(await readFile(whole)).buffer);
     await writeFile(join(target, half), new Uint8Array(parts[0]));
     await writeFile(join(target, rest), new Uint8Array(parts[1]));

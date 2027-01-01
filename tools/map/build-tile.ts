@@ -153,7 +153,8 @@ export async function buildTile(config: MapConfig, sheet: string): Promise<TileI
   const straight = flattenWalls(scan, config.slopes !== undefined);
   const district = districtOf(config, key);
   const streets = await loadOpenSpace(config, "streets", district.bounds, district.name);
-  const { square, sea, detail } = config;
+  const { square, sea } = config;
+  const detail = config.lean?.sheets.includes(key) ? config.lean.detail : config.detail;
   const land = cutOpenSpaces(straight, square ? [await loadOpenSpace(config, "square", square.bounds), streets] : [streets]);
   const field = (name: string) => loadField(config, "streets", name, district.bounds);
   const mesh = sea ? cutWater(land, await field("offshore"), await field("waterline"), sea.level) : land;
