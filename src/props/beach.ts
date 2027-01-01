@@ -9,10 +9,8 @@ import { randomFrom } from "./parts.ts";
 import type { PropModel } from "./prop-model.ts";
 import { type Instance, type PropReach, PropSet } from "./prop-set.ts";
 
-/** Booth with food; `yaw` turns its open side, which looks to +z. */
-export interface KioskPlace {
-  x: number;
-  z: number;
+/** Booth with food on ground of the height `y`; `yaw` turns its open side, which looks to +z. */
+export interface KioskPlace extends Place {
   yaw: number;
   treat: Treat;
 }
@@ -168,8 +166,8 @@ export class Beach implements Landmark {
 }
 
 /** Food that falls down in front of a booth. */
-export const kioskFood = (kiosks: readonly KioskPlace[], y: number): FoodPlace[] =>
-  kiosks.map(({ x, z, yaw, treat }) => ({ at: { x: x + Math.sin(yaw) * 2.4, y, z: z + Math.cos(yaw) * 2.4 }, nearest: 0.3, farthest: 1.6, kind: treat }));
+export const kioskFood = (kiosks: readonly KioskPlace[]): FoodPlace[] =>
+  kiosks.map(({ x, y, z, yaw, treat }) => ({ at: { x: x + Math.sin(yaw) * 2.4, y, z: z + Math.cos(yaw) * 2.4 }, nearest: 0.3, farthest: 1.6, kind: treat }));
 
 function groundAt(collider: Collider, x: number, z: number): Place | null {
   const hit = collider.raycast(new Vector3(x, 60, z), new Vector3(0, -1, 0), 100);

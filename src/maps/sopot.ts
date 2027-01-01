@@ -19,16 +19,30 @@ const COURSES: CourseSpot[][] = [
   ],
 ];
 
-/** In the wider parts of the pier and on the wooden square in front of it; all of them look at the way in the middle. */
-const KIOSKS: KioskPlace[] = [
-  { x: 96.6, z: -67.6, yaw: 0.55, treat: "waffle" },
-  { x: 189.8, z: -101.2, yaw: 0.55 + Math.PI, treat: "iceCream" },
-  { x: 2, z: 17.6, yaw: 0.52 + Math.PI, treat: "fries" },
-];
 const DECK = 3.1;
 
-/** People stroll all along the pier, and some of them stop at a booth. */
-const STROLL = Array.from({ length: 24 }, (_, i) => ({ x: 14 + i * 12, z: -5 - i * 7.32 }));
+/** All of them stand beside the way and look at it. */
+const KIOSKS: KioskPlace[] = [
+  // In the wider parts of the pier and on the wooden square in front of it.
+  { x: 96.6, y: DECK, z: -67.6, yaw: 0.55, treat: "waffle" },
+  { x: 189.8, y: DECK, z: -101.2, yaw: 0.55 + Math.PI, treat: "iceCream" },
+  { x: 2, y: DECK, z: 17.6, yaw: 0.52 + Math.PI, treat: "fries" },
+  // On Monciak, from the upper end down to the sea.
+  { x: -371.5, y: 3.7, z: 278.5, yaw: 0.85, treat: "waffle" },
+  { x: -330.3, y: 3.4, z: 274.3, yaw: 2.43, treat: "fries" },
+  { x: -286.5, y: 3.17, z: 238, yaw: 0.3, treat: "iceCream" },
+  // On Plac Przyjaciół Sopotu, Plac Zdrojowy and Skwer Kuracyjny.
+  { x: -235.5, y: 3, z: 176.5, yaw: 1.37, treat: "fries" },
+  { x: -150.3, y: 2.9, z: 144.5, yaw: 2.68, treat: "waffle" },
+  { x: -109, y: 2.7, z: 48.5, yaw: 0.58, treat: "iceCream" },
+];
+
+/** People stroll all along the pier and Monciak, and some of them stop at a booth. */
+const STROLL = [
+  ...Array.from({ length: 24 }, (_, i) => ({ x: 14 + i * 12, z: -5 - i * 7.32 })),
+  ...([[-416, 313], [-388, 299], [-366, 288], [-351, 280], [-321, 264], [-306, 256], [-292, 248], [-278, 236], [-262, 216], [-240, 196], [-214, 170], [-190, 150], [-165, 146], [-138, 136], [-124, 122]] as const)
+    .map(([x, z]) => ({ x, z })),
+];
 
 /** The pier and the beach of Sopot, where a gull belongs. */
 export const SOPOT: MapPlan = {
@@ -60,7 +74,7 @@ export const SOPOT: MapPlan = {
   // A good way out at sea, where no tiles are.
   area: { minX: -498, maxX: 640, minZ: -520, maxZ: 404 },
   meetingPoints: [...STROLL, ...KIOSKS],
-  food: kioskFood(KIOSKS, DECK),
+  food: kioskFood(KIOSKS),
   litterAt: () => "crumbs",
 
   createLandmarks(_, shore) {
