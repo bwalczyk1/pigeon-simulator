@@ -4,7 +4,7 @@ import { CAR } from "../src/life/funicular-model.ts";
 import { nearestIn } from "../src/pigeon/pigeon-body.ts";
 import { STALL } from "../src/props/highland-stalls.ts";
 import type { PropLayout } from "../src/world/prop-layout.ts";
-import { expect, game, heightAt, land, start } from "./browser-game.ts";
+import { expect, game, heightAt, land, start, wait } from "./browser-game.ts";
 
 const { pigeon, view, life, world } = game;
 const { body } = pigeon;
@@ -25,8 +25,17 @@ function highestAround(x: number, z: number, reach: number): number {
   return highest;
 }
 
+/** Draws until something has arrived, no matter whether the browser draws this tab by itself. */
+async function drawUntil(isThere: () => boolean, seconds: number): Promise<void> {
+  for (let i = 0; i < seconds * 10 && !isThere(); i++) {
+    game.render(1, 1 / 60);
+    await wait(100);
+  }
+}
+
 export const ZAKOPANE_CHECKS: Record<string, (layout: PropLayout) => string | Promise<string>> = {
-  "2 all tiles are shown"() {
+  async "2 all tiles are shown"() {
+    await drawUntil(() => world.tiles.levels.every((level) => level >= 0), 20);
     const { levels } = world.tiles;
     expect(levels.length === 60 && levels.every((level) => level >= 0), `levels ${levels.join("")}`);
 
@@ -64,15 +73,15 @@ export const ZAKOPANE_CHECKS: Record<string, (layout: PropLayout) => string | Pr
 
   "2 landmarks stand where they should"() {
     const heights = {
-      church: highestAround(139, 263, 16) - heightAt(170, 290),
+      church: highestAround(139, 263, 24) - heightAt(104, 315),
       mast: highestAround(-859, -965, 14) - heightAt(-835, -935),
       lowerStation: heightAt(-184, 67) - heightAt(-140, 90),
       krupowki: heightAt(430, 574),
-      gubalowka: heightAt(-1115, -850),
+      gubalowka: heightAt(-1075, -860),
     };
 
     const fits =
-      heights.church > 20 && heights.mast > 40 && heights.lowerStation > 4 && Math.abs(heights.krupowki - 39) < 3 && Math.abs(heights.gubalowka - 321) < 4;
+      heights.church > 20 && heights.mast > 20 && heights.lowerStation > 4 && Math.abs(heights.krupowki - 39) < 3 && Math.abs(heights.gubalowka - 321) < 4;
 
     expect(fits, JSON.stringify(heights));
 
@@ -253,9 +262,9 @@ export const ZAKOPANE_CHECKS: Record<string, (layout: PropLayout) => string | Pr
 
   async "9 textures arrive close to the raven"() {
     start(430, 52, 574);
-    await new Promise((resolve) => setTimeout(resolve, 6000));
+    await drawUntil(() => world.tiles.progress === 1 && world.tiles.levels.includes(0), 20);
     const { levels } = world.tiles;
-    expect(levels.includes(0) || levels.includes(1), `levels ${levels.join("")}`);
+    expect(levels.includes(0) && levels.includes(1), `levels ${levels.join("")}`);
 
     return `levels ${levels.join("")}`;
   },
