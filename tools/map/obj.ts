@@ -237,6 +237,69 @@ function gatherMaterials(mesh: ObjMesh): ObjMesh {
   return { ...mesh, cornerPositions, cornerUvs, groups };
 }
 
+/** Splinters of the scan that lie this many metres below everything else show nothing. */
+const DEEP = 50;
+
+function heightsOf({ positions }: ObjMesh): { lowest: number; highest: number } {
+  let lowest = Infinity;
+  let highest = -Infinity;
+
+  for (let at = 1; at < positions.length; at += 3) {
+    lowest = Math.min(lowest, positions[at]);
+    highest = Math.max(highest, positions[at]);
+  }
+
+  return { lowest, highest };
+}
+
+/** Puts a sheet together that was published in several pieces, without those far below the ground. */
+export function joinPieces(pieces: ObjMesh[]): ObjMesh {
+  if (pieces.length === 1) {
+    return pieces[0];
+  }
+
+  const largest = pieces.reduce((a, b) => (b.cornerPositions.length > a.cornerPositions.length ? b : a));
+  const { lowest } = heightsOf(largest);
+  const kept = pieces.filter((piece) => heightsOf(piece).highest > lowest - DEEP);
+  const count = (size: (piece: ObjMesh) => number) => kept.reduce((sum, piece) => sum + size(piece), 0);
+  const positions = new Float64Array(count((piece) => piece.positions.length));
+  const uvs = new Float32Array(count((piece) => piece.uvs.length));
+  const cornerPositions = new Uint32Array(count((piece) => piece.cornerPositions.length));
+  const cornerUvs = new Uint32Array(cornerPositions.length);
+  const groups: ObjGroup[] = [];
+  /** Points on the seams belong to both sides. */
+  const known = new Map<string, number>();
+  let points = 0;
+  let corner = 0;
+  let uv = 0;
+
+  for (const piece of kept) {
+    const numbers = new Uint32Array(piece.positions.length / 3);
+
+    for (let point = 0; point < numbers.length; point++) {
+      const place = piece.positions.subarray(point * 3, point * 3 + 3);
+      const key = place.join();
+      const number = known.get(key) ?? points++;
+      known.set(key, number);
+      positions.set(place, number * 3);
+      numbers[point] = number;
+    }
+
+    uvs.set(piece.uvs, uv);
+    groups.push(...piece.groups.map((group) => ({ ...group, start: group.start + corner })));
+
+    for (const [i, position] of piece.cornerPositions.entries()) {
+      cornerPositions[corner + i] = numbers[position];
+      cornerUvs[corner + i] = piece.cornerUvs[i] + uv / 2;
+    }
+
+    corner += piece.cornerPositions.length;
+    uv += piece.uvs.length;
+  }
+
+  return { positions: positions.slice(0, points * 3), uvs, cornerPositions, cornerUvs, groups };
+}
+
 /** Maps material names to texture file names. */
 export function parseMtl(text: string): Map<string, string> {
   const textures = new Map<string, string>();

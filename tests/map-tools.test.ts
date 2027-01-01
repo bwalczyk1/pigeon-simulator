@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { pl2000, project, systemNamed } from "../tools/map/coordinates.ts";
-import { parseMtl, parseObj } from "../tools/map/obj.ts";
+import { joinPieces, parseMtl, parseObj } from "../tools/map/obj.ts";
 
 const encode = (text: string) => new TextEncoder().encode(text);
 
@@ -98,6 +98,34 @@ describe("parseObj with a material that is named more than once", () => {
     ]);
 
     expect([...mesh.cornerPositions]).toEqual([0, 1, 2, 2, 3, 0, 1, 2, 3]);
+  });
+});
+
+describe("joinPieces", () => {
+  const piece = (material: string, lines: string[]) => parseObj(encode([...lines, "vt 0 0", "vt 1 1", `usemtl ${material}`, "f 1/1 2/2 3/1"].join("\n")), { e: 0, n: 0, h: 0 });
+  const lower = piece("lower", ["v 0 0 0", "v 1 0 1", "v 1 1 1"]);
+  const upper = piece("upper", ["v 1 0 1", "v 1 1 1", "v 0 1 2"]);
+  const splinter = piece("splinter", ["v 0 0 -300", "v 1 0 -300", "v 1 1 -301"]);
+
+  it("lets the pieces share the points on their seam", () => {
+    const mesh = joinPieces([lower, upper]);
+
+    expect(mesh.positions.length / 3).toBe(4);
+    expect([...mesh.cornerPositions]).toEqual([0, 1, 2, 1, 2, 3]);
+    expect([...mesh.cornerUvs]).toEqual([0, 1, 0, 2, 3, 2]);
+
+    expect(mesh.groups).toEqual([
+      { material: "lower", start: 0, count: 3 },
+      { material: "upper", start: 3, count: 3 },
+    ]);
+  });
+
+  it("drops splinters far below the ground", () => {
+    expect(joinPieces([lower, splinter, upper]).groups.map(({ material }) => material)).toEqual(["lower", "upper"]);
+  });
+
+  it("leaves a sheet alone that is one piece", () => {
+    expect(joinPieces([lower])).toBe(lower);
   });
 });
 

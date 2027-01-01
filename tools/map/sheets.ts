@@ -1,10 +1,10 @@
 import { execFile } from "node:child_process";
 import { existsSync } from "node:fs";
 import { mkdir, readdir, readFile, rename, rm } from "node:fs/promises";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import { promisify } from "node:util";
 import type { MapConfig } from "../../maps/map-config.ts";
-import { type ObjMesh, parseMtl, parseObj } from "./obj.ts";
+import { joinPieces, type ObjMesh, parseMtl, parseObj } from "./obj.ts";
 import type { Bounds } from "./open-space.ts";
 
 export const run = promisify(execFile);
@@ -75,25 +75,34 @@ export async function unpackSheet(config: MapConfig, sheet: string): Promise<str
   return directory;
 }
 
-async function findFile(directory: string, extension: string): Promise<string> {
-  const name = (await readdir(directory)).find((file) => file.endsWith(extension));
+/** Some sheets are one model, others consist of several, each in a directory of its own. */
+async function findFiles(directory: string, extension: string): Promise<string[]> {
+  const files = (await readdir(directory, { recursive: true })).filter((file) => file.endsWith(extension)).sort();
 
-  if (!name) {
+  if (files.length === 0) {
     throw new Error(`no ${extension} file in ${directory}`);
   }
 
-  return join(directory, name);
+  return files.map((file) => join(directory, file));
 }
 
 /** Texture files in material order, so that their index identifies them across build steps. */
 export async function sheetTextures(directory: string): Promise<{ material: string; file: string }[]> {
-  const textures = parseMtl(await readFile(await findFile(directory, ".mtl"), "utf8"));
+  const libraries = await findFiles(directory, ".mtl");
 
-  return [...textures].map(([material, file]) => ({ material, file: join(directory, file) }));
+  const textures = await Promise.all(
+    libraries.map(async (library) => {
+      return [...parseMtl(await readFile(library, "utf8"))].map(([material, file]) => ({ material, file: join(dirname(library), file) }));
+    }),
+  );
+
+  return textures.flat();
 }
 
 export async function loadSheet(config: MapConfig, sheet: string): Promise<ObjMesh> {
   const directory = await unpackSheet(config, sheet);
 
-  return parseObj(await readFile(await findFile(directory, ".obj")), config.origin);
+  const models = await findFiles(directory, ".obj");
+
+  return joinPieces(await Promise.all(models.map(async (model) => parseObj(await readFile(model), config.origin))));
 }
