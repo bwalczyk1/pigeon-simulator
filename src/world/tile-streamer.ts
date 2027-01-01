@@ -19,7 +19,7 @@ import { createTexturedGeometry, createTileGeometry } from "./tile-geometry.ts";
 
 const MAX_PARALLEL_LOADS = 3;
 
-const SRGB_TO_LINEAR = Uint16Array.from({ length: 256 }, (_, value) => {
+export const SRGB_TO_LINEAR = Uint16Array.from({ length: 256 }, (_, value) => {
   const c = value / 255;
 
   return Math.round((c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4) * 65535);

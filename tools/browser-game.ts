@@ -41,7 +41,7 @@ export function run(seconds: number): void {
 }
 
 /** Highest point of the map below a place, not counting trees and the like. */
-export const heightAt = (x: number, z: number) => world.collider.groundBelow(new Vector3(x, 150, z), 300)?.point.y ?? NaN;
+export const heightAt = (x: number, z: number) => world.collider.groundBelow(new Vector3(x, world.collider.sky, z), world.collider.sky + 150)?.point.y ?? NaN;
 
 export function expect(condition: boolean, message: string): void {
   if (!condition) {

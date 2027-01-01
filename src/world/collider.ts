@@ -95,6 +95,8 @@ const push = new Vector3();
 export class Collider {
   /** Where the scanned city has to be ignored. */
   readonly openings: Openings | null;
+  /** A height above everything on the map, from where one looks down to find the ground. */
+  sky = 150;
   private readonly parts: Part[] = [];
 
   constructor(openings: Openings | null = null) {

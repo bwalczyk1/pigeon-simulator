@@ -21,14 +21,21 @@ export class Sky {
   private readonly material = createSkyMaterial();
   private readonly fog = new Fog(DAY.horizon, ...DAY.fog);
   private readonly ground = new MeshBasicMaterial({ color: DAY.ground });
+  private readonly haze: Look["fog"];
+  /** Whether the map has mountains around it, which hide the edge of the world, and heights from which one looks down. */
+  private readonly isHigh: boolean;
 
-  constructor(scene: Scene) {
+  /** `haze` replaces the distances of the day where one can see further. */
+  constructor(scene: Scene, haze = DAY.fog, isHigh = false) {
+    this.haze = haze;
+    this.isHigh = isHigh;
     scene.fog = this.fog;
 
     const dome = new Mesh(new SphereGeometry(SKY_RADIUS, 32, 24), this.material);
     dome.renderOrder = -1;
     const ground = new Mesh(new CircleGeometry(SKY_RADIUS, 48).rotateX(-Math.PI / 2), this.ground);
     ground.position.y = -12;
+    ground.visible = !isHigh;
     this.group.add(dome, ground);
     scene.add(this.group);
   }
@@ -39,13 +46,13 @@ export class Sky {
     this.material.uniforms.horizon.value.set(horizon);
     this.material.uniforms.zenith.value.set(zenith);
     this.fog.color.set(horizon);
-    [this.fog.near, this.fog.far] = fog;
+    [this.fog.near, this.fog.far] = isWinter ? fog : this.haze;
     this.ground.color.set(ground);
   }
 
   /** The dome and the ground travel with the viewer, so their edges are never reached. */
   update(viewpoint: Vector3): void {
-    this.group.position.set(viewpoint.x, 0, viewpoint.z);
+    this.group.position.set(viewpoint.x, this.isHigh ? viewpoint.y : 0, viewpoint.z);
   }
 }
 

@@ -12,7 +12,8 @@ export interface Spot {
 }
 
 const DOWN = new Vector3(0, -1, 0);
-const SKY = 130;
+/** The lowest ground is at most this many metres below the height where the map begins. */
+const DEEPEST = 130;
 const SUNLIGHT_RANGE = 150;
 /** Height above a floor indoors that is free of everything but stalls. */
 const ROOM = 3;
@@ -34,8 +35,9 @@ export class Ground {
   /** Paving under the open sky or in a hall, or null when there is a building, a car or an umbrella. */
   openAir(x: number, z: number): Spot | null {
     const room = this.collider.openings?.floorAt(x, z) ?? null;
+    const { sky } = this.collider;
 
-    return room === null ? this.below(x, SKY, z, SKY * 2) : this.below(x, room + ROOM, z, ROOM * 2);
+    return room === null ? this.below(x, sky, z, sky + DEEPEST) : this.below(x, room + ROOM, z, ROOM * 2);
   }
 
   /** Paving close below a point, also under a roof or an umbrella. */

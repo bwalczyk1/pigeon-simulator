@@ -3,8 +3,9 @@ import type { Target } from "../life/score.ts";
 import type { Landmark, MapPlan } from "../maps/map-plan.ts";
 import { Beach } from "../props/beach.ts";
 import { WoodenPier } from "../props/pier.ts";
+import type { FlightArea } from "../pigeon/pigeon-body.ts";
 import type { Settings } from "../settings.ts";
-import { Breeze } from "./breeze.ts";
+import { Breeze, type Updraft } from "./breeze.ts";
 import { Collider } from "./collider.ts";
 import { Furniture } from "./furniture.ts";
 import { GeometryPool } from "./geometry-pool.ts";
@@ -18,10 +19,12 @@ import { retry } from "./retry.ts";
 import { SEASON } from "./season.ts";
 import { Shore } from "./shore.ts";
 import { Sky } from "./sky.ts";
+import { SlopeWind } from "./slope-wind.ts";
 import { Snowfall } from "./snowfall.ts";
 import { Square } from "./square.ts";
 import { Streets } from "./streets.ts";
 import { SUN_DIRECTION } from "./sun.ts";
+import { Terrain } from "./terrain.ts";
 import type { MapManifest } from "./tile-format.ts";
 import { TileStreamer } from "./tile-streamer.ts";
 import { Water } from "./water.ts";
@@ -41,6 +44,10 @@ export class World {
   readonly streets: Streets;
   readonly furniture: Furniture;
   readonly shore: Shore | null;
+  /** The ground beyond the tiles, where more than haze can be seen there. */
+  readonly terrain: Terrain | null;
+  /** Where the wind carries birds up. */
+  readonly updraft: Updraft | null;
   private readonly water: Water | null;
   private readonly breeze: Breeze | null;
   private readonly landmarks: Landmark[];
@@ -64,6 +71,7 @@ export class World {
     plan: MapPlan,
     manifest: MapManifest,
     settings: Settings,
+    terrain: Terrain | null,
   ) {
     const openings = new Openings(plan.openings);
     this.plan = plan;
@@ -81,17 +89,27 @@ export class World {
     this.streets = new Streets(manifest, this.pool, this.textures, plan.paving);
     this.shore = manifest.shore ? new Shore(manifest.shore) : null;
     this.water = this.shore && new Water(this.shore);
-    this.breeze = this.shore && new Breeze(this.shore);
+    this.terrain = terrain;
+    this.updraft = this.shore ?? (terrain && plan.wind ? new SlopeWind(terrain, plan.wind) : null);
+    this.breeze = this.updraft && new Breeze(this.updraft);
     this.landmarks = plan.createLandmarks(manifest, this.shore);
     this.snowfall = new Snowfall(this.landmarks.flatMap(({ roofs = [] }) => roofs));
-    this.sky = new Sky(scene);
+    this.sky = new Sky(scene, plan.haze, terrain !== null);
     this.sun.position.copy(SUN_DIRECTION);
     scene.add(this.tiles.group, this.streets.group, this.furniture.group, ...this.landmarks.map(({ group }) => group));
     scene.add(this.sun, this.skylight, this.snowfall.points);
     this.winter = settings.get("christmas");
 
-    if (this.water && this.breeze) {
-      scene.add(this.water.group, this.breeze.mesh);
+    if (this.water) {
+      scene.add(this.water.group);
+    }
+
+    if (this.breeze) {
+      scene.add(this.breeze.mesh);
+    }
+
+    if (terrain) {
+      scene.add(terrain.group);
     }
 
     if (this.square) {
@@ -141,13 +159,18 @@ export class World {
     return this.landmarks.find((landmark) => landmark instanceof Beach) ?? null;
   }
 
+  /** Metres up to which anything can be seen. */
+  get farthest(): number {
+    return Math.max(2000, this.plan.haze?.[1] ?? 0);
+  }
+
   /** Whether the collisions of the whole map are loaded. */
   get isSolid(): boolean {
     return this.collisionTiles === this.manifest.tiles.length;
   }
 
   /** Horizontal extent of the map in metres. */
-  get area(): { minX: number; maxX: number; minZ: number; maxZ: number } {
+  get area(): FlightArea {
     if (this.plan.area) {
       return this.plan.area;
     }
@@ -161,6 +184,8 @@ export class World {
       maxX: Math.max(...xs) + half,
       minZ: Math.min(...zs) - half,
       maxZ: Math.max(...zs) + half,
+      // Beyond the others there is solid ground, too.
+      parts: this.terrain ? xs.map((x, i) => ({ minX: x - half, maxX: x + half, minZ: zs[i] - half, maxZ: zs[i] + half })) : undefined,
     };
   }
 
@@ -186,7 +211,9 @@ export class World {
       throw new Error(`map ${plan.id} is not built, run "npm run map:build"`);
     }
 
-    return new World(renderer, scene, baseUrl, plan, await response.json(), settings);
+    const manifest = (await response.json()) as MapManifest;
+
+    return new World(renderer, scene, baseUrl, plan, manifest, settings, manifest.terrain ? await Terrain.load(baseUrl, manifest) : null);
   }
 
   async loadCollisions(start: Vector3): Promise<void> {
@@ -195,7 +222,9 @@ export class World {
     drawLampLights(this.renderer, this.lightSources(await this.furniture.layout), this.area);
     await this.streets.loadCollisions(this.collider);
 
+    this.collider.sky = Math.max(this.collider.sky, ...this.manifest.tiles.map(({ maxY }) => maxY + 20));
     this.water?.addTo(this.collider);
+    this.terrain?.addTo(this.collider);
 
     for (const landmark of this.landmarks) {
       landmark.addTo(this.collider);

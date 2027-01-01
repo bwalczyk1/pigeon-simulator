@@ -1,4 +1,5 @@
 import { MathUtils, Vector3 } from "three";
+import type { Updraft } from "./breeze.ts";
 import type { ShoreInfo } from "./tile-format.ts";
 
 /**
@@ -19,7 +20,7 @@ const UPDRAFT = { speed: 2.9, inland: 62, offshore: 26, bottom: 1.5, top: 46, ce
 const { smoothstep } = MathUtils;
 
 /** Where the land ends, and what the water and the wind do there. */
-export class Shore {
+export class Shore implements Updraft {
   readonly level: number;
   readonly info: ShoreInfo;
   private readonly sides: { ax: number; az: number; dx: number; dz: number; length: number }[];
@@ -93,6 +94,13 @@ export class Shore {
     const share = smoothstep(across, -inland, -18) * (1 - smoothstep(across, -6, offshore));
 
     return speed * share * smoothstep(height, bottom, bottom + 5) * (1 - smoothstep(height, top, ceiling));
+  }
+
+  /** The wind blows away from the water, which is where the distance to it grows. */
+  driftAt(x: number, z: number): Vector3 {
+    const here = this.offshoreAt(x, z);
+
+    return new Vector3(here - this.offshoreAt(x + 1, z), 0, here - this.offshoreAt(x, z + 1)).normalize();
   }
 }
 

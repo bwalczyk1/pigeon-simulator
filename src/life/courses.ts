@@ -47,7 +47,7 @@ function highest(collider: Collider, [x, z]: CourseSpot, neighbours: CourseSpot[
   let height = -Infinity;
 
   const measure = (px: number, pz: number) => {
-    height = Math.max(height, collider.groundBelow(new Vector3(px, 150, pz), 300)?.point.y ?? 0);
+    height = Math.max(height, collider.groundBelow(new Vector3(px, collider.sky, pz), collider.sky + 150)?.point.y ?? 0);
   };
 
   for (const [dx, dz] of [[0, 0], [2, 2], [-2, 2], [2, -2], [-2, -2]]) {

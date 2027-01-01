@@ -1,0 +1,120 @@
+import { BufferAttribute, BufferGeometry, Color, ConeGeometry, Group, InstancedMesh, Matrix4, Quaternion, Vector3 } from "three";
+import { paint } from "../engine/paint.ts";
+import { nearestIn, type FlightArea } from "../pigeon/pigeon-body.ts";
+import type { Collider } from "../world/collider.ts";
+import type { Neighbourhood } from "../world/tile-format.ts";
+import { createToonMaterial } from "../world/toon.ts";
+import { box, column, facet, join, randomFrom } from "./parts.ts";
+
+/** Nobody can get further beyond the tiles than this, so only what is closer has to be solid. */
+const SOLID = 90;
+/** Height of a roof compared with the walls below it, and how far it sticks out compared with the length and the width. */
+const ROOF = { height: 1.15, eaves: 0.09, gable: 0.06 };
+const WHITE = "#ffffff";
+const WALLS = ["#efe4cf", "#e8d6b4", "#f4efe6", "#b98a5c", "#a87748", "#d9c3a0"].map((color) => new Color(color));
+const ROOFS = ["#6b6870", "#7d4b3f", "#57545c", "#8d5a44", "#4f5d58", "#77706a"].map((color) => new Color(color));
+const SPRUCES = ["#3f6b4a", "#4a7850", "#386044", "#557f4c"].map((color) => new Color(color));
+const UP = new Vector3(0, 1, 0);
+
+/** House of one metre in every direction with its ridge along the x axis; the roof of Zakopane is steep. */
+function createWalls(): BufferGeometry {
+  return join([box([1, 1, 1], WHITE), facet(gable(0.5, 1, 0.5, 1 + ROOF.height * 0.82))]);
+}
+
+function createRoof(): BufferGeometry {
+  return facet(gable(0.5 + ROOF.gable, 0.94, 0.5 + ROOF.eaves, 1 + ROOF.height));
+}
+
+/** Prism from the height `bottom` up to a ridge along the x axis. */
+function gable(x: number, bottom: number, z: number, top: number): BufferGeometry {
+  const points = [[-x, bottom, -z], [x, bottom, -z], [x, bottom, z], [-x, bottom, z], [-x, top, 0], [x, top, 0]];
+  const faces = [[3, 2, 5], [3, 5, 4], [1, 0, 4], [1, 4, 5], [2, 1, 5], [0, 3, 4], [0, 1, 2], [0, 2, 3]];
+  const geometry = new BufferGeometry();
+  geometry.setAttribute("position", new BufferAttribute(Float32Array.from(faces.flat().flatMap((point) => points[point])), 3));
+  geometry.computeVertexNormals();
+
+  return paint(geometry, new Color(WHITE));
+}
+
+/** Spruce of one metre. */
+function createSpruce(): BufferGeometry {
+  const layers = [[0.19, 0.5, 0.12], [0.145, 0.45, 0.34], [0.09, 0.38, 0.62]].map(([radius, height, y]) =>
+    paint(facet(new ConeGeometry(radius, height, 6, 1, true).translate(0, y + height / 2, 0)), new Color(WHITE)),
+  );
+
+  return join([column({ bottom: 0.02, height: 0.14, sides: 4 }, "#9a8a80"), ...layers]);
+}
+
+/** The town and the woods where the scan has ended, as simple as what is seen from far away may be. */
+export class NeighbourhoodModels {
+  readonly group = new Group();
+  private readonly solids: [BufferGeometry, Matrix4[]][];
+
+  constructor({ houses, trees }: Neighbourhood, parts: readonly FlightArea[]) {
+    const random = randomFrom(11);
+    const pick = (colors: Color[]) => colors[Math.floor(random() * colors.length)];
+
+    const homes = houses.map(([x, y, z, yaw, length, width, height]) =>
+      new Matrix4().compose(new Vector3(x, y - 1, z), new Quaternion().setFromAxisAngle(UP, yaw), new Vector3(length, height + 1, width)),
+    );
+
+    const spruces = trees.map(([x, y, z, height]) =>
+      new Matrix4().compose(new Vector3(x, y - 0.5, z), new Quaternion().setFromAxisAngle(UP, random() * 6), new Vector3(height, height, height)),
+    );
+
+    const walls = createWalls();
+    const roof = createRoof();
+    const spruce = createSpruce();
+
+    for (const [geometry, places, colors] of [[walls, homes, WALLS], [roof, homes, ROOFS], [spruce, spruces, SPRUCES]] as const) {
+      const mesh = new InstancedMesh(geometry, createToonMaterial("roofs"), places.length);
+
+      for (const [i, place] of places.entries()) {
+        mesh.setMatrixAt(i, place);
+        mesh.setColorAt(i, pick(colors));
+      }
+
+      mesh.computeBoundingSphere();
+      this.group.add(mesh);
+    }
+
+    const place = new Vector3();
+
+    const isClose = (matrix: Matrix4) => {
+      place.setFromMatrixPosition(matrix);
+
+      return nearestIn(parts, place.x, place.z).distance < SOLID;
+    };
+
+    const near = homes.filter(isClose);
+    this.solids = [[walls, near], [roof, near], [spruce, spruces.filter(isClose)]];
+  }
+
+  addTo(collider: Collider): void {
+    for (const [geometry, places] of this.solids) {
+      if (places.length > 0) {
+        collider.addGeometry(copies(geometry, places), new Vector3(), "prop");
+      }
+    }
+  }
+}
+
+/** One geometry with the corners of many copies. */
+function copies(geometry: BufferGeometry, places: Matrix4[]): BufferGeometry {
+  const source = geometry.attributes.position;
+  const positions = new Float32Array(source.count * places.length * 3);
+  const point = new Vector3();
+
+  for (const [i, place] of places.entries()) {
+    for (let k = 0; k < source.count; k++) {
+      point.fromBufferAttribute(source, k).applyMatrix4(place).toArray(positions, (i * source.count + k) * 3);
+    }
+  }
+
+  const merged = new BufferGeometry();
+  merged.setAttribute("position", new BufferAttribute(positions, 3));
+  // The collider looks up triangles by their indices.
+  merged.setIndex([...Array(source.count * places.length).keys()]);
+
+  return merged;
+}

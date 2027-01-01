@@ -1,5 +1,12 @@
 import { BoxGeometry, Color, DynamicDrawUsage, InstancedMesh, MathUtils, Matrix4, MeshBasicMaterial, Quaternion, Vector3 } from "three";
-import type { Shore } from "./shore.ts";
+
+/** Air that rises somewhere on the map. */
+export interface Updraft {
+  /** Metres per second. */
+  updraftAt(place: { x: number; y: number; z: number }): number;
+  /** Direction on the map in which the wind blows there. */
+  driftAt(x: number, z: number): Vector3;
+}
 
 const STREAKS = 90;
 /** Metres around the viewer in which they appear, and how long they last in seconds. */
@@ -8,7 +15,7 @@ const LIFETIME = [1.6, 3.2] as const;
 /** Slower air is not worth showing. */
 const WEAKEST = 0.9;
 const LENGTH = 1.1;
-/** They drift inland while they rise. */
+/** They drift along with the wind while they rise. */
 const DRIFT = 1.8;
 
 interface Streak {
@@ -19,15 +26,15 @@ interface Streak {
   lifetime: number;
 }
 
-/** Thin white lines that rise where the wind from the sea carries birds. */
+/** Thin white lines that rise where the wind carries birds. */
 export class Breeze {
   readonly mesh: InstancedMesh;
-  private readonly shore: Shore;
+  private readonly air: Updraft;
   private readonly random: () => number;
   private readonly streaks: Streak[];
 
-  constructor(shore: Shore, random: () => number = Math.random) {
-    this.shore = shore;
+  constructor(air: Updraft, random: () => number = Math.random) {
+    this.air = air;
     this.random = random;
 
     this.streaks = Array.from({ length: STREAKS }, () => ({
@@ -76,11 +83,11 @@ export class Breeze {
 
   /** Lets a streak appear somewhere around the viewer; returns false where no wind blows. */
   private begin(streak: Streak, viewpoint: Vector3): boolean {
-    const { random, shore } = this;
+    const { random, air } = this;
     const angle = random() * Math.PI * 2;
     const distance = Math.sqrt(random()) * REACH.across;
     const place = new Vector3(viewpoint.x + Math.cos(angle) * distance, viewpoint.y + (random() - 0.6) * REACH.up, viewpoint.z + Math.sin(angle) * distance);
-    const speed = shore.updraftAt(place);
+    const speed = air.updraftAt(place);
 
     if (speed < WEAKEST) {
       streak.age = 0;
@@ -89,10 +96,7 @@ export class Breeze {
       return false;
     }
 
-    // Away from the water, which is where the distance to it grows.
-    const here = shore.offshoreAt(place.x, place.z);
-    const inland = new Vector3(here - shore.offshoreAt(place.x + 1, place.z), 0, here - shore.offshoreAt(place.x, place.z + 1));
-    streak.direction.set(0, speed, 0).addScaledVector(inland.normalize(), DRIFT);
+    streak.direction.set(0, speed, 0).addScaledVector(air.driftAt(place.x, place.z), DRIFT);
     streak.speed = streak.direction.length() * 1.6;
     streak.direction.normalize();
     streak.position.copy(place);

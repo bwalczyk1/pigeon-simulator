@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { SOPOT } from "../src/maps/sopot.ts";
 import { Hints } from "../src/ui/hints.ts";
 
 const situation = (mode: "flying" | "grounded", speed: number) => ({
@@ -52,7 +53,7 @@ describe("Hints", () => {
   it("tell about the wind above the beach for a while", () => {
     const hints = new Hints();
     wait(hints, 5, "flying", 10);
-    const soar = () => hints.choose({ ...situation("flying", 10), updraft: 2.5 }, 0.1);
+    const soar = () => hints.choose({ ...situation("flying", 10), updraft: 2.5, wind: SOPOT.words.wind }, 0.1);
     expect(soar()).toContain("Wiatr");
 
     for (let i = 0; i < 100; i++) {

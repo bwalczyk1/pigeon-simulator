@@ -42,6 +42,7 @@ export const SOPOT: MapPlan = {
     souvenir: "Pamiątka z Sopotu!",
     champion: "Mistrz plaży!",
     fileName: "mewa-sopot",
+    wind: "Wiatr znad morza niesie. Nad plażą szybujesz bez machania",
   },
 
   species: GULL,

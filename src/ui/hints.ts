@@ -10,8 +10,9 @@ export interface Situation {
   flapping: boolean;
   usesTouch: boolean;
   species: Species["id"];
-  /** How fast the air rises around the bird, in metres per second. */
+  /** How fast the air rises around the bird, in metres per second, and what there is to say about it. */
   updraft: number;
+  wind?: string;
   /** The stage of a race that the player does not know yet is close, or somebody is counting there. */
   race: "near" | "counting" | null;
 }
@@ -22,7 +23,7 @@ const IDLE_TIME = 4;
 const LEARNING_TIME = 3;
 /** Seconds on the skateboard in which it is explained. */
 const SKATING_TIME = 9;
-/** The same for the wind above the beach, which has to be this strong to be noticed. */
+/** The same for the wind, which has to be this strong to be noticed. */
 const SOARING_TIME = 7;
 const STRONG_WIND = 1.4;
 /** The same for the stage where a race begins. */
@@ -41,7 +42,7 @@ export class Hints {
   private invited = 0;
 
   /** Call once per frame. Returns an empty text when everything is clear. */
-  choose({ body, stamina, eating, flapping, usesTouch, species, updraft, race }: Situation, dt: number): string {
+  choose({ body, stamina, eating, flapping, usesTouch, species, updraft, wind, race }: Situation, dt: number): string {
     const grounded = body.mode === "grounded" || body.mode === "swimming";
     this.flapped += flapping ? dt : 0;
     this.hasTakenOff ||= this.wasGrounded && body.mode === "flying";
@@ -81,10 +82,10 @@ export class Hints {
         : "Przytrzymaj W lub lewy przycisk, aby machać skrzydłami";
     }
 
-    if (!grounded && updraft > STRONG_WIND && this.soared < SOARING_TIME) {
+    if (wind && !grounded && updraft > STRONG_WIND && this.soared < SOARING_TIME) {
       this.soared += dt;
 
-      return "Wiatr znad morza niesie. Nad plażą szybujesz bez machania";
+      return wind;
     }
 
     if (race === "near" && this.invited < INVITING_TIME) {

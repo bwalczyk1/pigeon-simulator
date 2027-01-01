@@ -35,6 +35,27 @@ export interface FlightArea {
   maxX: number;
   minZ: number;
   maxZ: number;
+  /** What the map consists of, if that is no rectangle; the bird may leave it, but not by far. */
+  parts?: readonly FlightArea[];
+}
+
+/** Metres that a bird can get away from all parts of the map. */
+const FARTHEST = 70;
+
+/** The nearest place on any part of an area, and how far away it is. */
+export function nearestIn(parts: readonly FlightArea[], x: number, z: number): { x: number; z: number; distance: number } {
+  let nearest = { x, z, distance: Infinity };
+
+  for (const { minX, maxX, minZ, maxZ } of parts) {
+    const place = { x: MathUtils.clamp(x, minX, maxX), z: MathUtils.clamp(z, minZ, maxZ) };
+    const distance = Math.hypot(place.x - x, place.z - z);
+
+    if (distance < nearest.distance) {
+      nearest = { ...place, distance };
+    }
+  }
+
+  return nearest;
 }
 
 /** How fast the air rises at a place, in metres per second. */
@@ -323,6 +344,13 @@ export class PigeonBody {
   private stayInside(dt: number): void {
     const { bounds } = this.tuning;
     const { position, velocity, area } = this;
+    velocity.y -= Math.max(0, position.y - bounds.ceiling) * 0.6 * dt;
+
+    if (area.parts) {
+      this.stayNear(area.parts, dt);
+
+      return;
+    }
 
     const pressure = (value: number, min: number, max: number) =>
       MathUtils.clamp((min + bounds.margin - value) / bounds.margin, 0, 1.5) -
@@ -330,11 +358,31 @@ export class PigeonBody {
 
     velocity.x += pressure(position.x, area.minX, area.maxX) * bounds.push * dt;
     velocity.z += pressure(position.z, area.minZ, area.maxZ) * bounds.push * dt;
-    velocity.y -= Math.max(0, position.y - bounds.ceiling) * 0.6 * dt;
 
     // Nothing gets past the edge itself, however fast it is.
     position.x = MathUtils.clamp(position.x, area.minX, area.maxX);
     position.z = MathUtils.clamp(position.z, area.minZ, area.maxZ);
+  }
+
+  /** The same where the map is no rectangle. */
+  private stayNear(parts: readonly FlightArea[], dt: number): void {
+    const { bounds } = this.tuning;
+    const { position, velocity } = this;
+    const { x, z, distance } = nearestIn(parts, position.x, position.z);
+
+    if (distance === 0) {
+      return;
+    }
+
+    const push = (Math.min(1.5, distance / bounds.margin) * bounds.push * dt) / distance;
+    velocity.x += (x - position.x) * push;
+    velocity.z += (z - position.z) * push;
+
+    if (distance > FARTHEST) {
+      const share = FARTHEST / distance;
+      position.x = MathUtils.lerp(x, position.x, share);
+      position.z = MathUtils.lerp(z, position.z, share);
+    }
   }
 
   private moveAndCollide(dt: number): void {

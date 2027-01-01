@@ -56,6 +56,8 @@ interface MapOptions {
   openings?: Openings | null;
   /** Snow does not get below a roof. */
   isSheltered?: boolean;
+  /** Every triangle has one colour, as befits mountains on the horizon of a cartoon. */
+  isFaceted?: boolean;
 }
 
 /**
@@ -64,7 +66,7 @@ interface MapOptions {
  */
 export function createMapMaterial(
   parameters: MeshBasicMaterialParameters,
-  { openings = null, isSheltered = false }: MapOptions = {},
+  { openings = null, isSheltered = false, isFaceted = false }: MapOptions = {},
 ): MeshBasicMaterial {
   const material = new MeshBasicMaterial({ toneMapped: false, ...parameters });
 
@@ -79,6 +81,11 @@ export function createMapMaterial(
       .replace("#include <common>", `#include <common>\n${LOOK_UNIFORMS}\n${SEASON_FUNCTIONS}\nvarying vec3 mapPlace;`)
       .replace("#include <color_fragment>", `#include <color_fragment>\n${LOOK_FRAGMENT}\n${isSheltered ? SHELTERED_WINTER_FRAGMENT : WINTER_FRAGMENT}`);
 
+    if (isFaceted) {
+      shader.vertexShader = shader.vertexShader.replace("#include <color_pars_vertex>", "flat varying vec4 vColor;");
+      shader.fragmentShader = shader.fragmentShader.replace("#include <color_pars_fragment>", "flat varying vec4 vColor;");
+    }
+
     if (openings) {
       Object.assign(shader.uniforms, openings.uniforms());
 
@@ -89,7 +96,7 @@ export function createMapMaterial(
   };
 
   // Discarding costs graphics cards of phones a lot, so only the tiles that need it do it.
-  material.customProgramCacheKey = () => ["map", openings && "with-openings", isSheltered && "sheltered"].filter(Boolean).join("-");
+  material.customProgramCacheKey = () => ["map", openings && "with-openings", isSheltered && "sheltered", isFaceted && "faceted"].filter(Boolean).join("-");
 
   return material;
 }

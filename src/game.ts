@@ -98,6 +98,7 @@ export class Game {
     this.renderer = renderer;
     this.scene = scene;
     this.world = world;
+    this.camera.far = world.farthest;
     this.records = new Records(browserStore(), world.plan.id);
     this.input = new Input(canvas);
     this.freeCamera = new FreeCamera(this.camera);
@@ -119,7 +120,7 @@ export class Game {
     });
 
     this.photoCamera = new PhotoCamera(this.camera, world.collider);
-    this.useSea();
+    this.useWindAndSea();
 
     this.photoPanel = new PhotoPanel(ui, canvas, this.photoCamera, world.plan.words.greeting, {
       take: () => void this.takePhoto(),
@@ -164,13 +165,13 @@ export class Game {
     return this.round.kind === "timed" && (this.playing || this.mode === "paused");
   }
 
-  /** The bird rises in the wind above the beach and swims on the waves, and no camera gets wet. */
-  private useSea(): void {
+  /** The bird rises in the wind and swims on the waves, and no camera gets wet. */
+  private useWindAndSea(): void {
     const { shore } = this.world;
     const { body } = this.pigeon;
+    body.wind = (position) => this.world.updraft?.updraftAt(position) ?? 0;
 
     if (shore) {
-      body.wind = (position) => shore.updraftAt(position);
       const waves: Waves = (x, z) => shore.surfaceAt(x, z, SEASON.time.value);
 
       for (const swimmer of [body, this.view, this.photoCamera]) {
@@ -585,7 +586,7 @@ export class Game {
       course: course && { passed: course.passed, count: course.rings.length, timeLeft: course.timeLeft },
       race: race && { place: race.place, birds: race.rivals.length + 1, passed: race.passed, count: race.rings.length, time: race.time },
       marker: this.marker(),
-      hint: this.hints.choose({ body, stamina, eating, usesTouch: input.usesTouch, flapping: pigeon.isFlapping, species: this.world.plan.species.id, updraft, race: stage }, dt),
+      hint: this.hints.choose({ body, stamina, eating, usesTouch: input.usesTouch, flapping: pigeon.isFlapping, species: this.world.plan.species.id, updraft, wind: this.world.plan.words.wind, race: stage }, dt),
     };
   }
 

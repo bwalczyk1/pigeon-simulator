@@ -13,6 +13,7 @@ import type { LightSource } from "../world/lamp-lights.ts";
 import type { Opening } from "../world/opening.ts";
 import type { Car } from "../world/prop-layout.ts";
 import type { Shore } from "../world/shore.ts";
+import type { WindPlan } from "../world/slope-wind.ts";
 import type { Roofed } from "../world/snowfall.ts";
 import type { MapManifest } from "../world/tile-format.ts";
 
@@ -42,6 +43,8 @@ export interface LocalWords {
   champion: string;
   /** How the files of photographs begin. */
   fileName: string;
+  /** Explains where the wind carries the bird, if it does. */
+  wind?: string;
 }
 
 /** What the game has to know about a map besides the files that the map tools made. */
@@ -71,6 +74,10 @@ export interface MapPlan {
   race?: RacePlan;
   /** Where the bird can fly, if that is more than the tiles. */
   area?: FlightArea;
+  /** Distances in metres at which things begin to fade and are gone, where one can see further than in a city. */
+  haze?: [near: number, far: number];
+  /** Blows over the mountains and rises along their slopes. */
+  wind?: WindPlan;
   /** Where people gather, like booths. */
   meetingPoints: readonly { x: number; z: number }[];
   /** Places with food besides those that every map has. */

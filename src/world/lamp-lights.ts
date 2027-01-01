@@ -66,6 +66,11 @@ export function drawLampLights(
   sources: readonly LightSource[],
   { minX, maxX, minZ, maxZ }: { minX: number; maxX: number; minZ: number; maxZ: number },
 ): void {
+  // Nothing to draw, and a shader without any colours.
+  if (sources.length === 0) {
+    return;
+  }
+
   const target = new WebGLRenderTarget(SIZE, SIZE, { minFilter: LinearFilter, magFilter: LinearFilter, depthBuffer: false });
   const discs = new InstancedMesh(new PlaneGeometry(2, 2), material, sources.length);
   discs.frustumCulled = false;
