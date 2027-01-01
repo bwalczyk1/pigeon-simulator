@@ -5,8 +5,8 @@ import type { CollisionData } from "./geometry.worker.ts";
 import type { Openings } from "./opening.ts";
 import type { MapManifest } from "./tile-format.ts";
 
-/** The scanned city, the smooth paving of streets and squares, a parked car, a horse-drawn carriage, the sea or another model. */
-export type SurfaceKind = "city" | "ground" | "car" | "carriage" | "water" | "prop";
+/** The scanned city, the smooth paving of streets and squares, a parked car, a horse-drawn carriage or one on rails, the sea or another model. */
+export type SurfaceKind = "city" | "ground" | "car" | "carriage" | "funicular" | "water" | "prop";
 
 export interface SurfaceHit {
   kind: SurfaceKind;
@@ -49,28 +49,36 @@ export class MovingPart {
   readonly reach: number;
   private sin = 0;
   private cos = 1;
+  /** The same for how steeply it goes up. */
+  private rise = 0;
+  private run = 1;
 
   constructor(reach: number) {
     this.reach = reach;
   }
 
-  place(x: number, y: number, z: number, yaw: number): void {
+  /** `pitch` lifts its front, which looks to -z. */
+  place(x: number, y: number, z: number, yaw: number, pitch = 0): void {
     Object.assign(this.pose, { x, y, z, yaw });
     this.sin = Math.sin(yaw);
     this.cos = Math.cos(yaw);
+    this.rise = Math.sin(pitch);
+    this.run = Math.cos(pitch);
   }
 
   /** Turns a direction of the world into one of the part. */
   turnIn(direction: Vector3): Vector3 {
-    const { x, z } = direction;
+    const { x, y, z } = direction;
+    const ahead = x * this.sin + z * this.cos;
 
-    return direction.set(x * this.cos - z * this.sin, direction.y, x * this.sin + z * this.cos);
+    return direction.set(x * this.cos - z * this.sin, y * this.run + ahead * this.rise, ahead * this.run - y * this.rise);
   }
 
   turnOut(direction: Vector3): Vector3 {
-    const { x, z } = direction;
+    const { x, y, z } = direction;
+    const ahead = y * this.rise + z * this.run;
 
-    return direction.set(x * this.cos + z * this.sin, direction.y, z * this.cos - x * this.sin);
+    return direction.set(x * this.cos + ahead * this.sin, y * this.run - z * this.rise, ahead * this.cos - x * this.sin);
   }
 
   /** Moves a point that stood on the part when it had an earlier pose. */
