@@ -150,7 +150,8 @@ export function createHighlandStall(goods: Goods): PropModel {
           .translate(0, height + 1.3, 0)
           .rotateY(side > 0 ? 0 : Math.PI),
       ),
-      box([1.3, 0.35, 0.3], LOG, [0, height + 1.35, 0]),
+      // Wide enough to sit on the cheese or the sheep.
+      box([1.4, 0.62, 0.6], LOG, [0, height + 1.3, 0]),
     ]),
   };
 }

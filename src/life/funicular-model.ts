@@ -28,7 +28,7 @@ export function createFunicularCar(paint: string): BufferGeometry {
   ).flat();
 
   const fronts = [-1, 1].flatMap((end) => [
-    box([width - 0.5, 1.2, 0.06], GLASS).rotateX(end * -0.12).translate(0, floor + 1.15, end * (length / 2 - 0.16)),
+    box([width - 0.5, 1.2, 0.06], GLASS).rotateX(end * -0.12).translate(0, floor + 1.15, end * (length / 2 - 0.06)),
     box([width - 0.3, 0.2, 0.3], STEEL, [0, floor - 0.1, end * (length / 2 - 0.05)]),
     ...[-0.85, 0.85].map((x) => column({ bottom: 0.13, height: 0.06, sides: 12 }, "#fff3c4").rotateX(end * (Math.PI / 2)).translate(x, floor + 0.5, end * (length / 2 + 0.03))),
   ]);
