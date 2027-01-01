@@ -5,11 +5,16 @@ import { box, column, join, lump, randomFrom, ring } from "../props/parts.ts";
 import type { PropModel } from "../props/prop-model.ts";
 import { birdDeformation, createBird, NECK, tag } from "./bird-model.ts";
 import type { Deformation } from "./deform.ts";
+import { HATS } from "./hat-models.ts";
 import { type RacePlan, STAGE } from "./race.ts";
 
 /** What a racing pigeon wears, following the numbers of the parts of a bird. */
 const SCARF = 7;
 const SCARF_END = 8;
+/** The hats follow this number in their order. */
+const FIRST_HAT = 11;
+/** Middle of the head that the hats are made for. */
+const HEAD = { y: NECK.y + 0.095, z: NECK.z };
 const RIBBON = { length: 0.5, width: 0.05, thickness: 0.009, y: 0.088, z: -0.03 };
 
 const WHITE = "#ffffff";
@@ -17,8 +22,13 @@ const DARK = "#2b2f42";
 const CRUST = "#cf8436";
 const SEED = "#fff2cf";
 
+/** Bird with all of the hats, of which the shader shows one. */
+function createHatted(look: BirdLook): BufferGeometry {
+  return join([createBird(look), ...Object.values(HATS).map((create, i) => tag(create().translate(0, HEAD.y, HEAD.z), FIRST_HAT + i))]);
+}
+
 /** Bird with a scarf whose two ends wave behind it. The scarf is white, because everybody has another colour. */
-export function createRacer(look: BirdLook): BufferGeometry {
+function createScarfed(look: BirdLook): BufferGeometry {
   const { length, width, thickness, y, z } = RIBBON;
 
   const ends = [-1, 1].map((side) => {
@@ -32,7 +42,13 @@ export function createRacer(look: BirdLook): BufferGeometry {
   return join([createBird(look), tag(band, SCARF), ...ends]);
 }
 
-/** Moves the scarf as well, in the colour of its owner; whoever was hit has a white back. */
+/** What a bird in a race looks like: gulls have hats, pigeons are cold. */
+export const createRacer = (look: BirdLook, hasHat: boolean): BufferGeometry => (hasHat ? createHatted(look) : createScarfed(look));
+
+/** Whole strides, which leave the legs where they are, tell the number of the hat. */
+export const hatMotion = (hat: number): number => hat * Math.PI * 2;
+
+/** Moves the scarf as well, in the colour of its owner, or shows the hat; whoever was hit has a white back. */
 export function racerDeformation(look: BirdLook): Deformation {
   const bird = birdDeformation(look);
 
@@ -49,6 +65,15 @@ export function racerDeformation(look: BirdLook): Deformation {
           deformBird(point, outward);
         } else if (part < 7.5) {
           turnX(point, outward, vec2(${NECK.y}, ${NECK.z}), -motion.z * 1.1 - air * 0.35);
+        } else if (part > ${FIRST_HAT - 0.5}) {
+          if (abs(part - ${FIRST_HAT - 1}.0 - motion.w / ${(Math.PI * 2).toFixed(7)}) > 0.5) {
+            // Not its own, so it disappears inside of the body.
+            point = vec3(0.0);
+          } else {
+            // Stays level while the neck is stretched.
+            turnX(point, outward, vec2(${HEAD.y.toFixed(3)}, ${HEAD.z.toFixed(3)}), air * 0.4);
+            turnX(point, outward, vec2(${NECK.y}, ${NECK.z}), -motion.z * 1.75 - air * 0.6);
+          }
         } else {
           float along = clamp((point.z - ${RIBBON.z}) / ${RIBBON.length}, 0.0, 1.0);
           float side = sign(point.x);
@@ -63,9 +88,9 @@ export function racerDeformation(look: BirdLook): Deformation {
     colorDeclarations: "attribute vec3 scarf;\nattribute vec3 mess;",
 
     color: /* glsl */ `
-      if (part > 6.5) {
+      if (part > 6.5 && part < 8.5) {
         vColor.rgb *= scarf;
-      } else if (mess.r > 0.5 && position.y > 0.035 && length(position.xz - vec2(0.012, 0.035)) < 0.062 + 0.018 * sin(atan(position.x, position.z) * 5.0)) {
+      } else if (part < 6.5 && mess.r > 0.5 && position.y > 0.035 && length(position.xz - vec2(0.012, 0.035)) < 0.062 + 0.018 * sin(atan(position.x, position.z) * 5.0)) {
         vColor.rgb = vec3(0.95, 0.96, 0.9);
       }
     `,

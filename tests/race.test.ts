@@ -1,6 +1,8 @@
 import { Vector3 } from "three";
 import { describe, expect, it } from "vitest";
+import { HATS, hatNumber } from "../src/life/hat-models.ts";
 import { Race, type RaceEvent, STAGE } from "../src/life/race.ts";
+import { createRacer, hatMotion } from "../src/life/race-models.ts";
 import type { Rival, RivalId, Sea } from "../src/life/rival.ts";
 import { KRAKOW } from "../src/maps/krakow.ts";
 import { PLANS } from "../src/maps/plans.ts";
@@ -334,5 +336,33 @@ describe("the player", () => {
     // A full stomach lasts for 130 seconds.
     expect(time).toBeGreaterThan(90);
     expect(time).toBeLessThan(118);
+  });
+});
+
+describe("what they wear", () => {
+  it("is a scarf for every pigeon and another hat for every gull", () => {
+    expect(KRAKOW.race!.rivals.every(({ hat }) => hat === undefined)).toBe(true);
+    const hats = SOPOT.race!.rivals.map(({ hat }) => hatNumber(hat));
+    expect(new Set(hats)).toEqual(new Set([1, 2, 3, 4, 5]));
+
+    for (const create of Object.values(HATS)) {
+      const hat = create();
+      hat.computeBoundingBox();
+      const { min, max } = hat.boundingBox!;
+      // On the head, and not over the beak.
+      expect(max.y).toBeGreaterThan(0.05);
+      expect(max.y).toBeLessThan(0.17);
+      expect(Math.max(-min.x, max.x, max.z)).toBeLessThan(0.17);
+      expect([...hat.attributes.position.array].every(Number.isFinite)).toBe(true);
+    }
+  });
+
+  it("belongs to the model of the bird, which stays the same for all of one kind", () => {
+    const partsOf = (hasHat: boolean) => new Set(createRacer(hasHat ? SOPOT.species.look : KRAKOW.species.look, hasHat).attributes.part.array);
+    expect(partsOf(false)).toContain(7);
+    expect(partsOf(true)).not.toContain(7);
+    expect([...partsOf(true)].filter((part) => part > 10)).toHaveLength(5);
+    // Whole strides do not move the legs.
+    expect(Math.sin(hatMotion(3))).toBeCloseTo(0, 10);
   });
 });

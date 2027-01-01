@@ -5,10 +5,11 @@ const { clamp, lerp } = MathUtils;
 
 const RIVALS: Entrant[] = [
   // Nobody glides better, but beating the wings is for others.
-  { id: "kapitan", scarf: "#2f56b0", feathers: "#ffffff", pace: (share) => lerp(0.95, 1.18, clamp((share - 0.72) / 0.05, 0, 1)), reaction: 0.2 },
+  { id: "kapitan", color: "#2f56b0", hat: "captain", feathers: "#ffffff", pace: (share) => lerp(0.95, 1.18, clamp((share - 0.72) / 0.05, 0, 1)), reaction: 0.2 },
   {
     id: "frytka",
-    scarf: "#ffc21f",
+    color: "#ffc21f",
+    hat: "chips",
     feathers: "#fff4dc",
     pace: () => 1.11,
     reaction: 0.1,
@@ -19,12 +20,13 @@ const RIVALS: Entrant[] = [
       { from: 30, to: 31, way: [[-44, 11, 13, 1], [-12, 6, 21, 1], [-1, 3.31, 13.5, 0], [4, 6.5, 4, 1], [-9, 9, 4, 1]], meal: 2 },
     ],
   },
-  { id: "surfer", scarf: "#22b8a7", feathers: "#ffffff", pace: () => 1.05, reaction: 0.15, skims: true },
+  { id: "surfer", color: "#22b8a7", hat: "shades", feathers: "#ffffff", pace: () => 1.05, reaction: 0.15, skims: true },
   // Never makes a mistake.
-  { id: "bosman", scarf: "#d8402f", feathers: "#e3e7ee", pace: () => 0.94, reaction: 0.35, isWary: true },
+  { id: "bosman", color: "#d8402f", hat: "sailor", feathers: "#e3e7ee", pace: () => 0.94, reaction: 0.35, isWary: true },
   {
     id: "turystka",
-    scarf: "#ef6fae",
+    color: "#ef6fae",
+    hat: "straw",
     feathers: "#f1e6dc",
     pace: (share) => (share < 0.43 ? 1 : 1.2),
     reaction: 0.5,

@@ -19,6 +19,17 @@ export const introOf = ({ intro = INTRO }: News): string => intro;
  */
 export const NEWS: readonly News[] = [
   {
+    version: "0.8.0",
+    intro: "Kto pierwszy, ten je!",
+    changes: [
+      ["🥨", "Wielki Wyścig o Obwarzanka: usiądź na podeście przy Mickiewiczu i ścigaj się z pięcioma gołębiami nad Starym Miastem"],
+      ["🍟", "Mewy w Sopocie mają własny wyścig, o Złotą Frytkę. Jest trudniejszy: tunel pod molem, fale i skaczące rekiny"],
+      ["🏁", "Kleks spowalnia rywala, a najlepszy czas zapisuje się w menu"],
+      ["🎄", "W świąteczny wieczór wleć z rozpędu w choinkę. Ciekawe, ile bombek spadnie…"],
+      ["🏖️", "W Sopocie ludzie kąpią się w morzu i opalają na ręcznikach. Trudno nie trafić"],
+    ],
+  },
+  {
     version: "0.7.0",
     intro: "Lecimy nad morze!",
     changes: [

@@ -5,10 +5,10 @@ const { clamp, lerp } = MathUtils;
 
 const RIVALS: Entrant[] = [
   // Nobody is faster at the start, and nobody more tired at the end.
-  { id: "turbo", scarf: "#e8413c", feathers: "#ffffff", pace: (share) => lerp(1.16, 0.92, clamp((share - 0.3) / 0.35, 0, 1)), reaction: 0.05 },
+  { id: "turbo", color: "#e8413c", feathers: "#ffffff", pace: (share) => lerp(1.16, 0.92, clamp((share - 0.3) / 0.35, 0, 1)), reaction: 0.05 },
   {
     id: "cwaniak",
-    scarf: "#9b4fd0",
+    color: "#9b4fd0",
     feathers: "#b9bccb",
     pace: () => 0.92,
     reaction: 0.3,
@@ -17,7 +17,7 @@ const RIVALS: Entrant[] = [
   },
   {
     id: "lasuch",
-    scarf: "#ff9d2b",
+    color: "#ff9d2b",
     feathers: "#e6cdbb",
     // Would win easily if there was nothing to eat.
     pace: () => 1.08,
@@ -29,9 +29,9 @@ const RIVALS: Entrant[] = [
       { from: 37, to: 38, way: [[49, 6, -44, 1], [46.3, 1.9, -38.4, 0], [47, 6, -30, 1], [51, 7.5, -14, 1]], meal: 1 },
     ],
   },
-  { id: "zenek", scarf: "#3f8fd2", feathers: "#d6dae6", pace: () => 0.89, reaction: 0.4 },
+  { id: "zenek", color: "#3f8fd2", feathers: "#d6dae6", pace: () => 0.89, reaction: 0.4 },
   // Takes it easy until the last third.
-  { id: "krysia", scarf: "#45b35c", feathers: "#f3ead8", pace: (share) => lerp(0.87, 1.09, clamp((share - 0.55) / 0.2, 0, 1)), reaction: 0.6 },
+  { id: "krysia", color: "#45b35c", feathers: "#f3ead8", pace: (share) => lerp(0.87, 1.09, clamp((share - 0.55) / 0.2, 0, 1)), reaction: 0.6 },
 ];
 
 /** The Great Pretzel Race. The city behind St. Florian's Gate ends too soon to turn around there, so it turns off before. */

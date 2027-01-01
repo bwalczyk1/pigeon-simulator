@@ -1,6 +1,7 @@
 import { Color, Euler, MathUtils, Matrix4, Quaternion, Vector3 } from "three";
 import { angleTo } from "../pigeon/pigeon-body.ts";
 import type { Shore, Waves } from "../world/shore.ts";
+import type { Hat } from "./hat-models.ts";
 import type { Track } from "./track.ts";
 
 const { clamp, damp, lerp } = MathUtils;
@@ -44,8 +45,9 @@ export type RivalId = "turbo" | "cwaniak" | "lasuch" | "zenek" | "krysia" | "kap
 
 export interface Character {
   id: RivalId;
-  /** Colour of the scarf and of the sign above. */
-  scarf: string;
+  /** Of the sign above, and of the scarf if there is no hat. */
+  color: string;
+  hat?: Hat;
   feathers: string;
   /** Share of the usual speed, by the share of the race that is behind. */
   pace(share: number): number;
@@ -86,7 +88,7 @@ export interface Seat {
 export class Rival {
   readonly character: Character;
   /** The same colours as in the character. */
-  readonly scarf: Color;
+  readonly color: Color;
   readonly feathers: Color;
   readonly size: number;
   readonly track: Track;
@@ -125,7 +127,7 @@ export class Rival {
 
   constructor(character: Character, track: Track, seat: Seat, lane: number, field: Field, random: () => number = Math.random) {
     this.character = character;
-    this.scarf = new Color(character.scarf);
+    this.color = new Color(character.color);
     this.feathers = new Color(character.feathers);
     this.size = field.size * RIVAL_SIZE;
     this.track = track;
