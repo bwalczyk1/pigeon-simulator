@@ -1,8 +1,10 @@
 /** Checks of the map of Sopot, run by browser-checks.ts when that map is open. */
 import { Vector3 } from "three";
+import { Ground } from "../src/life/ground.ts";
 import type { PropLayout } from "../src/world/prop-layout.ts";
 import { SEASON } from "../src/world/season.ts";
 import { expect, game, heightAt, land, run, start } from "./browser-game.ts";
+import { courseChecks } from "./course-checks.ts";
 import { raceChecks } from "./race-checks.ts";
 
 const { pigeon, view, life, world } = game;
@@ -14,6 +16,46 @@ function sail(seconds: number, ...keys: string[]): void {
     SEASON.time.value += 0.05;
     game.simulate(0.05, ...keys);
   }
+}
+
+/** Lets time pass while the gull waits in the air, until something is the case; returns the seconds. */
+function hover(x: number, y: number, z: number, longest: number, isDone: () => boolean = () => false): number {
+  let time = 0;
+
+  for (; time < longest && !isDone(); time += 0.1) {
+    body.place(new Vector3(x, y, z), 0);
+    game.simulate(0.1);
+  }
+
+  return time;
+}
+
+/** Whether the head of somebody is in a building or in a tree. */
+function isInWall({ x, y, z, height }: { x: number; y: number; z: number; height: number }): boolean {
+  const head = new Vector3(x, y + height - 0.25, z);
+
+  return [0, 1, 2, 3].some((quarter) => {
+    const angle = (quarter * Math.PI) / 2;
+
+    return world.collider.raycast(head, new Vector3(Math.cos(angle), 0, Math.sin(angle)), 0.18)?.kind === "city";
+  });
+}
+
+/** Drops something on somebody from straight above and returns the points. */
+function dropOn(person: { x: number; y: number; z: number; height: number; isDirty: boolean }, height = 2.5): number {
+  const before = life.score.points;
+  const { x, y, z } = person;
+  life.stamina.eat();
+  body.place(new Vector3(x, y + person.height + height, z), 0);
+  body.velocity.set(0, 0, 0);
+  game.simulate(1 / 60, "KeyQ");
+
+  for (let i = 0; i < 90 && !person.isDirty; i++) {
+    body.place(new Vector3(x + 9, y + 9, z), 0);
+    game.simulate(1 / 60);
+  }
+
+  return life.score.points - before;
 }
 
 export const SOPOT_CHECKS: Record<string, (layout: PropLayout) => string | Promise<string>> = {
@@ -444,6 +486,197 @@ export const SOPOT_CHECKS: Record<string, (layout: PropLayout) => string | Promi
     expect(onPier.length > 8 && wet.length === 0, `${onPier.length} on the pier, ${wet.length} in the water`);
 
     return `${onPier.length} of ${people.length} on the pier`;
+  },
+
+  ...courseChecks("9k"),
+
+  "9k booths stand on free paving in the town, and people gather around them"() {
+    const ground = new Ground(world.collider);
+    const places = world.plan.food.filter(({ at }) => at.x < -90).map(({ at }) => at);
+    expect(places.length >= 5, `${places.length} booths`);
+
+    for (const { x, y, z } of places) {
+      const spot = ground.openAir(x, z);
+      expect(spot !== null && Math.abs(spot.y - y) < 0.35, `no free paving at ${x.toFixed(0)} ${z.toFixed(0)}`);
+    }
+
+    start(-300, 12, 252);
+    hover(-300, 12, 252, 15);
+    const near = life.crowd.people.filter(({ x, z }) => places.some((at) => Math.hypot(at.x - x, at.z - z) < 12)).length;
+    expect(near >= 4, `only ${near} people near the booths`);
+
+    return `${places.length} booths, ${near} people near those of Monciak`;
+  },
+
+  "9l guests of the cafés can be robbed, run after the gull and sit down again"() {
+    const { diners, waiters } = life.town!.cafes;
+    const { score, grudge } = life;
+    const counts = `${diners.length} guests and ${waiters.length} waiters`;
+    expect(diners.length > 100 && waiters.length > 5, counts);
+    let tries = 0;
+
+    for (const diner of diners.filter(({ snack }) => snack)) {
+      const { x, y, z, yaw } = diner;
+      // From the side of the table, below the umbrella.
+      const from = new Vector3(x - Math.sin(yaw) * 4, y + 1.25, z - Math.cos(yaw) * 4);
+
+      if (Math.hypot(x + 250, z - 190) > 90 || world.collider.raycast(from, new Vector3(Math.sin(yaw), 0, Math.cos(yaw)), 3.4)) {
+        continue;
+      }
+
+      tries++;
+      start(from.x, from.y, from.z, yaw + Math.PI, 9);
+      view.pitch = 0;
+      const before = score.points;
+
+      for (let i = 0; i < 12 && !life.loot; i++) {
+        game.simulate(0.05, "KeyW");
+      }
+
+      if (!life.loot || diner.snack) {
+        continue;
+      }
+
+      const won = score.points - before;
+      expect(won >= 80 && grudge.items.some(({ person }) => person === diner), `${won} points, nobody is angry`);
+      // Waits on the ground within reach of the guest, or further up when that is not possible.
+      let farthest = 0;
+      hover(x + 6, y + 2.5, z + 6, 9, () => {
+        farthest = Math.max(farthest, Math.hypot(diner.x - x, diner.z - z));
+
+        return grudge.items.length === 0;
+      });
+      const time = hover(x + 12, y + 14, z + 12, 120, () => diner.isSettled && diner.snack !== null);
+      expect(farthest > 0.5 && Math.hypot(diner.x - x, diner.z - z) < 0.1 && diner.snack !== null, `${farthest.toFixed(1)} m away, not back after ${time.toFixed(0)} s`);
+
+      return `${counts}, lost something for ${won} points, ran ${farthest.toFixed(1)} m and had something new after ${time.toFixed(0)} s`;
+    }
+
+    throw new Error(`nobody was robbed in ${tries} tries`);
+  },
+
+  "9l nobody in the town sits in a wall, and everybody finds the way back"() {
+    const town = life.town!;
+    const [x, z] = [-215, 180];
+    start(x, 40, z);
+    hover(x, 40, z, 1);
+    const locals = [...town.cafes.diners, ...Object.values(town.audiences).flat(), town.statue, town.accordionist];
+    const inWalls = locals.filter(isInWall);
+    expect(inWalls.length === 0, inWalls.map((person) => `${person.x.toFixed(0)} ${person.z.toFixed(0)}`).join(", "));
+    const near = locals.filter((person) => Math.hypot(person.x - x, person.z - z) < 110);
+
+    for (const person of near) {
+      person.hit();
+    }
+
+    hover(x, 40, z, 5);
+    const gone = near.filter(({ awayFor }) => awayFor > 0).length;
+    const time = hover(x, 40, z, 100, () => near.every(({ isSettled }) => isSettled));
+    const lost = near.filter(({ isSettled }) => !isSettled);
+    // Somebody who ran around many corners may still be looking for the way.
+    expect(gone > near.length * 0.9 && lost.length < near.length * 0.04, `${lost.length} of ${near.length} are not back: ${lost.map((person) => `${person.x.toFixed(0)} ${person.z.toFixed(0)}`).join(", ")}`);
+
+    return `${locals.length} people in free places, ${near.length - lost.length} of ${near.length} near the square were back after ${(time + 5).toFixed(0)} s`;
+  },
+
+  "9l waiters walk from table to table and not through walls"() {
+    const { waiters } = life.town!.cafes;
+    start(-245, 30, 180);
+    hover(-245, 30, 180, 1);
+    const near = waiters.filter(({ x, z }) => Math.hypot(x + 245, z - 180) < 90);
+    const walked = near.map(() => 0);
+    let inWalls = 0;
+
+    for (let i = 0; i < 40; i++) {
+      const from = near.map(({ x, z }) => [x, z]);
+      hover(-245, 30, 180, 1);
+
+      for (const [k, waiter] of near.entries()) {
+        walked[k] += Math.hypot(waiter.x - from[k][0], waiter.z - from[k][1]);
+        inWalls += Number(isInWall(waiter));
+      }
+    }
+
+    expect(near.length >= 3 && Math.min(...walked) > 3, `${walked.map((metres) => metres.toFixed(0)).join(", ")} m`);
+    // Thin remains of scanned trees hang in the air here and there.
+    expect(inWalls <= near.length, `${inWalls} times in a wall`);
+
+    return `${near.length} waiters walked ${walked.map((metres) => metres.toFixed(0)).join(", ")} m in 40 s`;
+  },
+
+  "9m the living statue jumps down when it is hit, and is back later"() {
+    const { statue } = life.town!;
+    const { x, y, z } = statue;
+    start(x + 12, y + 9, z);
+    hover(x + 12, y + 9, z, 3);
+    expect(Math.hypot(statue.x - x, statue.y - y, statue.z - z) < 1e-6 && statue.panic < 0.01, "does not stand still");
+    const points = dropOn(statue);
+    expect(statue.isDirty && points >= 250, `${points} points`);
+    let farthest = 0;
+    hover(x + 12, y + 9, z, 6, () => {
+      farthest = Math.max(farthest, Math.hypot(statue.x - x, statue.z - z));
+
+      return false;
+    });
+    expect(farthest > 5 && statue.y < y - 0.4, `${farthest.toFixed(1)} m away`);
+    const time = hover(x + 12, y + 9, z, 90, () => statue.isSettled);
+    expect(statue.isSettled && Math.abs(statue.y - y) < 0.05, `not back after ${time.toFixed(0)} s`);
+
+    return `${points} points, ran ${farthest.toFixed(0)} m and was back after ${(time + 6).toFixed(0)} s`;
+  },
+
+  "9m the man with the accordion plays for whoever is near, and grumbles after a hit"() {
+    const { accordionist } = life.town!;
+    const { x, y, z } = accordionist;
+    start(x + 200, 40, z);
+    hover(x + 200, 40, z, 1);
+    expect(!accordionist.isPlaying, "plays for nobody");
+    hover(x + 8, y + 8, z + 8, 2);
+    expect(accordionist.isPlaying, "does not play");
+    const points = dropOn(accordionist);
+    expect(points >= 200 && !accordionist.isPlaying, `${points} points`);
+    const time = hover(x + 8, y + 8, z + 8, 20, () => accordionist.isPlaying);
+    expect(time > 3 && time < 12 && Math.hypot(accordionist.x - x, accordionist.z - z) < 0.1, `${time.toFixed(1)} s`);
+
+    return `${points} points, played on after ${time.toFixed(0)} s`;
+  },
+
+  "9n a concert begins in the shell and is over when the singer is hit"() {
+    const { concert, audiences } = life.town!;
+    const { x, y, z } = concert.middle;
+    const wait = (longest: number, isDone: () => boolean) => hover(x + 9, y + 9, z + 7, longest, isDone);
+    start(x + 9, y + 9, z + 7);
+    const arrival = wait(70, () => concert.act === "coming");
+    expect(arrival > 25 && arrival < 65, `${concert.act} after ${arrival.toFixed(0)} s`);
+    wait(15, () => (concert.playedFor ?? 0) > 4);
+    expect(concert.people.length === 3 && audiences.stage.length >= 10, `${concert.people.length} artists for ${audiences.stage.length} people`);
+    const swaying = audiences.stage.filter(({ sway }) => sway > 0.8).length;
+    expect(swaying > audiences.stage.length * 0.7, `only ${swaying} move`);
+    const points = dropOn(concert.singer);
+    wait(0.1, () => false);
+    expect(points >= 1000 && (concert.act as string) === "shocked", `${points} points, ${concert.act}`);
+    wait(20, () => concert.act === "away");
+    expect(concert.people.length === 0, `${concert.people.length} are still there`);
+
+    // And now somebody flies into her.
+    start(x + 9, y + 9, z + 7);
+    wait(90, () => (concert.playedFor ?? 0) > 1);
+    const { singer } = concert;
+    const before = life.score.points;
+    const way = new Vector3(-Math.sin(singer.yaw), 0, -Math.cos(singer.yaw));
+    body.place(new Vector3(singer.x, singer.y + 1.1, singer.z).addScaledVector(way, 3.5), singer.yaw + Math.PI);
+    body.velocity.copy(way).multiplyScalar(-9);
+    view.yaw = singer.yaw + Math.PI;
+    view.pitch = 0;
+
+    for (let i = 0; i < 15 && !singer.wasHit; i++) {
+      game.simulate(0.05, "KeyW");
+    }
+
+    const won = life.score.points - before;
+    expect(singer.wasHit && !singer.isDirty && won >= 1000, `${won} points for flying into her`);
+
+    return `began after ${arrival.toFixed(0)} s, ${swaying} of ${audiences.stage.length} listeners swayed, ${points} points for a dropping and ${won} for a bump`;
   },
 
   "7 every shader compiles"() {
