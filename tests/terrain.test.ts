@@ -46,7 +46,7 @@ describe("the ground around the tiles", () => {
     expect(terrain.slopeAt(10, 10).z).toBeCloseTo(-0.3, 3);
   });
 
-  it("leaves out what the tiles and finer ground cover, but reaches below their edges", () => {
+  it("goes on below the tiles, and leaves out what finer ground covers except for its edge", () => {
     const [near, far] = terrain.group.children.filter((child): child is Mesh<BufferGeometry> => child instanceof Mesh);
 
     const isDrawn = ({ geometry }: Mesh<BufferGeometry>, x: number, z: number) => {
@@ -60,11 +60,17 @@ describe("the ground around the tiles", () => {
       });
     };
 
-    expect(isDrawn(near, 0, 0)).toBe(false);
-    expect(isDrawn(near, 95, 5)).toBe(true);
+    expect(isDrawn(near, 0, 0)).toBe(true);
     expect(isDrawn(near, 150, 5)).toBe(true);
     expect(isDrawn(far, 50, 0)).toBe(false);
     expect(isDrawn(far, 500, 0)).toBe(true);
+  });
+
+  it("lies deeper where the tiles are", () => {
+    const collider = new Collider();
+    terrain.addTo(collider);
+
+    expect(collider.groundBelow(new Vector3(0, 100, 0), 300)?.point.y).toBeCloseTo(-3, 1);
   });
 
   it("is solid close to the tiles, with its houses", () => {
