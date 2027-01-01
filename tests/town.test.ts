@@ -30,3 +30,13 @@ describe("booths of the town", () => {
     expect(new Set(food.map(({ at: { y } }) => y)).size).toBeGreaterThan(3);
   });
 });
+
+describe("the course through the town", () => {
+  it("leads from Krzywy Domek to the lighthouse", () => {
+    const course = SOPOT.courses.find(([[x]]) => x < -300)!;
+    const [from, to] = [course[0], course.at(-1)!];
+
+    expect(Math.hypot(from[0] + 344, from[1] - 242)).toBeLessThan(32);
+    expect(Math.hypot(to[0] + 95, to[1] - 123)).toBeLessThan(20);
+  });
+});
