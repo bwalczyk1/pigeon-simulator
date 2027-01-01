@@ -1,4 +1,5 @@
 import type { MapConfig } from "../map-config.ts";
+import { RIDGES, VALLEYS } from "./mountains.ts";
 
 /** Krupówki street in Zakopane, the market below Gubałówka and its slope, 2.4 x 2.6 km cut out along the way, PL-1992 / EVRF2007. */
 export const zakopane: MapConfig = {
@@ -27,15 +28,39 @@ export const zakopane: MapConfig = {
   grid: { start: { e: 0, n: 0 }, step: { e: 100, n: 100 }, size: { e: 200, n: 200 }, overhang: 10 },
   system: "PL-1992",
   // The lower end of Krupówki.
-  origin: { e: 568900, n: 159500, h: 820 },
-  osmBounds: { south: 49.2872, west: 19.9298, north: 49.311, east: 19.9634 },
+  origin: { e: 568900, n: 159500, h: 800 },
+  // With half a kilometre around the sheets, where the town goes on.
+  osmBounds: { south: 49.2818, west: 19.9215, north: 49.3164, east: 19.9717 },
 
   carsAmongPedestrians: false,
   slopes: { margin: 64 },
+  // Up to the peaks around Morskie Oko in the south-east.
+  surroundings: {
+    lines: [...RIDGES, ...VALLEYS],
+    bounds: { minX: -12000, maxX: 14000, minZ: -6800, maxZ: 14000 },
+    // Giewont.
+    landmark: { minX: -2720, maxX: 1360, minZ: 3920, maxZ: 6480 },
+  },
 
   detail: {
     textured: [{ share: 0, maxError: 0.03 }, { share: 0.2, maxError: 0.25 }],
     colored: { share: 0.15, maxError: 0.5 },
     collision: { share: 0, maxError: 0.08 },
+  },
+
+  // Meadows and forest on the slope and behind it, without the stations of the funicular and the market at the top.
+  lean: {
+    sheets: [
+      "5676_1606", "5678_1606", "5680_1606", "5680_1604", "5682_1604", "5680_1602", "5682_1602", "5684_1602",
+      "5678_1600", "5680_1600", "5682_1600", "5684_1600", "5680_1598", "5682_1598", "5684_1598", "5682_1596",
+    ],
+
+    pictures: 0.5,
+
+    detail: {
+      textured: [{ share: 0.3, maxError: 0.08 }, { share: 0.08, maxError: 0.4 }],
+      colored: { share: 0.06, maxError: 0.8 },
+      collision: { share: 0.2, maxError: 0.15 },
+    },
   },
 };

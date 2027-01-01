@@ -114,6 +114,38 @@ export interface ShoreInfo {
   piers: { outline: [x: number, z: number][]; deck: number; open?: number[] }[];
 }
 
+/** Heights of the ground around the tiles are stored in steps of this many metres. */
+export const TERRAIN_STEP = 0.1;
+
+/**
+ * Points of the ground on a regular lattice, row by row, the first one at the smallest x and z. The gzipped file holds a
+ * signed 16-bit number for every point, the difference from the height before, and then three sRGB bytes for each.
+ */
+export interface TerrainPatch {
+  file: string;
+  minX: number;
+  minZ: number;
+  step: number;
+  columns: number;
+  rows: number;
+}
+
+/** What surrounds the tiles, and the rough shape of the ground below them. */
+export interface TerrainInfo {
+  /** The finest one first, which covers the tiles as well. */
+  patches: TerrainPatch[];
+  /** File with a Neighbourhood. */
+  models: string;
+}
+
+/** Where simple models stand on the ground around the tiles. */
+export interface Neighbourhood {
+  /** Middle on the ground, direction of the ridge as in three.js, length along it, width, and height of the walls. */
+  houses: number[][];
+  /** Foot and height. */
+  trees: number[][];
+}
+
 export interface MapManifest {
   id: string;
   name: string;
@@ -123,6 +155,7 @@ export interface MapManifest {
   cleared?: ClearedTile[];
   square?: SquareInfo;
   shore?: ShoreInfo;
+  terrain?: TerrainInfo;
   /** Placement of our own models, where the map has no square. */
   props?: string;
 }

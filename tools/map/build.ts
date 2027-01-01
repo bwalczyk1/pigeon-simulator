@@ -6,6 +6,7 @@ import { writeManifest } from "./manifest.ts";
 import { outputDirectory, run } from "./sheets.ts";
 import { buildSquare, buildSquareTexture, writeProps } from "./square.ts";
 import { buildStreets } from "./streets.ts";
+import { buildTerrain } from "./terrain.ts";
 import { buildTextures } from "./textures.ts";
 
 /** Each of them needs about 1 GB of memory and one core. */
@@ -41,7 +42,8 @@ async function buildMap(config: MapConfig, geometryOnly: boolean): Promise<void>
 
   // Tiles are cut along the outlines found above.
   await forEachSheet(config, "tile", "tools/map/build-tile.ts");
-  await writeManifest(config, { square: square?.info, shore, props });
+  const terrain = config.surroundings && (await buildTerrain(config, config.surroundings));
+  await writeManifest(config, { square: square?.info, shore, terrain, props });
 
   if (geometryOnly) {
     return;

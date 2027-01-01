@@ -5,7 +5,7 @@ import type { ClearedTile, MapManifest, TileInfo } from "../../src/world/tile-fo
 import { outputDirectory, tileKey } from "./sheets.ts";
 
 /** Puts what is known about all tiles into the one file that the game loads first. */
-export async function writeManifest(config: MapConfig, others: Pick<MapManifest, "square" | "shore" | "props">): Promise<void> {
+export async function writeManifest(config: MapConfig, others: Pick<MapManifest, "square" | "shore" | "terrain" | "props">): Promise<void> {
   const directory = outputDirectory(config);
 
   const all = await Promise.all(

@@ -27,6 +27,18 @@ export interface MapConfig {
   /** Sheets with little to see from close by, like a forest, which need not take much space. */
   lean?: LeanConfig;
   slopes?: SlopesConfig;
+  /** What can be seen beyond the sheets, if that is more than haze. */
+  surroundings?: SurroundingsConfig;
+}
+
+/** Ground without a scan, whose height is known along some lines only. */
+export interface SurroundingsConfig {
+  /** Ridges and valleys in the coordinates of the sheets, with their heights above the sea. */
+  lines: [e: number, n: number, height: number][][];
+  /** Rectangle in game space. */
+  bounds: { minX: number; maxX: number; minZ: number; maxZ: number };
+  /** A mountain that has to be recognised, within a rectangle in game space. */
+  landmark: { minX: number; maxX: number; minZ: number; maxZ: number };
 }
 
 export interface LeanConfig {

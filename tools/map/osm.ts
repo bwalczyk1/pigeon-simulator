@@ -49,6 +49,8 @@ function buildQuery({ osmBounds, square, sea }: MapConfig): string {
       way["building:part"];
       way[amenity=marketplace];
       way[railway=funicular];
+      wr[natural=wood];
+      wr[landuse=forest];
       way[barrier=wall];
       ${outlines}
     );
