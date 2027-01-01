@@ -201,7 +201,7 @@ export const ZAKOPANE_CHECKS: Record<string, (layout: PropLayout) => string | Pr
     expect(blocked.length <= 2, `${blocked.length} of ${places.length} have something in front: ${blocked.map(({ x, z }) => `${x.toFixed(0)} ${z.toFixed(0)}`).join(", ")}`);
     const roof = collider.groundBelow(new Vector3(370.9, 60, 541.5), 60)!;
     expect(roof.kind === "prop" && roof.point.y - 37 > STALL.height, `${roof.kind} at ${roof.point.y.toFixed(1)} m`);
-    expect(land(370.9, 48, 541.5) && body.position.y > 37 + STALL.height, `${body.mode} at ${body.position.y.toFixed(1)} m`);
+    expect(land(370.9, roof.point.y + 0.6, 541.5) && body.position.y > 37 + STALL.height, `${body.mode} at ${body.position.y.toFixed(1)} m`);
 
     return `${places.length} booths, landed on one at ${body.position.y.toFixed(1)} m`;
   },
