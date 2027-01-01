@@ -2,7 +2,7 @@ import { existsSync } from "node:fs";
 import { mkdir, readFile, rename, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import type { MapConfig } from "../../maps/map-config.ts";
-import { pl2000, project } from "./coordinates.ts";
+import { project, systemNamed } from "./coordinates.ts";
 
 const API = "https://overpass-api.de/api/interpreter";
 
@@ -84,7 +84,7 @@ export async function loadOsm(config: MapConfig): Promise<OsmObject[]> {
 
   const { elements } = JSON.parse(await readFile(file, "utf8")) as { elements: RawElement[] };
 
-  const system = pl2000(config.zone);
+  const system = systemNamed(config.system);
 
   const toGame = (points: { lat: number; lon: number }[]) =>
     points.map((point): Point => {

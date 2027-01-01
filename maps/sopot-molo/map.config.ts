@@ -32,7 +32,7 @@ export const sopotMolo: MapConfig = {
     overhang: 2,
   },
 
-  zone: 6,
+  system: "PL-2000/6",
   // The gate of the pier; heights are those above the sea.
   origin: { e: 6537100, n: 6035300, h: 0 },
   osmBounds: { south: 54.4424, west: 18.5634, north: 54.4508, east: 18.5802 },

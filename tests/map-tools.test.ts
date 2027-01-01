@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { pl2000, project } from "../tools/map/coordinates.ts";
+import { pl2000, project, systemNamed } from "../tools/map/coordinates.ts";
 import { parseMtl, parseObj } from "../tools/map/obj.ts";
 
 const encode = (text: string) => new TextEncoder().encode(text);
@@ -25,6 +25,17 @@ describe("project", () => {
 
     expect(north.n - south.n).toBeGreaterThan(1850);
     expect(north.n - south.n).toBeLessThan(1857);
+  });
+});
+
+describe("systemNamed", () => {
+  it("knows both systems of the country", () => {
+    expect(systemNamed("PL-2000/6")).toEqual(pl2000(6));
+
+    // The top of Giewont in PL-1992.
+    const { e, n } = project(49.2509, 19.934, systemNamed("PL-1992"));
+
+    expect(Math.hypot(e - 567950, n - 154130)).toBeLessThan(5);
   });
 });
 

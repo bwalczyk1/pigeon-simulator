@@ -1,3 +1,5 @@
+import type { CoordinateSystem } from "../../maps/map-config.ts";
+
 const SEMI_MAJOR_AXIS = 6378137;
 const FLATTENING = 1 / 298.257222101;
 const DEGREES = Math.PI / 180;
@@ -9,13 +11,18 @@ export interface TransverseMercator {
   falseNorthing: number;
 }
 
-/** PL-2000 (EPSG:2176 to 2179), the coordinate system of all mesh sheets; Kraków lies in zone 7, the Tricity in zone 6. */
+/** PL-2000 (EPSG:2176 to 2179); Kraków lies in zone 7, the Tricity in zone 6. */
 export const pl2000 = (zone: number): TransverseMercator => ({
   centralMeridian: zone * 3,
   scale: 0.999923,
   falseEasting: zone * 1_000_000 + 500_000,
   falseNorthing: 0,
 });
+
+/** PL-1992 (EPSG:2180), one system for the whole country. */
+export const PL_1992: TransverseMercator = { centralMeridian: 19, scale: 0.9993, falseEasting: 500_000, falseNorthing: -5_300_000 };
+
+export const systemNamed = (name: CoordinateSystem): TransverseMercator => (name === "PL-1992" ? PL_1992 : pl2000(Number(name.at(-1))));
 
 /** Projects WGS84/ETRS89 degrees to metres; sub-centimetre accurate within a zone. */
 export function project(lat: number, lon: number, crs: TransverseMercator): { e: number; n: number } {

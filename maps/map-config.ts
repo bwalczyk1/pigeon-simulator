@@ -1,5 +1,8 @@
 import type { ShoreInfo } from "../src/world/tile-format.ts";
 
+/** PL-2000 has four zones of its own. */
+export type CoordinateSystem = "PL-1992" | `PL-2000/${5 | 6 | 7 | 8}`;
+
 /** Describes one playable map. Everything map-specific lives in such a config. */
 export interface MapConfig {
   id: string;
@@ -8,8 +11,8 @@ export interface MapConfig {
   sheets: string[];
   sheetBaseUrl: string;
   grid: SheetGrid;
-  /** Zone of the PL-2000 coordinate system the sheets use. */
-  zone: 5 | 6 | 7 | 8;
+  /** The one that the sheets use. */
+  system: CoordinateSystem;
   /** World origin in the source coordinate system (easting, northing, height). */
   origin: { e: number; n: number; h: number };
   /** Area queried for street furniture, WGS84. */
