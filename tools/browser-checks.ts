@@ -17,6 +17,7 @@ import type { PropLayout } from "../src/world/prop-layout.ts";
 import { expect, game, heightAt, land, type Result, run, start, wait, withoutRecord } from "./browser-game.ts";
 import { raceChecks } from "./race-checks.ts";
 import { SOPOT_CHECKS } from "./sopot-checks.ts";
+import { ZAKOPANE_CHECKS } from "./zakopane-checks.ts";
 
 const { pigeon, view, life, world, input } = game;
 const { body } = pigeon;
@@ -1181,7 +1182,9 @@ export async function check(only = ""): Promise<Result[]> {
   input.usesTouch = true;
   game.play();
 
-  for (const [name, run] of Object.entries(world.plan.id === "sopot-molo" ? SOPOT_CHECKS : CHECKS)) {
+  const own: Record<string, typeof CHECKS> = { "sopot-molo": SOPOT_CHECKS, zakopane: ZAKOPANE_CHECKS };
+
+  for (const [name, run] of Object.entries(own[world.plan.id] ?? CHECKS)) {
     if (!name.includes(only)) {
       continue;
     }
