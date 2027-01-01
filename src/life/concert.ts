@@ -289,10 +289,12 @@ const ARTIST_LOOK: ActorLook<Artist> = {
 /** Draws the artists and the music in the air. */
 export class ConcertStage {
   readonly group = new Group();
+
   private readonly meshes = [
     { kind: "singer", mesh: new ActorMesh<Artist>(createSinger(), ARTIST_LOOK, 1) },
     { kind: "guitarist", mesh: new ActorMesh<Artist>(createGuitarist(), ARTIST_LOOK, MARKS.length) },
   ] as const;
+
   private readonly notes: MusicNotes;
 
   constructor({ yaw }: Turned) {

@@ -541,11 +541,13 @@ export const SOPOT_CHECKS: Record<string, (layout: PropLayout) => string | Promi
       expect(won >= 80 && grudge.items.some(({ person }) => person === diner), `${won} points, nobody is angry`);
       // Waits on the ground within reach of the guest, or further up when that is not possible.
       let farthest = 0;
+
       hover(x + 6, y + 2.5, z + 6, 9, () => {
         farthest = Math.max(farthest, Math.hypot(diner.x - x, diner.z - z));
 
         return grudge.items.length === 0;
       });
+
       const time = hover(x + 12, y + 14, z + 12, 120, () => diner.isSettled && diner.snack !== null);
       expect(farthest > 0.5 && Math.hypot(diner.x - x, diner.z - z) < 0.1 && diner.snack !== null, `${farthest.toFixed(1)} m away, not back after ${time.toFixed(0)} s`);
 
@@ -613,11 +615,13 @@ export const SOPOT_CHECKS: Record<string, (layout: PropLayout) => string | Promi
     const points = dropOn(statue);
     expect(statue.isDirty && points >= 250, `${points} points`);
     let farthest = 0;
+
     hover(x + 12, y + 9, z, 6, () => {
       farthest = Math.max(farthest, Math.hypot(statue.x - x, statue.z - z));
 
       return false;
     });
+
     expect(farthest > 5 && statue.y < y - 0.4, `${farthest.toFixed(1)} m away`);
     const time = hover(x + 12, y + 9, z, 90, () => statue.isSettled);
     expect(statue.isSettled && Math.abs(statue.y - y) < 0.05, `not back after ${time.toFixed(0)} s`);
