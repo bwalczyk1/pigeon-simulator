@@ -3,7 +3,7 @@ import { isWinter } from "../world/season.ts";
 import { createOutlineMaterial, createToonMaterial } from "../world/toon.ts";
 import { Paddling } from "./paddling.ts";
 import { SantaHat } from "./santa-hat.ts";
-import { createEye, createHead, createLeg, createNeck, createTailFeather, createTorso } from "./shapes.ts";
+import { createEye, createHead, createLeg, createNeck, createTailFeather, createTorso, tailScale } from "./shapes.ts";
 import type { BirdLook } from "./species.ts";
 import { MOUNT_HEIGHT, Wing, type WingPose } from "./wing.ts";
 
@@ -108,6 +108,7 @@ export class PigeonModel {
     for (let i = 0; i < TAIL_FEATHERS; i++) {
       const group = new Group();
       group.position.y = -Math.abs(i - 2) * 0.004;
+      group.scale.z = tailScale(look, Math.abs(i - 2));
       this.addPart(group, feather);
       this.tailFeathers.push(group);
       this.tail.add(group);

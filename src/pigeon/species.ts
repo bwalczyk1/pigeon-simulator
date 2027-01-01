@@ -13,6 +13,8 @@ export interface BirdLook {
   beak: { length: number; radius: number; droop: number };
   /** Red dot near the end of the beak. */
   hasSpot: boolean;
+  /** Length of its middle feathers compared with those of the pigeon, and the share by which each further out is shorter. */
+  tail?: { length: number; wedge: number };
   wing: {
     length: number;
     chord: number;
@@ -27,9 +29,11 @@ export interface BirdLook {
 }
 
 export interface Species {
-  id: "pigeon" | "gull";
+  id: "pigeon" | "gull" | "raven";
   /** Compared with the pigeon. */
   size: number;
+  /** Takes food out of hands instead of waiting until something falls down. */
+  isThief: boolean;
   tuning: Tuning;
   look: BirdLook;
 }
@@ -40,6 +44,7 @@ const BACK = new Color("#8b9ab8");
 export const PIGEON: Species = {
   id: "pigeon",
   size: 1,
+  isThief: false,
   tuning: TUNING,
 
   look: {
@@ -89,6 +94,7 @@ const GULL_WING = { mantle: new Color("#a9b8cb"), tip: new Color("#2a2d38") };
 export const GULL: Species = {
   id: "gull",
   size: 1.45,
+  isThief: true,
 
   tuning: {
     ...TUNING,
@@ -146,6 +152,78 @@ export const GULL: Species = {
         }
 
         return c > 0.84 ? WHITE : GULL_WING.mantle;
+      },
+    },
+  },
+};
+
+const RAVEN_WING = { wing: new Color("#343b54"), sheen: new Color("#4f6396"), tip: new Color("#20243a") };
+
+/** Common raven: the largest of them, black with a blue sheen, at home where the wind rises along a slope. */
+export const RAVEN: Species = {
+  id: "raven",
+  size: 1.6,
+  isThief: true,
+
+  tuning: {
+    ...TUNING,
+    radius: TUNING.radius * 1.6,
+
+    flight: {
+      ...TUNING.flight,
+      stallSpeed: 5.3,
+      flapTopSpeed: 17,
+      flapThrust: 13,
+      drag: 0.0044,
+      inducedDrag: 40,
+      // Nobody its size is as agile.
+      turnRate: 2.6,
+      rollPerTurn: 0.5,
+    },
+
+    takeoff: { ...TUNING.takeoff, up: 5.2 },
+    ground: { ...TUNING.ground, walkSpeed: 1.1, runSpeed: 2.8, stepHeight: 0.22 },
+    // A little above the highest mountain of its map.
+    bounds: { ...TUNING.bounds, ceiling: 440 },
+  },
+
+  look: {
+    colors: {
+      back: RAVEN_WING.wing,
+      belly: new Color("#2a2f45"),
+      head: new Color("#2f3650"),
+      wingEdge: RAVEN_WING.tip,
+      tailEnd: RAVEN_WING.sheen,
+      beak: new Color("#1f212c"),
+      cere: new Color("#262a3b"),
+      feet: new Color("#2b2c36"),
+      eyeWhite: new Color("#ffffff"),
+      iris: new Color("#8a5a33"),
+      pupil: new Color("#14141c"),
+    },
+
+    torso: { front: 0.1, back: 0.16, width: 0.078, top: 0.066, bottom: 0.078 },
+    // The throat glows blue and violet in the sun.
+    collar: [[0.02, RAVEN_WING.wing], [0.046, RAVEN_WING.sheen], [0.066, new Color("#4a4378")]],
+    neck: { bottom: 0.069, top: 0.051 },
+    skull: 0.058,
+    beak: { length: 0.085, radius: 0.0235, droop: 0.2 },
+    hasSpot: false,
+    tail: { length: 1.35, wedge: 0.17 },
+
+    wing: {
+      length: 0.43,
+      chord: 0.17,
+      taper: 0.5,
+      folded: 0.33,
+      feathers: 8,
+
+      colorAt(s, c) {
+        if (s > 0.9 || c > 0.9) {
+          return RAVEN_WING.tip;
+        }
+
+        return c > 0.3 && c < 0.55 ? RAVEN_WING.sheen : RAVEN_WING.wing;
       },
     },
   },

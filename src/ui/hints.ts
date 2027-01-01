@@ -97,6 +97,6 @@ export class Hints {
       return "Brak amunicji. Wyląduj przy jedzeniu i najedz się";
     }
 
-    return stamina.isHungry ? `Głod${species === "gull" ? "na mewa" : "ny gołąb"} słabiej macha. Znajdź coś do jedzenia` : "";
+    return stamina.isHungry ? `${BIRDS[species].hungry} słabiej macha. Znajdź coś do jedzenia` : "";
   }
 }

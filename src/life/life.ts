@@ -393,9 +393,9 @@ export class Life {
     }
   }
 
-  /** Pigeons wait until something falls down, gulls do not. */
+  /** Pigeons wait until something falls down, gulls and ravens do not. */
   get isThief(): boolean {
-    return this.world.plan.species.id === "gull";
+    return this.world.plan.species.isThief;
   }
 
   /** The nearest food in somebody's hands. */

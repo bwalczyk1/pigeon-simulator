@@ -1,4 +1,5 @@
 import type { Vector3 } from "three";
+import type { Species } from "../pigeon/species.ts";
 import { type Note, Trumpet } from "./trumpet.ts";
 
 /** Distance at which a sound is half as loud as next to the ear. */
@@ -160,6 +161,25 @@ export class Sound {
       this.tone({ type: "sawtooth", from: pitch * 0.8, to: pitch * 1.25, time: 0.08, gain: 0.1, delay, filter });
       this.tone({ type: "sawtooth", from: pitch * 1.25, to: pitch * (0.78 - i * 0.06), time: 0.2, gain: 0.12, delay: delay + 0.07, vibrato: [18, 14], filter });
     }
+  }
+
+  /** A raven: two or three deep, rolling croaks. */
+  croak(): void {
+    const pitch = 205 + Math.random() * 35;
+    const filter = { type: "bandpass", frequency: 950, q: 1.1 } as const;
+    const count = Math.random() < 0.5 ? 2 : 3;
+
+    for (let i = 0; i < count; i++) {
+      const delay = i * 0.36;
+      this.tone({ type: "sawtooth", from: pitch * 0.9, to: pitch * 1.08, time: 0.07, gain: 0.13, delay, vibrato: [30, 46], filter });
+      this.tone({ type: "sawtooth", from: pitch * 1.08, to: pitch * 0.82, time: 0.2, gain: 0.17, delay: delay + 0.06, vibrato: [34, 42], filter });
+      this.hiss({ from: 1300, to: 800, time: 0.2, gain: 0.05, delay, q: 1.2 });
+    }
+  }
+
+  /** What the player's bird says on the ground. */
+  callOf(species: Species["id"]): void {
+    ({ pigeon: () => this.coo(), gull: () => this.mew(), raven: () => this.croak() })[species]();
   }
 
   drop(): void {

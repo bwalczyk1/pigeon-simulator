@@ -1,6 +1,6 @@
 import { BufferAttribute, BufferGeometry, MathUtils, SphereGeometry } from "three";
 import { paint } from "../engine/paint.ts";
-import { createHead, createNeck, createTorso, torsoHalfWidth } from "../pigeon/shapes.ts";
+import { createHead, createNeck, createTorso, tailScale, torsoHalfWidth } from "../pigeon/shapes.ts";
 import type { BirdLook } from "../pigeon/species.ts";
 import { ball, join, limb } from "../props/parts.ts";
 import { type Deformation, TURNS } from "./deform.ts";
@@ -83,6 +83,7 @@ function foldedWing({ torso, wing }: BirdLook, side: -1 | 1): BufferGeometry {
 
 /** Lighter copy of the player's bird in one piece, with its front to -z and its feet at y = -0.12. */
 export function createBird(look: BirdLook): BufferGeometry {
+  const tail = tailScale(look, 0);
   const feet = `#${look.colors.feet.getHexString()}`;
 
   const legs = ([-1, 1] as const).flatMap((side) => {
@@ -102,7 +103,7 @@ export function createBird(look: BirdLook): BufferGeometry {
 
   return join([
     tag(createTorso(look, DETAIL), BODY),
-    tag(paint(new SphereGeometry(1, 10, 6).scale(0.045, 0.007, 0.075).translate(0, 0.024, 0.17), look.colors.wingEdge), BODY),
+    tag(paint(new SphereGeometry(1, 10, 6).scale(0.045, 0.007, 0.075 * tail).translate(0, 0.024, 0.095 + 0.075 * tail), look.colors.wingEdge), BODY),
     tag(createNeck(look, DETAIL).translate(0, NECK.y, NECK.z), HEAD),
     tag(createHead(look, DETAIL).translate(0, NECK.y + 0.095, NECK.z), HEAD),
     ...eyes,

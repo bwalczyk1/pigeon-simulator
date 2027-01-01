@@ -113,11 +113,7 @@ export class Feedback {
       const [shortest, longest] = COO_PAUSE;
       this.untilCoo = shortest + Math.random() * (longest - shortest);
 
-      if (this.plan.species.id === "gull") {
-        sound.mew();
-      } else {
-        sound.coo();
-      }
+      sound.callOf(this.plan.species.id);
     }
   }
 

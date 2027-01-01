@@ -2,7 +2,7 @@ import { PlaneGeometry, Vector3 } from "three";
 import { describe, expect, it } from "vitest";
 import { createBird } from "../src/life/bird-model.ts";
 import { IDLE_CONTROLS, PigeonBody } from "../src/pigeon/pigeon-body.ts";
-import { GULL, PIGEON, type Species } from "../src/pigeon/species.ts";
+import { GULL, PIGEON, RAVEN, type Species } from "../src/pigeon/species.ts";
 import { Collider } from "../src/world/collider.ts";
 
 const STEP = 1 / 60;
@@ -73,5 +73,47 @@ describe("the gull", () => {
     expect(gull.span).toBeGreaterThan(1.3);
     expect(gull.span).toBeGreaterThan(pigeon.span * 1.8);
     expect(gull.feet).toBeCloseTo(pigeon.feet, 2);
+  });
+});
+
+describe("the raven", () => {
+  const loss = (species: Species) => {
+    const body = launch(species);
+    const energy = () => body.position.y + body.speed ** 2 / (2 * species.tuning.gravity);
+    const before = energy();
+    glide(body, 6);
+
+    return (before - energy()) / (1500 - body.position.z);
+  };
+
+  it("glides better than the pigeon and turns faster than the gull", () => {
+    expect(loss(RAVEN)).toBeLessThan(loss(PIGEON) * 0.85);
+    expect(RAVEN.tuning.flight.turnRate).toBeGreaterThan(GULL.tuning.flight.turnRate);
+  });
+
+  it("flies above the mountain of its map, but not without end", () => {
+    const body = launch(RAVEN, 380);
+
+    for (let i = 0; i < 60 / STEP; i++) {
+      body.step({ ...IDLE_CONTROLS, aimPitch: 0.5, flap: true }, STEP);
+    }
+
+    expect(body.position.y).toBeGreaterThan(400);
+    expect(body.position.y).toBeLessThan(520);
+  });
+
+  it("steals like the gull, and is larger with a longer tail", () => {
+    expect([PIGEON, GULL, RAVEN].map(({ isThief }) => isThief)).toEqual([false, true, true]);
+    expect(RAVEN.size).toBeGreaterThan(GULL.size);
+
+    const [raven, pigeon] = [RAVEN, PIGEON].map(({ look }) => {
+      const geometry = createBird(look);
+      geometry.computeBoundingBox();
+
+      return geometry.boundingBox!;
+    });
+
+    expect(raven.max.z).toBeGreaterThan(pigeon.max.z + 0.03);
+    expect(raven.min.y).toBeCloseTo(pigeon.min.y, 2);
   });
 });

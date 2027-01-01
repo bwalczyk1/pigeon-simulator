@@ -125,3 +125,6 @@ export function createTailFeather({ colors }: BirdLook): BufferGeometry {
 
   return paint(feather, ({ z }) => (z > 0.083 ? colors.tailEnd : colors.wingEdge));
 }
+
+/** Length of a tail feather compared with that of the pigeon; `place` counts from the middle outwards. */
+export const tailScale = ({ tail }: BirdLook, place: number): number => (tail ? tail.length * (1 - place * tail.wedge) : 1);

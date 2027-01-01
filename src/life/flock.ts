@@ -22,6 +22,7 @@ const LOOKOUT = 12;
 const TINTS: Record<Species["id"], Color[]> = {
   pigeon: ["#ffffff", "#ffffff", "#d6dae6", "#b9bccb", "#e6cdbb", "#a5a9b8", "#ffffff", "#c9d8d2"].map((tint) => new Color(tint)),
   gull: ["#ffffff", "#ffffff", "#ffffff", "#f2f2f2", "#ffffff", "#c4b19c"].map((tint) => new Color(tint)),
+  raven: ["#ffffff", "#ffffff", "#e4e4ee", "#f4efe6"].map((tint) => new Color(tint)),
 };
 
 /** Something that may scare the birds. */
