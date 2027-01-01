@@ -22,6 +22,8 @@ describe("words", () => {
   });
 });
 
+const RACES = PLANS.flatMap(({ race }) => race ?? []);
+
 describe("words of the race", () => {
   it("tell the place and the time", () => {
     expect(stopwatch(112.34)).toBe("1:52,3");
@@ -29,15 +31,15 @@ describe("words of the race", () => {
     expect(raceResult(1, 112.34, true)).toBe("🥇 1. miejsce, czas 1:52,3 – nowy rekord!");
     expect(raceResult(5, 141, false)).toBe("🏁 5. miejsce, czas 2:21,0");
 
-    for (const { race } of PLANS) {
-      expect(raceLabels(1, race!.words)).toBe(race!.words.victory);
-      expect(raceLabels(2, race!.words)).not.toEqual(raceLabels(3, race!.words));
-      expect(raceLabels(6, race!.words).length).toBeGreaterThan(0);
+    for (const { words } of RACES) {
+      expect(raceLabels(1, words)).toBe(words.victory);
+      expect(raceLabels(2, words)).not.toEqual(raceLabels(3, words));
+      expect(raceLabels(6, words).length).toBeGreaterThan(0);
     }
   });
 
   it("belong to everybody who can be hit or pass by", () => {
-    const rivals = PLANS.flatMap(({ race }) => race!.rivals);
+    const rivals = RACES.flatMap((race) => race.rivals);
     expect(new Set(rivals.map(({ id }) => id)).size).toBe(rivals.length);
 
     for (const { id, detours = [] } of rivals) {

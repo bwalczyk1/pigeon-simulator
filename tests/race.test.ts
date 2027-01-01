@@ -14,6 +14,7 @@ import { Collider } from "../src/world/collider.ts";
 const DT = 1 / 60;
 const GROUND = 1.36;
 const PLAN = KRAKOW.race!;
+const RACES = PLANS.flatMap(({ title, race }) => (race ? [[title, race] as const] : []));
 
 const create = (plan = PLAN, sea: Sea | null = null) => new Race(plan, GROUND, { sea }, randomFrom(3));
 const rivalOf = (race: Race, id: RivalId): Rival => race.rivals.find(({ character }) => character.id === id)!;
@@ -54,7 +55,7 @@ function createPlayer(race: Race) {
 }
 
 describe("the rings of a race", () => {
-  it.each(PLANS.map(({ title, race }) => [title, race!] as const))("are in sight one after the other and end above the stage in %s", (_, plan) => {
+  it.each(RACES)("are in sight one after the other and end above the stage in %s", (_, plan) => {
     const race = create(plan);
     expect(race.rivals).toHaveLength(5);
 
@@ -215,7 +216,7 @@ describe("rivals", () => {
     expect(rivalOf(race, "cwaniak").track.length).toBeLessThan(lasuch.track.length - 120);
   });
 
-  it.each(PLANS.map(({ title, race }) => [title, race!] as const))("all arrive and sit down on their own places again, apart from each other, in %s", (_, plan) => {
+  it.each(RACES)("all arrive and sit down on their own places again, apart from each other, in %s", (_, plan) => {
     const race = started(plan);
     let nearest = Infinity;
 

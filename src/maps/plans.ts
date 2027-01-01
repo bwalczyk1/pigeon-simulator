@@ -3,8 +3,9 @@ import type { Store } from "../storage.ts";
 import { KRAKOW } from "./krakow.ts";
 import type { MapPlan } from "./map-plan.ts";
 import { SOPOT } from "./sopot.ts";
+import { ZAKOPANE } from "./zakopane.ts";
 
-export const PLANS: readonly MapPlan[] = [KRAKOW, SOPOT];
+export const PLANS: readonly MapPlan[] = [KRAKOW, SOPOT, ZAKOPANE];
 
 /** What keeps a map closed: the best round so far, and the one that is needed. */
 export interface Lock {

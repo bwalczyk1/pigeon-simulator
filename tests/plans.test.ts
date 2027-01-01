@@ -3,6 +3,7 @@ import { KRAKOW } from "../src/maps/krakow.ts";
 import type { MapPlan } from "../src/maps/map-plan.ts";
 import { addressOf, choosePlan, lockOf } from "../src/maps/plans.ts";
 import { SOPOT } from "../src/maps/sopot.ts";
+import { ZAKOPANE } from "../src/maps/zakopane.ts";
 import { Records } from "../src/records.ts";
 import type { Store } from "../src/storage.ts";
 
@@ -28,6 +29,17 @@ describe("the choice of the map", () => {
 
     expect(choosePlan("?map=sopot-molo", "sopot-molo", isOpen)).toBe(KRAKOW);
     expect(choosePlan("", "sopot-molo", isOpen)).toBe(KRAKOW);
+  });
+});
+
+describe("Zakopane", () => {
+  it("opens with enough points in Sopot, not in Kraków", () => {
+    const store = createStore();
+    new Records(store, KRAKOW.id).submit({ points: 9000, combo: 9 });
+    expect(lockOf(ZAKOPANE, store)).toEqual({ best: 0, needed: 3000 });
+
+    new Records(store, SOPOT.id).submit({ points: 3000, combo: 9 });
+    expect(lockOf(ZAKOPANE, store)).toBeNull();
   });
 });
 
