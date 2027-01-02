@@ -4,7 +4,7 @@ A 3D browser game in which you are a pigeon in the real Main Market Square of Kr
 on Mickiewicz's head, steal pretzels and drop what pigeons drop on tourists. A second map is the pier and the beach of
 Sopot, where you are a herring gull that rides the waves on a surfboard and has to watch out for sharks. It opens after a
 round of three minutes with 3000 points in Kraków. As many points in Sopot open the third one: Zakopane below the Tatra
-mountains, where a raven steals smoked cheese.
+mountains, deep in snow, where a raven steals smoked cheese, rides a snowboard and gets into other people's photographs.
 
 **[Play it here](https://bwalczyk1.github.io/pigeon-simulator/)**, on a computer or a phone. The game itself is in Polish.
 
@@ -92,6 +92,23 @@ scripts: ridges and valleys lie where they really are and are as high as they re
 found by letting every point become the average of its neighbours. Giewont, which looks like a sleeping knight, has a finer
 shape of its own. Houses and forests around the tiles come from OpenStreetMap.
 
+It is always winter there, on a bright day, although the photographs were taken in August. The shaders cover with snow
+what looks up. Walls of the scan consist of triangles that lean here and there, which would leave them full of white
+splinters, so the workers that decode a tile also find out where its surface looks on the whole: every point takes the
+average of its surroundings a few times. Dark green tells the trees, whose branches carry snow on all sides.
+
+On the meadow below the mast lies a groomed slope of 350 metres with three kickers, and at its top a snowboard. Its speed
+comes from the slope alone, a kicker throws it up as steeply as it was climbing, and before a somersault begins the game
+follows the jump to its end to see whether there is enough time. The way back up is the roof of the funicular.
+
+![The raven turning over on a snowboard above the slope of Gubałówka](docs/images/snowboard.jpg)
+
+For a hundred years people on Krupówki have had their picture taken with a man dressed up as a white bear. He stands beside
+the pond with a photographer and a queue of tourists, who step up to him one after the other. Whoever sits on his head when
+the lamp flashes is in the picture, too, and after a dropping he takes the head off to see who that was.
+
+![The White Bear with his head in his hands](docs/images/white-bear.jpg)
+
 ### The life around it
 
 People and other pigeons live around the player and find their ways by asking the collision geometry where the ground
@@ -146,7 +163,7 @@ Hall or uses the touch controls. GitHub Actions run the tests and the build afte
 | `src/engine` | game loop, input, cameras, sound |
 | `src/world` | loading and drawing the map, collisions |
 | `src/pigeon` | flight, walking, model and animation of the player |
-| `src/life` | people, flocks, carriages, food, droppings, obstacle courses, the race, snowballs, both boards and points |
+| `src/life` | people, flocks, carriages, food, droppings, obstacle courses, the race, snowballs, three boards, the White Bear and points |
 | `src/maps` | what the game knows about each map: the bird, the start, who and what can be met |
 | `src/photo` | photo mode: camera, filters and saving |
 | `src/props` | models made by code: monument, stalls, cars, lamps, the Cloth Hall, open gates, the Christmas market, the pier |
