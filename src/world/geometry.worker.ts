@@ -1,12 +1,14 @@
 import { BufferAttribute, BufferGeometry } from "three";
 import { MeshBVH, type SerializedBVH } from "three-mesh-bvh";
 import { type DecodedGeometry, loadGeometry, loadLayers } from "./geometry-decoder.ts";
+import { softNormals } from "./soft-normals.ts";
 import { type GeometryInfo, type LayerInfo, POSITION_STEP, POSITION_STRIDE, VERTEX_STRIDE } from "./tile-format.ts";
 
-/** "surface" is a collision mesh made of drawable geometry. */
+/** "surface" is a collision mesh made of drawable geometry. `softness` asks for normals smoothed in so many rounds. */
 export type GeometryTask =
-  | { kind: "visual" | "collision" | "surface"; info: GeometryInfo }
-  | { kind: "layers"; layers: LayerInfo[] };
+  | { kind: "visual"; info: GeometryInfo; softness?: number }
+  | { kind: "collision" | "surface"; info: GeometryInfo }
+  | { kind: "layers"; layers: LayerInfo[]; softness?: number };
 
 export type GeometryRequest = GeometryTask & { id: number; baseUrl: string };
 
@@ -50,7 +52,10 @@ self.addEventListener("message", async ({ data: request }: MessageEvent<Geometry
           ? await loadLayers(request.baseUrl, request.layers)
           : await loadGeometry(request.baseUrl, request.info, VERTEX_STRIDE);
 
-      post({ id: request.id, visual }, [visual.vertices, visual.indices.buffer]);
+      const { softness } = request;
+      const normals = softness === undefined ? undefined : softNormals(visual.vertices, visual.indices, softness);
+
+      post({ id: request.id, visual: { ...visual, normals } }, [visual.vertices, visual.indices.buffer, ...(normals ? [normals.buffer] : [])]);
     } else {
       const stride = request.kind === "surface" ? VERTEX_STRIDE : POSITION_STRIDE;
       const collision = await loadCollision(request.baseUrl, request.info, stride);

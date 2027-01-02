@@ -18,6 +18,8 @@ import { type MapManifest, POSITION_STEP, type TileInfo } from "./tile-format.ts
 import { createTexturedGeometry, createTileGeometry } from "./tile-geometry.ts";
 
 const MAX_PARALLEL_LOADS = 3;
+/** Rounds in which the directions of a surface are smoothed, by level: the finer, the shorter are the ways to a neighbour. */
+const SOFTNESS = [4, 3, 1];
 
 export const SRGB_TO_LINEAR = Uint16Array.from({ length: 256 }, (_, value) => {
   const c = value / 255;
@@ -48,9 +50,12 @@ export class TileStreamer {
   private readonly pool: GeometryPool;
   private readonly settings: LodSettings;
   private readonly openings: Openings;
+  private readonly isSnowy: boolean;
   private loads = 0;
 
-  constructor(textures: MapTextures, manifest: MapManifest, pool: GeometryPool, settings: LodSettings, openings: Openings) {
+  /** `isSnowy` for a map that always lies in the snow, which needs to know where a surface looks up on the whole. */
+  constructor(textures: MapTextures, manifest: MapManifest, pool: GeometryPool, settings: LodSettings, openings: Openings, isSnowy = false) {
+    this.isSnowy = isSnowy;
     this.openings = openings;
     this.textures = textures;
     this.manifest = manifest;
@@ -124,7 +129,7 @@ export class TileStreamer {
     const source = info.textured[level];
 
     const [geometry, textures] = await Promise.all([
-      this.pool.loadLayers(source.layers),
+      this.pool.loadLayers(source.layers, this.isSnowy ? SOFTNESS[level] : undefined),
       Promise.all(source.groups.map((group) => this.textures.load(group.texture))),
     ]);
 
@@ -135,14 +140,14 @@ export class TileStreamer {
     const materials = source.groups.map((group, index) => {
       buffer.addGroup(group.start, group.count, index);
 
-      return createMapMaterial({ map: textures[index] }, { openings });
+      return createMapMaterial({ map: textures[index] }, { openings, isSoft: this.isSnowy });
     });
 
     return this.createMesh(info, buffer, materials);
   }
 
   private async loadColored(info: TileInfo): Promise<Mesh> {
-    const geometry = await this.pool.loadVisual(info.colored);
+    const geometry = await this.pool.loadVisual(info.colored, this.isSnowy ? SOFTNESS[2] : undefined);
     const bytes = new Uint8Array(geometry.vertices);
     const colors = new Uint16Array(info.colored.vertices * 3);
 
@@ -155,7 +160,7 @@ export class TileStreamer {
     const buffer = createTileGeometry(geometry);
     buffer.setAttribute("color", new BufferAttribute(colors, 3, true));
 
-    return this.createMesh(info, buffer, createMapMaterial({ vertexColors: true }, { openings: this.openingsIn(info) }));
+    return this.createMesh(info, buffer, createMapMaterial({ vertexColors: true }, { openings: this.openingsIn(info), isSoft: this.isSnowy }));
   }
 
   private openingsIn({ center }: TileInfo): Openings | null {
@@ -172,9 +177,10 @@ export class TileStreamer {
     map.colorSpace = SRGBColorSpace;
     map.needsUpdate = true;
 
-    const geometry = createTexturedGeometry({ vertices: new ArrayBuffer(3 * 12), indices: new Uint32Array(3) });
+    const normals = this.isSnowy ? new Int8Array(3 * 4) : undefined;
+    const geometry = createTexturedGeometry({ vertices: new ArrayBuffer(3 * 12), indices: new Uint32Array(3), normals });
 
-    const mesh = new Mesh(geometry, createMapMaterial({ map }, { openings }));
+    const mesh = new Mesh(geometry, createMapMaterial({ map }, { openings, isSoft: this.isSnowy }));
     mesh.frustumCulled = false;
 
     return mesh;

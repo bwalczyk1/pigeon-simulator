@@ -15,7 +15,7 @@ function unpack(packed: Uint16Array, size: number, offset: number): BufferAttrib
 }
 
 /** Positions stay in the integer units of the file; the mesh has to be scaled by their size. */
-export function createTileGeometry({ vertices, indices }: DecodedGeometry): BufferGeometry {
+export function createTileGeometry({ vertices, indices, normals }: DecodedGeometry): BufferGeometry {
   const packed = new Int16Array(vertices);
   const positions = new Int16Array((packed.length / 6) * 4);
 
@@ -28,6 +28,11 @@ export function createTileGeometry({ vertices, indices }: DecodedGeometry): Buff
   const geometry = new BufferGeometry();
   geometry.setAttribute("position", new BufferAttribute(positions, 4));
   geometry.setIndex(new BufferAttribute(indices, 1));
+
+  if (normals) {
+    geometry.setAttribute("normal", new BufferAttribute(normals, 4, true));
+  }
+
   geometry.computeBoundingSphere();
 
   return geometry;

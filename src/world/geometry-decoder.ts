@@ -4,6 +4,8 @@ import { type GeometryInfo, type LayerInfo, POSITION_STRIDE, UV_STRIDE, VERTEX_S
 export interface DecodedGeometry {
   vertices: ArrayBuffer;
   indices: Uint32Array<ArrayBuffer>;
+  /** Where snow needs them: see softNormals. */
+  normals?: Int8Array<ArrayBuffer>;
 }
 
 /** Numbers of 32 bits in a vertex: two for the position, one for the uvs. */

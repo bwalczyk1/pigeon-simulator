@@ -34,6 +34,26 @@ export const lookUniforms = () => ({
   mapExposure: MAP_LOOK.exposure,
 });
 
+/**
+ * Snow by day on a map that always has it, whose surfaces know where they look on the whole: it lies on roofs, ledges and
+ * the ground, and not on every triangle of a wall that happens to lean back.
+ */
+const SOFT_WINTER_FRAGMENT = /* glsl */ `
+  if (winter > 0.5) {
+    vec3 outward = normalize(mapNormal);
+    float greenness = (photographed.g - max(photographed.r, photographed.b)) / max(mapLuma, 1e-3);
+    // Dark green are trees, whose branches carry snow on all sides; light green is a meadow below it.
+    float isLeaf = smoothstep(0.08, 0.22, greenness) * smoothstep(0.24, 0.13, mapLuma);
+    float ragged = seasonNoise(mapPlace.xz * 0.9 + mapPlace.y * 0.5) * 0.65 + seasonNoise(mapPlace.xz * 2.7 - mapPlace.y * 1.3) * 0.35 - 0.5;
+    float snow = smoothstep(0.44, 0.64, outward.y + ragged * 0.16) * 0.97;
+    float tufts = seasonNoise(vec2(mapPlace.x + mapPlace.y * 0.37, mapPlace.z - mapPlace.y * 0.61) * 1.3) * 0.6
+      + seasonNoise(vec2(mapPlace.z + mapPlace.y * 0.93, mapPlace.x + mapPlace.y * 0.71) * 3.1) * 0.4;
+    float branches = smoothstep(0.28, 0.88, outward.y * 0.72 + tufts * 0.62) * 0.94;
+    vec3 needles = mix(diffuseColor.rgb, vec3(0.05, 0.085, 0.075) * (0.6 + 4.0 * mapLuma), 0.65 * isLeaf);
+    diffuseColor.rgb = onWinterDay(needles, outward, mix(snow, branches, isLeaf));
+  }
+`;
+
 /** Snow lies on whatever looks up, with ragged edges. */
 const WINTER_FRAGMENT = /* glsl */ `
   if (winter > 0.5) {
@@ -42,19 +62,7 @@ const WINTER_FRAGMENT = /* glsl */ `
     // Close to the ground the scan is full of splinters that lie below arches and awnings.
     float splinters = 0.24 * smoothstep(9.0, 6.0, mapPlace.y);
     float snow = smoothstep(0.42, 0.68, abs(outward.y) - splinters + ragged * 0.4) * 0.94;
-
-    if (evening > 0.5) {
-      diffuseColor.rgb = onWinterEvening(diffuseColor.rgb, mapPlace, snow);
-    } else {
-      snow = smoothstep(0.36, 0.56, abs(outward.y) + ragged * 0.22) * 0.96;
-      // Dark green are trees, whose branches carry snow on all sides; light green is a meadow below it.
-      float greenness = (photographed.g - max(photographed.r, photographed.b)) / max(mapLuma, 1e-3);
-      float isLeaf = smoothstep(0.08, 0.22, greenness) * smoothstep(0.24, 0.13, mapLuma);
-      float patches = seasonNoise(mapPlace.xz * 0.55 + mapPlace.y * 0.83) * 0.6 + seasonNoise(mapPlace.zx * 1.7 - mapPlace.y * 1.9) * 0.4;
-      float branches = smoothstep(0.3, 0.62, abs(outward.y) * 0.55 + patches * 0.62);
-      vec3 needles = mix(diffuseColor.rgb, vec3(0.05, 0.085, 0.075) * (0.6 + 4.0 * mapLuma), 0.65 * isLeaf);
-      diffuseColor.rgb = onWinterDay(needles, outward, mix(snow, branches * 0.9, isLeaf));
-    }
+    diffuseColor.rgb = onWinterEvening(diffuseColor.rgb, mapPlace, snow);
   }
 `;
 
@@ -90,6 +98,8 @@ interface MapOptions {
   /** Every triangle has one colour, as befits mountains on the horizon of a cartoon. */
   isFaceted?: boolean;
   isDistant?: boolean;
+  /** The geometry has normals, see softNormals. */
+  isSoft?: boolean;
 }
 
 /**
@@ -98,12 +108,13 @@ interface MapOptions {
  */
 export function createMapMaterial(
   parameters: MeshBasicMaterialParameters,
-  { openings = null, isSheltered = false, isFaceted = false, isDistant = false }: MapOptions = {},
+  { openings = null, isSheltered = false, isFaceted = false, isDistant = false, isSoft = false }: MapOptions = {},
 ): MeshBasicMaterial {
   const material = new MeshBasicMaterial({ toneMapped: false, ...parameters });
 
   material.onBeforeCompile = (shader) => {
     Object.assign(shader.uniforms, lookUniforms(), seasonUniforms());
+    const winter = isSheltered ? SHELTERED_WINTER_FRAGMENT : isDistant ? DISTANT_WINTER_FRAGMENT : isSoft ? SOFT_WINTER_FRAGMENT : WINTER_FRAGMENT;
 
     shader.vertexShader = shader.vertexShader
       .replace("#include <common>", "#include <common>\nvarying vec3 mapPlace;")
@@ -111,7 +122,15 @@ export function createMapMaterial(
 
     shader.fragmentShader = shader.fragmentShader
       .replace("#include <common>", `#include <common>\n${LOOK_UNIFORMS}\n${SEASON_FUNCTIONS}\nvarying vec3 mapPlace;`)
-      .replace("#include <color_fragment>", `#include <color_fragment>\n${LOOK_FRAGMENT}\n${isSheltered ? SHELTERED_WINTER_FRAGMENT : isDistant ? DISTANT_WINTER_FRAGMENT : WINTER_FRAGMENT}`);
+      .replace("#include <color_fragment>", `#include <color_fragment>\n${LOOK_FRAGMENT}\n${winter}`);
+
+    if (isSoft) {
+      shader.vertexShader = shader.vertexShader
+        .replace("#include <common>", "#include <common>\nvarying vec3 mapNormal;")
+        .replace("#include <project_vertex>", "#include <project_vertex>\nmapNormal = normal;");
+
+      shader.fragmentShader = shader.fragmentShader.replace("#include <common>", "#include <common>\nvarying vec3 mapNormal;");
+    }
 
     if (isFaceted) {
       shader.vertexShader = shader.vertexShader.replace("#include <color_pars_vertex>", "flat varying vec4 vColor;");
@@ -128,7 +147,7 @@ export function createMapMaterial(
   };
 
   // Discarding costs graphics cards of phones a lot, so only the tiles that need it do it.
-  material.customProgramCacheKey = () => ["map", openings && "with-openings", isSheltered && "sheltered", isFaceted && "faceted", isDistant && "distant"].filter(Boolean).join("-");
+  material.customProgramCacheKey = () => ["map", openings && "with-openings", isSheltered && "sheltered", isFaceted && "faceted", isDistant && "distant", isSoft && "soft"].filter(Boolean).join("-");
 
   return material;
 }

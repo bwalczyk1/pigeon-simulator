@@ -33,12 +33,12 @@ export class GeometryPool {
     });
   }
 
-  async loadVisual(info: GeometryInfo): Promise<DecodedGeometry> {
-    return ((await retry(() => this.request({ kind: "visual", info }))) as { visual: DecodedGeometry }).visual;
+  async loadVisual(info: GeometryInfo, softness?: number): Promise<DecodedGeometry> {
+    return ((await retry(() => this.request({ kind: "visual", info, softness }))) as { visual: DecodedGeometry }).visual;
   }
 
-  async loadLayers(layers: LayerInfo[]): Promise<DecodedGeometry> {
-    return ((await retry(() => this.request({ kind: "layers", layers }))) as { visual: DecodedGeometry }).visual;
+  async loadLayers(layers: LayerInfo[], softness?: number): Promise<DecodedGeometry> {
+    return ((await retry(() => this.request({ kind: "layers", layers, softness }))) as { visual: DecodedGeometry }).visual;
   }
 
   async loadCollision(info: GeometryInfo, kind: "collision" | "surface" = "collision"): Promise<CollisionData> {

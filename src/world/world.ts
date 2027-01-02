@@ -89,7 +89,7 @@ export class World {
     this.lod = { distances: settings.level.tileDistances, hysteresis: 20 };
     this.pool = new GeometryPool(baseUrl);
     this.textures = new MapTextures(renderer, baseUrl);
-    this.tiles = new TileStreamer(this.textures, manifest, this.pool, this.lod, openings);
+    this.tiles = new TileStreamer(this.textures, manifest, this.pool, this.lod, openings, plan.season === "winter");
     this.square = manifest.square ? new Square(manifest.square, this.pool, this.textures) : null;
     this.furniture = new Furniture(plan, `${baseUrl}/${manifest.props ?? manifest.square?.props}`);
     this.streets = new Streets(manifest, this.pool, this.textures, plan.paving);
