@@ -1,4 +1,4 @@
-import type { PisteConfig } from "../../maps/map-config.ts";
+import { PisteBed, type PistePlan } from "../../src/life/piste-bed.ts";
 import { smoothBed } from "../../src/life/rail-bed.ts";
 import { cutMesh } from "./cut.ts";
 import type { Grid } from "./grid.ts";
@@ -7,29 +7,37 @@ import type { ObjMesh } from "./obj.ts";
 /** What lies lower than this above the rails is ground. */
 const LOWEST = 0.45;
 
+/** Metres to the side that are cleared, between two places there, and above them. */
+const PISTE = { halfWidth: 8.4, step: 1.2, height: 30 };
+
 interface Place {
   x: number;
   y: number;
   z: number;
 }
 
-/** Lines beside each other that cover a slope, which may lean to one side. */
-export function lanesOf({ way, halfWidth }: PisteConfig, width: number): [x: number, z: number][][] {
-  const count = Math.ceil((halfWidth * 2) / width);
+/** Places all over a slope for snowboards, and a little beyond its edges. */
+export function findPiste(plan: Pick<PistePlan, "way">, heights: Grid): Place[] {
+  const bed = new PisteBed(plan, (x, z) => {
+    const height = heights.contains(x, z) ? heights.data[heights.indexAt(x, z)] : Infinity;
 
-  return Array.from({ length: count }, (_, lane) => {
-    const aside = ((lane + 0.5) / count) * 2 * halfWidth - halfWidth;
-
-    return way.map(([x, z], i) => {
-      const [[ax, az], [bx, bz]] = [way[Math.max(0, i - 1)], way[Math.min(way.length - 1, i + 1)]];
-      const length = Math.hypot(bx - ax, bz - az);
-
-      return [x - ((bz - az) / length) * aside, z + ((bx - ax) / length) * aside];
-    });
+    // Lower than everything else, like a hole.
+    return Number.isFinite(height) ? height : -1000;
   });
+
+  const places: Place[] = [];
+
+  for (let way = 0; way <= bed.length; way++) {
+    for (let aside = -PISTE.halfWidth; aside <= PISTE.halfWidth; aside += PISTE.step) {
+      const { x, y, z } = bed.at(way, aside);
+      places.push({ x, y, z });
+    }
+  }
+
+  return places;
 }
 
-/** The parts of railways or other ways that cross a grid of heights, with a place at every metre. */
+/** The parts of railways that cross a grid of heights, with a place at every metre. */
 export function findTrack(lines: readonly (readonly [x: number, z: number][])[], heights: Grid): Place[][] {
   const parts: Place[][] = [];
 
@@ -63,6 +71,9 @@ export function findTrack(lines: readonly (readonly [x: number, z: number][])[],
       return part.map((place, i) => ({ ...place, y: bed[i] }));
     });
 }
+
+/** Removes the trees and bushes of a slope for snowboards. */
+export const clearPiste = (mesh: ObjMesh, places: Place[]): ObjMesh => clearTrack(mesh, [places], { halfWidth: PISTE.step * 0.8, height: PISTE.height });
 
 /** Removes branches and bridges that would be in the way, like above the cars of a railway. */
 export function clearTrack(mesh: ObjMesh, parts: Place[][], { halfWidth, height }: { halfWidth: number; height: number }): ObjMesh {

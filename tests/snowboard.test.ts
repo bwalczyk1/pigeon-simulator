@@ -1,6 +1,7 @@
 import { BoxGeometry, PlaneGeometry, Vector3 } from "three";
 import { describe, expect, it } from "vitest";
-import { HALF_WIDTH, Piste } from "../src/life/piste.ts";
+import { Piste } from "../src/life/piste.ts";
+import { HALF_WIDTH, PisteBed } from "../src/life/piste-bed.ts";
 import { KICKER } from "../src/life/piste-model.ts";
 import { Score, TRICKS } from "../src/life/score.ts";
 import { type SnowEvent, Snowboard } from "../src/life/snowboard.ts";
@@ -69,12 +70,29 @@ describe("Piste", () => {
         const point = piste.at(way, aside);
         expect(point.x).toBeCloseTo(aside, 1);
         expect(point.y + way * STEEPNESS).toBeGreaterThan(0.1);
-        expect(point.y + way * STEEPNESS).toBeLessThan(0.4);
+        expect(point.y + way * STEEPNESS).toBeLessThan(0.5);
       }
     }
 
     expect(piste.wayAt(3, -100)).toBeCloseTo(100, 0);
     expect(piste.wayAt(HALF_WIDTH + 1, -100)).toBeNull();
+  });
+
+  it("keeps leaning to the side like the slope where the scan has holes and trees", () => {
+    const heightAt = (x: number, z: number) => {
+      const isHole = x > 4 && z < -100 && z > -116;
+      const isTree = Math.hypot(x + 7, z + 200) < 3;
+
+      return z * STEEPNESS + x * 0.1 - (isHole ? 5 : 0) + (isTree ? 9 : 0);
+    };
+
+    const bed = new PisteBed({ way: [[0, 0], [0, -150], [0, -300]] }, heightAt);
+
+    for (const way of [30, 105, 110, 200, 260]) {
+      for (const aside of [-HALF_WIDTH, 0, HALF_WIDTH]) {
+        expect(Math.abs(bed.at(way, aside).y - (aside * 0.1 - way * STEEPNESS))).toBeLessThan(0.25);
+      }
+    }
   });
 
   it("has kickers that end in the air", () => {

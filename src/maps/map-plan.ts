@@ -3,7 +3,7 @@ import type { CourseSpot } from "../life/courses.ts";
 import type { FunicularPlan } from "../life/funicular.ts";
 import type { FoodPlace, MealKind } from "../life/meals.ts";
 import type { PersonKind } from "../life/person-model.ts";
-import type { PistePlan } from "../life/piste.ts";
+import type { PistePlan } from "../life/piste-bed.ts";
 import type { RacePlan } from "../life/race.ts";
 import type { Target } from "../life/score.ts";
 import type { FlightArea } from "../pigeon/pigeon-body.ts";

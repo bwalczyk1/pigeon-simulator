@@ -24,7 +24,7 @@ import type { ObjMesh } from "./obj.ts";
 import { cutValue, eavesFoot, FIELD_STEP, loadField, loadOpenSpace, type OpenSpace, wallFoot, workDirectory } from "./open-space.ts";
 import { loadOsm, type Point } from "./osm.ts";
 import { cleanPhoto, drawShadow, hull } from "./photo.ts";
-import { clearTrack, findTrack, lanesOf } from "./rails.ts";
+import { clearPiste, clearTrack, findPiste, findTrack } from "./rails.ts";
 import { cutWater, DEEPEST } from "./sea.ts";
 import { loadSheet, outputDirectory, sheetTextures, tileBounds, tileCenter, tileKey, unpackSheet } from "./sheets.ts";
 import { buildSurface, SURFACE_ERROR } from "./square.ts";
@@ -135,23 +135,30 @@ async function buildStreet(
   };
 }
 
-/** Metres across a slope that are about level. */
-const LANE = 3;
+/** Metres around the middle of a slope for snowboards whose heights are of interest. */
+const BESIDE = 20;
 
 /** Takes away what hangs over a railway and stands on a slope for snowboards. */
 async function clearWays(config: MapConfig, mesh: ObjMesh, { bounds }: District): Promise<ObjMesh> {
   const { railway, piste } = config;
+  let cleared = mesh;
 
-  if (!railway && !piste) {
-    return mesh;
+  if (railway) {
+    const { low } = await loadCityView(config, bounds);
+    const rails = (await loadOsm(config)).filter(({ id }) => railway.ways.includes(id)).map(({ points }) => points);
+    cleared = clearTrack(cleared, findTrack(rails, low), railway);
   }
 
-  const { low } = await loadCityView(config, bounds);
-  const rails = railway ? (await loadOsm(config)).filter(({ id }) => railway.ways.includes(id)).map(({ points }) => points) : [];
-  const free = railway ? clearTrack(mesh, findTrack(rails, low), railway) : mesh;
+  if (piste) {
+    const [xs, zs] = [0, 1].map((axis) => piste.way.map((place) => place[axis]));
+    const around = { minX: Math.min(...xs) - BESIDE, maxX: Math.max(...xs) + BESIDE, minZ: Math.min(...zs) - BESIDE, maxZ: Math.max(...zs) + BESIDE };
+    const isNear = around.minX < bounds.maxX && around.maxX > bounds.minX && around.minZ < bounds.maxZ && around.maxZ > bounds.minZ;
 
-  // Neighbours overlap a little, so that nothing is left between them.
-  return piste ? clearTrack(free, findTrack(lanesOf(piste, LANE), low), { halfWidth: LANE * 0.55, height: piste.height }) : free;
+    // All tiles look at the whole slope, so that they agree about it.
+    cleared = isNear ? clearPiste(cleared, findPiste(piste, (await loadCityView(config, around)).low)) : cleared;
+  }
+
+  return cleared;
 }
 
 /** Converts one source sheet into all geometry files of a tile. Returns null when nothing is left of it. */

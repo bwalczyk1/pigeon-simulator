@@ -1,4 +1,4 @@
-import type { PistePlan } from "../life/piste.ts";
+import type { PistePlan } from "../life/piste-bed.ts";
 
 /** Down the meadow below the mast of Gubałówka; the map tools need it, too, because they remove what stands on it. */
 export const PISTE: PistePlan = {

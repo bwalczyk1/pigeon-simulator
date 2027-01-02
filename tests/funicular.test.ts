@@ -4,11 +4,11 @@ import { Funicular, type FunicularPlan } from "../src/life/funicular.ts";
 import { CAR, createTrack } from "../src/life/funicular-model.ts";
 import { IDLE_CONTROLS, PigeonBody } from "../src/pigeon/pigeon-body.ts";
 import { RAVEN } from "../src/pigeon/species.ts";
-import { smoothBed } from "../src/life/rail-bed.ts";
+import { fillHoles, smoothBed } from "../src/life/rail-bed.ts";
 import { Collider, MovingPart } from "../src/world/collider.ts";
 import { Grid } from "../tools/map/grid.ts";
 import type { ObjMesh } from "../tools/map/obj.ts";
-import { clearTrack, findTrack, lanesOf } from "../tools/map/rails.ts";
+import { clearTrack, findPiste, findTrack } from "../tools/map/rails.ts";
 
 const STEP = 1 / 60;
 const PLAN: FunicularPlan = { track: [[0, 0], [-60, -40], [-120, -90], [-200, -130]], loop: [95, 145] };
@@ -76,11 +76,28 @@ describe("the track in the scan", () => {
   });
 });
 
-describe("lanesOf", () => {
-  it("covers a slope from one edge to the other", () => {
-    const lanes = lanesOf({ way: [[0, 0], [0, -50], [0, -90]], halfWidth: 9, height: 30 }, 3);
-    expect(lanes.map(([[x]]) => Math.round(x * 10) / 10)).toEqual([-7.5, -4.5, -1.5, 1.5, 4.5, 7.5]);
-    expect(lanes[0].map(([, z]) => z)).toEqual([0, -50, -90]);
+describe("fillHoles", () => {
+  it("closes holes, and leaves everything else as it was", () => {
+    const slope = Array.from({ length: 60 }, (_, i) => 300 - i * 0.25);
+    expect(fillHoles(slope)).toEqual(slope.map((height) => expect.closeTo(height, 6)));
+
+    const filled = fillHoles(slope.map((height, i) => height + (i > 27 && i < 33 ? -5 : i === 45 ? 4 : 0)));
+    expect(Math.abs(filled[30] - slope[30])).toBeLessThan(0.3);
+    expect(filled[45]).toBeCloseTo(slope[45] + 4, 6);
+  });
+});
+
+describe("findPiste", () => {
+  it("covers a slope from one edge to the other, and ignores what the heights do not know", () => {
+    const meadow = Grid.covering({ minX: -20, maxX: 20, minZ: -120, maxZ: 10 }, 0.5);
+    const heights = meadow.map((_, i) => (meadow.z(Math.floor(i / meadow.width)) < -50 && meadow.z(Math.floor(i / meadow.width)) > -55 ? Infinity : meadow.z(Math.floor(i / meadow.width)) * 0.25));
+    const places = findPiste({ way: [[0, 0], [0, -50], [0, -100]] }, heights);
+    expect(Math.min(...places.map(({ x }) => x))).toBeLessThan(-8);
+    expect(Math.max(...places.map(({ x }) => x))).toBeGreaterThan(8);
+
+    for (const { y, z } of places) {
+      expect(Math.abs(y - z * 0.25)).toBeLessThan(0.4);
+    }
   });
 });
 
