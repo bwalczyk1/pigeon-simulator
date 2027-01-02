@@ -52,11 +52,12 @@ export const zakopane: MapConfig = {
     collision: { share: 0, maxError: 0.12 },
   },
 
-  // Meadows and forest on the slope and behind it, without the stations of the funicular and the market at the top.
+  // Meadows, forest and scattered houses on the slope and behind it, without the stations of the funicular and the market at the top.
   lean: {
     sheets: [
       "5676_1606", "5678_1606", "5680_1606", "5680_1604", "5682_1604", "5680_1602", "5682_1602", "5684_1602",
-      "5678_1600", "5680_1600", "5682_1600", "5684_1600", "5680_1598", "5682_1598", "5684_1598", "5682_1596",
+      "5678_1600", "5680_1600", "5682_1600", "5684_1600", "5686_1600", "5680_1598", "5682_1598", "5684_1598", "5686_1598",
+      "5682_1596",
     ],
 
     pictures: 0.5,

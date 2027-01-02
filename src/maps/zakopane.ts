@@ -76,8 +76,8 @@ export const ZAKOPANE: MapPlan = {
   },
 
   species: RAVEN,
-  // Above the middle of Krupówki, looking at Giewont.
-  start: { position: new Vector3(330, 60, 480), yaw: Math.PI - 0.27 },
+  // Above the roofs beside Krupówki, looking at Giewont.
+  start: { position: new Vector3(338, 70, 432), yaw: Math.PI - 0.05 },
   tilesToStart: 6,
   openings: [],
   attractions: [],
