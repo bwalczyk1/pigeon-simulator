@@ -4,7 +4,7 @@ import { nearestIn, type FlightArea } from "../pigeon/pigeon-body.ts";
 import type { Collider } from "../world/collider.ts";
 import type { Neighbourhood } from "../world/tile-format.ts";
 import { createToonMaterial } from "../world/toon.ts";
-import { box, column, facet, join, randomFrom } from "./parts.ts";
+import { box, facet, join, randomFrom } from "./parts.ts";
 
 /** Nobody can get further beyond the tiles than this, so only what is closer has to be solid. */
 const SOLID = 90;
@@ -36,13 +36,13 @@ function gable(x: number, bottom: number, z: number, top: number): BufferGeometr
   return paint(geometry, new Color(WHITE));
 }
 
-/** Spruce of one metre. */
+/** Spruce of one metre, with as few triangles as possible, because there are thousands of them. */
 function createSpruce(): BufferGeometry {
-  const layers = [[0.19, 0.5, 0.12], [0.145, 0.45, 0.34], [0.09, 0.38, 0.62]].map(([radius, height, y]) =>
-    paint(facet(new ConeGeometry(radius, height, 6, 1, true).translate(0, y + height / 2, 0)), new Color(WHITE)),
+  return join(
+    [[0.18, 0.62, 0.04], [0.125, 0.56, 0.44]].map(([radius, height, y]) =>
+      paint(facet(new ConeGeometry(radius, height, 5, 1, true).translate(0, y + height / 2, 0)), new Color(WHITE)),
+    ),
   );
-
-  return join([column({ bottom: 0.02, height: 0.14, sides: 4 }, "#9a8a80"), ...layers]);
 }
 
 /** The town and the woods where the scan has ended, as simple as what is seen from far away may be. */

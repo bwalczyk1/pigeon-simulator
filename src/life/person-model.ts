@@ -1,5 +1,5 @@
 import { BufferAttribute, type BufferGeometry } from "three";
-import { ball, box, column, join, limb, ring, turnedShape, type Vector } from "../props/parts.ts";
+import { ball, box, column, join, limb, lump, ring, turnedShape, type Vector } from "../props/parts.ts";
 import { createCob } from "./corn-model.ts";
 import { type Deformation, TURNS } from "./deform.ts";
 import type { MealKind } from "./meals.ts";
@@ -246,7 +246,7 @@ function highlandHat(): BufferGeometry[] {
   const shells = Array.from({ length: 12 }, (_, i) => {
     const angle = (i / 12) * Math.PI * 2;
 
-    return ball(0.02, "#fbf6ea", [Math.cos(angle) * 0.214, HEAD_HEIGHT + 0.168, 0.01 + Math.sin(angle) * 0.214]);
+    return lump(0.022, "#fbf6ea", [Math.cos(angle) * 0.214, HEAD_HEIGHT + 0.168, 0.01 + Math.sin(angle) * 0.214]);
   });
 
   return [
@@ -306,7 +306,7 @@ function highlandDress(): BufferGeometry[] {
     const height = 0.44 + ((i * 7) % 22) * 0.016;
     const radius = 0.345 - (height - 0.42) * 0.42;
 
-    return tag(ball(0.032, i % 3 === 0 ? "#ffd34f" : "#fbf3ea", [Math.cos(angle) * radius, height, Math.sin(angle) * radius * 0.8], [1, 1, 1]), BODY);
+    return tag(lump(0.034, i % 3 === 0 ? "#ffd34f" : "#fbf3ea", [Math.cos(angle) * radius, height, Math.sin(angle) * radius * 0.8]), BODY);
   });
 
   return [
@@ -319,7 +319,7 @@ function highlandDress(): BufferGeometry[] {
     tag(ball(0.226, WHITE, [0, HEAD_HEIGHT + 0.055, 0.035], [0.99, 0.92, 0.98]), HEAD, SHIRT),
     tag(ball(0.07, WHITE, [0, HEAD_HEIGHT - 0.14, 0.2], [1.3, 1.5, 0.6]), HEAD, SHIRT),
     ...[[0.12, 0.17, -0.1], [-0.12, 0.17, -0.1], [0, 0.245, -0.02], [0.19, 0.08, 0.08], [-0.19, 0.08, 0.08], [0.08, 0.17, 0.18], [-0.08, 0.17, 0.18]].map(([x, y, z], i) =>
-      tag(ball(0.03, i % 2 === 0 ? "#fbf3ea" : "#ffd34f", [x, HEAD_HEIGHT + y, z]), HEAD),
+      tag(lump(0.034, i % 2 === 0 ? "#fbf3ea" : "#ffd34f", [x, HEAD_HEIGHT + y, z]), HEAD),
     ),
   ];
 }
