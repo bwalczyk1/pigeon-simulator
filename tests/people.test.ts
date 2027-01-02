@@ -96,6 +96,16 @@ describe("Crowd", () => {
     expect(crowd.people.every(({ x, z }) => Math.hypot(x + 90, z + 90) < 130)).toBe(true);
   });
 
+  it("draws everybody once, also those who are met more often", () => {
+    const once = new Crowd(ground, 60, ["tourist", "lady"], randomFrom(1));
+    const often = new Crowd(ground, 60, ["tourist", "lady", "tourist", "tourist"], randomFrom(1));
+    expect(often.group.children).toHaveLength(once.group.children.length);
+
+    often.fill({ x: 30, z: 30 }, 60);
+    const tourists = often.people.filter(({ kind }) => kind === "tourist").length;
+    expect(tourists).toBeGreaterThan(often.people.length * 0.6);
+  });
+
   it("is there at once when the player starts somewhere else", () => {
     const crowd = new Crowd(ground, 60, KRAKOW.people, randomFrom(1));
     crowd.fill({ x: -80, z: -80 }, 30);

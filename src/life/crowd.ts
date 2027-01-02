@@ -125,7 +125,8 @@ export class Crowd {
     this.kinds = kinds;
     this.random = random;
 
-    for (const kind of [...kinds, "robbed"] as const) {
+    // Somebody who is met more often is named more than once.
+    for (const kind of new Set<PersonKind>([...kinds, "robbed"])) {
       const mesh = new ActorMesh<Walker>(createPerson(kind), PERSON_LOOK, capacity);
       this.meshes.set(kind, mesh);
       this.group.add(mesh.group);
