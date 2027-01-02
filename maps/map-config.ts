@@ -30,6 +30,7 @@ export interface MapConfig {
   lean?: LeanConfig;
   slopes?: SlopesConfig;
   railway?: RailwayConfig;
+  piste?: PisteConfig;
   /** What can be seen beyond the sheets, if that is more than haze. */
   surroundings?: SurroundingsConfig;
 }
@@ -57,6 +58,14 @@ export interface RailwayConfig {
   /** OpenStreetMap ways. */
   ways: number[];
   /** Metres to each side of the middle of the track and above the rails that have to be free. */
+  halfWidth: number;
+  height: number;
+}
+
+/** A groomed slope that the game lays on a meadow; nothing may stand there. */
+export interface PisteConfig {
+  /** Along its middle, in game space. */
+  way: readonly [x: number, z: number][];
   halfWidth: number;
   height: number;
 }

@@ -1,7 +1,7 @@
 import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import sharp from "sharp";
-import type { MapConfig, RailwayConfig } from "../../maps/map-config.ts";
+import type { MapConfig } from "../../maps/map-config.ts";
 import { mapNamed } from "../../maps/maps.ts";
 import { pointSun, SUN_DIRECTION } from "../../src/world/sun.ts";
 import { type ClearedTile, POSITION_STEP, type TexturedLevel, type TileCenter, type TileInfo } from "../../src/world/tile-format.ts";
@@ -24,7 +24,7 @@ import type { ObjMesh } from "./obj.ts";
 import { cutValue, eavesFoot, FIELD_STEP, loadField, loadOpenSpace, type OpenSpace, wallFoot, workDirectory } from "./open-space.ts";
 import { loadOsm, type Point } from "./osm.ts";
 import { cleanPhoto, drawShadow, hull } from "./photo.ts";
-import { clearTrack, findTrack } from "./rails.ts";
+import { clearTrack, findTrack, lanesOf } from "./rails.ts";
 import { cutWater, DEEPEST } from "./sea.ts";
 import { loadSheet, outputDirectory, sheetTextures, tileBounds, tileCenter, tileKey, unpackSheet } from "./sheets.ts";
 import { buildSurface, SURFACE_ERROR } from "./square.ts";
@@ -135,8 +135,23 @@ async function buildStreet(
   };
 }
 
-async function clearRailway(config: MapConfig, railway: RailwayConfig, mesh: ObjMesh, { bounds }: District): Promise<ObjMesh> {
-  return clearTrack(mesh, findTrack(await loadOsm(config), railway, (await loadCityView(config, bounds)).low), railway);
+/** Metres across a slope that are about level. */
+const LANE = 3;
+
+/** Takes away what hangs over a railway and stands on a slope for snowboards. */
+async function clearWays(config: MapConfig, mesh: ObjMesh, { bounds }: District): Promise<ObjMesh> {
+  const { railway, piste } = config;
+
+  if (!railway && !piste) {
+    return mesh;
+  }
+
+  const { low } = await loadCityView(config, bounds);
+  const rails = railway ? (await loadOsm(config)).filter(({ id }) => railway.ways.includes(id)).map(({ points }) => points) : [];
+  const free = railway ? clearTrack(mesh, findTrack(rails, low), railway) : mesh;
+
+  // Neighbours overlap a little, so that nothing is left between them.
+  return piste ? clearTrack(free, findTrack(lanesOf(piste, LANE), low), { halfWidth: LANE * 0.55, height: piste.height }) : free;
 }
 
 /** Converts one source sheet into all geometry files of a tile. Returns null when nothing is left of it. */
@@ -162,7 +177,7 @@ export async function buildTile(config: MapConfig, sheet: string): Promise<TileI
   const detail = config.lean?.sheets.includes(key) ? config.lean.detail : config.detail;
   const spaces = square ? [await loadOpenSpace(config, "square", square.bounds), streets] : [streets];
   const land = cutOpenSpaces(straight, spaces, config.slopes ? eavesFoot : wallFoot);
-  const free = config.railway ? await clearRailway(config, config.railway, land, district) : land;
+  const free = await clearWays(config, land, district);
   const field = (name: string) => loadField(config, "streets", name, district.bounds);
   const mesh = sea ? cutWater(free, await field("offshore"), await field("waterline"), sea.level) : free;
   const street = await buildStreet(config, key, center, target, streets, district);

@@ -8,7 +8,7 @@ import { smoothBed } from "../src/life/rail-bed.ts";
 import { Collider, MovingPart } from "../src/world/collider.ts";
 import { Grid } from "../tools/map/grid.ts";
 import type { ObjMesh } from "../tools/map/obj.ts";
-import { clearTrack, findTrack } from "../tools/map/rails.ts";
+import { clearTrack, findTrack, lanesOf } from "../tools/map/rails.ts";
 
 const STEP = 1 / 60;
 const PLAN: FunicularPlan = { track: [[0, 0], [-60, -40], [-120, -90], [-200, -130]], loop: [95, 145] };
@@ -37,10 +37,10 @@ describe("a part that tilts", () => {
 });
 
 describe("the track in the scan", () => {
-  const RAILWAY = { ways: [7], halfWidth: 3, height: 6 };
+  const RAILWAY = { halfWidth: 3, height: 6 };
   const heights = Grid.covering({ minX: 0, maxX: 80, minZ: 0, maxZ: 20 }, 0.25);
   const slope = heights.map((_, i) => heights.x(i % heights.width) * 0.3 + (Math.abs(heights.x(i % heights.width) - 40) < 5 ? 3 : 0));
-  const parts = findTrack([{ id: 7, tags: { railway: "funicular" }, points: [[-20, 10], [100, 10]] }, { id: 8, tags: {}, points: [[0, 0], [50, 0]] }], RAILWAY, slope);
+  const parts = findTrack([[[-20, 10], [100, 10]]], slope);
 
   it("runs evenly below whatever stood on it", () => {
     const bed = smoothBed(Array.from({ length: 80 }, (_, i) => i * 0.3 + (i > 35 && i < 46 ? 3 : 0)));
@@ -73,6 +73,14 @@ describe("the track in the scan", () => {
     // Large triangles stay whole where nothing is cut.
     expect([...cleared.positions]).toEqual(expect.arrayContaining([sheets[0], sheets[2]]));
     expect(clearTrack(mesh, [], RAILWAY)).toBe(mesh);
+  });
+});
+
+describe("lanesOf", () => {
+  it("covers a slope from one edge to the other", () => {
+    const lanes = lanesOf({ way: [[0, 0], [0, -50], [0, -90]], halfWidth: 9, height: 30 }, 3);
+    expect(lanes.map(([[x]]) => Math.round(x * 10) / 10)).toEqual([-7.5, -4.5, -1.5, 1.5, 4.5, 7.5]);
+    expect(lanes[0].map(([, z]) => z)).toEqual([0, -50, -90]);
   });
 });
 

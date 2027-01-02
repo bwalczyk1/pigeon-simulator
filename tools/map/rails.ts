@@ -1,9 +1,8 @@
-import type { RailwayConfig } from "../../maps/map-config.ts";
+import type { PisteConfig } from "../../maps/map-config.ts";
 import { smoothBed } from "../../src/life/rail-bed.ts";
 import { cutMesh } from "./cut.ts";
 import type { Grid } from "./grid.ts";
 import type { ObjMesh } from "./obj.ts";
-import type { OsmObject } from "./osm.ts";
 
 /** What lies lower than this above the rails is ground. */
 const LOWEST = 0.45;
@@ -14,11 +13,27 @@ interface Place {
   z: number;
 }
 
-/** The parts of a railway that cross a grid of heights, with a place at every metre. */
-export function findTrack(osm: OsmObject[], { ways }: RailwayConfig, heights: Grid): Place[][] {
+/** Lines beside each other that cover a slope, which may lean to one side. */
+export function lanesOf({ way, halfWidth }: PisteConfig, width: number): [x: number, z: number][][] {
+  const count = Math.ceil((halfWidth * 2) / width);
+
+  return Array.from({ length: count }, (_, lane) => {
+    const aside = ((lane + 0.5) / count) * 2 * halfWidth - halfWidth;
+
+    return way.map(([x, z], i) => {
+      const [[ax, az], [bx, bz]] = [way[Math.max(0, i - 1)], way[Math.min(way.length - 1, i + 1)]];
+      const length = Math.hypot(bx - ax, bz - az);
+
+      return [x - ((bz - az) / length) * aside, z + ((bx - ax) / length) * aside];
+    });
+  });
+}
+
+/** The parts of railways or other ways that cross a grid of heights, with a place at every metre. */
+export function findTrack(lines: readonly (readonly [x: number, z: number][])[], heights: Grid): Place[][] {
   const parts: Place[][] = [];
 
-  for (const { points } of osm.filter(({ id }) => ways.includes(id))) {
+  for (const points of lines) {
     let part: Place[] = [];
     parts.push(part);
 
@@ -49,8 +64,8 @@ export function findTrack(osm: OsmObject[], { ways }: RailwayConfig, heights: Gr
     });
 }
 
-/** Removes branches and bridges that the cars of a railway would run into. */
-export function clearTrack(mesh: ObjMesh, parts: Place[][], { halfWidth, height }: RailwayConfig): ObjMesh {
+/** Removes branches and bridges that would be in the way, like above the cars of a railway. */
+export function clearTrack(mesh: ObjMesh, parts: Place[][], { halfWidth, height }: { halfWidth: number; height: number }): ObjMesh {
   const places = parts.flat();
 
   if (places.length === 0) {
