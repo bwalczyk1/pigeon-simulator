@@ -24,18 +24,20 @@ import { Funicular } from "./funicular.ts";
 import { Grudge } from "./grudge.ts";
 import { type Meal, type MealKind, Meals, mealSources, REACH } from "./meals.ts";
 import { PERSON_RADIUS } from "./person.ts";
+import { Piste } from "./piste.ts";
 import { SNACK_PLACE } from "./person-model.ts";
 import { Lajkonik, type Marcher, Procession, type ProcessionEvent, ProcessionStage } from "./procession.ts";
 import { Race, type RaceEvent, type RemarkTopic, STAGE } from "./race.ts";
 import { RaceStage } from "./race-stage.ts";
 import { Rival, RIVAL_HEIGHT, type RivalId } from "./rival.ts";
-import { type Award, BAUBLES, COURSE, ESCAPE, MEAL, NEAR_MISS, RACE_PLACES, Score, SHARK_ESCAPE, type Target } from "./score.ts";
+import { type AnyTrick, type Award, BAUBLES, COURSE, ESCAPE, MEAL, NEAR_MISS, RACE_PLACES, Score, SHARK_ESCAPE, type Target } from "./score.ts";
 import { type SharkEvent, Sharks } from "./sharks.ts";
-import { type SkateEvent, Skateboard, type Trick } from "./skateboard.ts";
+import { type SkateEvent, Skateboard } from "./skateboard.ts";
 import { Snowballs } from "./snowballs.ts";
+import { Snowboard, type SnowEvent } from "./snowboard.ts";
 import { Stamina } from "./stamina.ts";
 import { Sunbather, Sunbathers } from "./sunbathers.ts";
-import { Surfboard, type SurfEvent, type SurfTrick } from "./surfboard.ts";
+import { Surfboard, type SurfEvent } from "./surfboard.ts";
 import { Bay, Swimmer, Swimmers } from "./swimmers.ts";
 
 const MOST_PEOPLE = 160;
@@ -102,8 +104,8 @@ export type LifeEvent =
   | { type: "lostSnack"; kind: MealKind; position: Vector3; person: Passerby }
   | { type: "stolen"; kind: MealKind; position: Vector3; award: Award; person: Passerby }
   | { type: "chasedAway"; position: Vector3 }
-  | { type: "trick"; trick: Trick | SurfTrick; position: Vector3; award: Award }
-  | Exclude<SkateEvent | SurfEvent, { type: "trick" }>
+  | { type: "trick"; trick: AnyTrick; position: Vector3; award: Award }
+  | Exclude<SkateEvent | SurfEvent | SnowEvent, { type: "trick" }>
   | { type: Exclude<SharkEvent["type"], "sharkMissed">; position: Vector3 }
   | { type: "sharkMissed"; position: Vector3; award: Award }
   | { type: "swimmerFled"; position: Vector3 }
@@ -149,9 +151,11 @@ export class Life {
   ambush: Ambush<Rival | Player> | null = null;
   carriages: Carriages | null = null;
   funicular: Funicular | null = null;
+  piste: Piste | null = null;
   /** Not there in winter. */
   skateboard: Skateboard | null = null;
   surfboard: Surfboard | null = null;
+  snowboard: Snowboard | null = null;
   sharks: Sharks | null = null;
   seller: CornSeller | null = null;
   swimmers: Swimmers | null = null;
@@ -224,6 +228,7 @@ export class Life {
     this.snowballs.reset();
     this.skateboard?.reset();
     this.surfboard?.reset();
+    this.snowboard?.reset();
     this.sharks?.reset();
     this.seller?.reset();
     this.baubles?.reset();
@@ -299,6 +304,7 @@ export class Life {
       this.dodge(pigeon, events, dt);
       this.skate(pigeon, actions.controls, events, dt);
       this.surf(pigeon, actions.controls, events, dt);
+      this.slide(pigeon, actions.controls, events, dt);
       this.meetSharks(pigeon, actions, events, dt);
       this.meetBugler(pigeon, events);
       this.meetLajkonik(pigeon, events);
@@ -357,6 +363,7 @@ export class Life {
     this.snowballs.render(alpha);
     this.skateboard?.render(alpha, !isWinter());
     this.surfboard?.render(alpha);
+    this.snowboard?.render(alpha);
     this.sharks?.render(alpha);
     this.baubles?.render(viewpoint, alpha, isEvening(), level.contourDistance);
     this.drawShadows(viewpoint);
@@ -425,6 +432,7 @@ export class Life {
   /** Brings what the map has besides people and birds. */
   private settle(): void {
     const { collider, plan, furniture } = this.world;
+    const heightAt = (x: number, z: number) => collider.groundBelow(new Vector3(x, collider.sky, z), collider.sky + 150)?.point.y ?? 0;
     this.courses = new Courses(collider, plan.courses);
 
     if (furniture.market) {
@@ -454,8 +462,14 @@ export class Life {
     }
 
     if (plan.funicular) {
-      this.funicular = new Funicular(collider, plan.funicular, (x, z) => collider.groundBelow(new Vector3(x, collider.sky, z), collider.sky + 150)?.point.y ?? 0);
+      this.funicular = new Funicular(collider, plan.funicular, heightAt);
       this.group.add(this.funicular.group);
+    }
+
+    if (plan.piste) {
+      this.piste = new Piste(collider, plan.piste, heightAt);
+      this.snowboard = new Snowboard(collider, this.piste);
+      this.group.add(this.piste.group, this.snowboard.group);
     }
 
     if (plan.attractions.includes("carriages")) {
@@ -798,6 +812,24 @@ export class Life {
     }
 
     pigeon.skating = board.isRidden ? { airborne: board.isAirborne, flipping: false } : null;
+  }
+
+  private slide(pigeon: Pigeon, controls: PigeonControls, events: LifeEvent[], dt: number): void {
+    const board = this.snowboard;
+
+    if (!board) {
+      return;
+    }
+
+    for (const event of board.step(pigeon.body, controls, dt)) {
+      if (event.type === "crashed") {
+        this.score.breakCombo();
+      }
+
+      events.push(event.type === "trick" ? { ...event, award: this.score.trick(event.trick) } : event);
+    }
+
+    pigeon.skating = board.isRidden ? { airborne: board.isAirborne, flipping: false, turnAt: (alpha) => board.turnAt(alpha) } : null;
   }
 
   /** Whoever sits on the water for too long is something to eat. */

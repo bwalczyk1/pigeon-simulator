@@ -58,6 +58,10 @@ export class Pigeon {
   get roll(): number {
     const { z } = this.model.object.rotation;
 
+    if (this.body.mode === "riding") {
+      return 0;
+    }
+
     return this.body.isLimp ? Math.sin(z) : z;
   }
 
@@ -136,6 +140,12 @@ export class Pigeon {
     if (grounded) {
       this.tilt.setFromUnitVectors(UP, body.surfaceNormal);
       model.object.quaternion.premultiply(new Quaternion().slerp(this.tilt, 0.6));
+    }
+
+    const turn = riding ? this.skating?.turnAt?.(alpha) : null;
+
+    if (turn) {
+      model.object.quaternion.premultiply(turn);
     }
 
     model.update(

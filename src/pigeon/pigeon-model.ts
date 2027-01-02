@@ -1,4 +1,4 @@
-import { type BufferGeometry, Group, type Material, MathUtils, Mesh, type Object3D } from "three";
+import { type BufferGeometry, Group, type Material, MathUtils, Mesh, type Object3D, type Quaternion } from "three";
 import { isEvening } from "../world/season.ts";
 import { createOutlineMaterial, createToonMaterial } from "../world/toon.ts";
 import { Paddling } from "./paddling.ts";
@@ -20,8 +20,8 @@ export interface PigeonPose {
   pecking: boolean;
   /** Set while it is on the water: how hard it paddles, from 0 on the spot to 1 at full speed. */
   swimming: number | null;
-  /** Set while it stands sideways on a skateboard. */
-  skating: { airborne: boolean; flipping: boolean } | null;
+  /** Set while it stands sideways on a board; `turnAt` is how both are turned in the air between two steps. */
+  skating: { airborne: boolean; flipping: boolean; turnAt?(alpha: number): Quaternion | null } | null;
 }
 
 const { damp, clamp } = MathUtils;

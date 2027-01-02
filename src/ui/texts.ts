@@ -1,9 +1,7 @@
 import type { MealKind } from "../life/meals.ts";
 import type { RacePlan, RemarkTopic } from "../life/race.ts";
 import type { RivalId } from "../life/rival.ts";
-import type { Target } from "../life/score.ts";
-import type { Trick } from "../life/skateboard.ts";
-import type { SurfTrick } from "../life/surfboard.ts";
+import type { AnyTrick, Target } from "../life/score.ts";
 import type { LocalWords } from "../maps/map-plan.ts";
 import type { Species } from "../pigeon/species.ts";
 
@@ -182,10 +180,11 @@ export const DODGED_LABEL = "Unik!";
 /** When no bauble is left on the Christmas tree. */
 export const STRIPPED_LABELS = ["Choinka ogołocona!", "Ani jednej bombki!"];
 
-/** On a skateboard or a surfboard. */
+/** On any board. */
 export const MOUNTED_LABEL = "Deskorolka!";
 export const BOARDED_LABEL = "Deska surfingowa!";
-export const TRICK_LABELS: Record<Trick | SurfTrick, string[]> = {
+export const STRAPPED_LABEL = "Snowboard!";
+export const TRICK_LABELS: Record<AnyTrick, string[]> = {
   bench: ["Ławka zaliczona!", "Ollie!", "Stylowo!"],
   fountain: ["Plusk!", "Skok do fontanny!"],
   hop: ["Z ławki na ławkę!", "Kolejna ławka!", "Nie do zatrzymania!"],
@@ -196,6 +195,10 @@ export const TRICK_LABELS: Record<Trick | SurfTrick, string[]> = {
   spin: ["Obrót 360!", "Pełny obrót!"],
   slalom: ["Slalom!", "Między palami!"],
   under: ["Pod molem!", "Na drugą stronę!"],
+  air: ["Ale lot!", "Długi skok!"],
+  twist: ["Obrót 360!", "Pełny obrót!"],
+  backflip: ["Salto!", "Salto w tył!"],
+  descent: ["Zjazd zaliczony!", "Król stoku!"],
 };
 
 export const CRASH_LABELS = ["Gleba!", "Auć!"];

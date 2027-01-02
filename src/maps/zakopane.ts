@@ -5,6 +5,7 @@ import { RAVEN } from "../pigeon/species.ts";
 import { HighlandStalls, inFrontOf, stallFood, type StallPlace } from "../props/highland-stalls.ts";
 import type { MapPlan } from "./map-plan.ts";
 import { SOPOT } from "./sopot.ts";
+import { PISTE } from "./zakopane-piste.ts";
 
 const booths = (goods: StallPlace["goods"], places: [x: number, y: number, z: number, yaw: number][]): StallPlace[] =>
   places.map(([x, y, z, yaw]) => ({ x, y, z, yaw, goods }));
@@ -87,6 +88,7 @@ export const ZAKOPANE: MapPlan = {
   paving: "grains",
   courses: COURSES,
   funicular: FUNICULAR,
+  piste: PISTE,
   haze: [900, 19000],
   // From the south over the main ridge, as it does before the weather changes.
   wind: { x: -2.5, z: -9 },

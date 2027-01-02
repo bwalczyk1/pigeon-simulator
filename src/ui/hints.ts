@@ -15,6 +15,8 @@ export interface Situation {
   wind?: string;
   /** The stage of a race that the player does not know yet is close, or somebody is counting there. */
   race: "near" | "counting" | null;
+  /** On a snowboard instead of any other one. */
+  onSnow?: boolean;
 }
 
 /** Seconds on the ground before the way back into the air is explained. */
@@ -42,7 +44,7 @@ export class Hints {
   private invited = 0;
 
   /** Call once per frame. Returns an empty text when everything is clear. */
-  choose({ body, stamina, eating, flapping, usesTouch, species, updraft, wind, race }: Situation, dt: number): string {
+  choose({ body, stamina, eating, flapping, usesTouch, species, updraft, wind, race, onSnow }: Situation, dt: number): string {
     const grounded = body.mode === "grounded" || body.mode === "swimming";
     this.flapped += flapping ? dt : 0;
     this.hasTakenOff ||= this.wasGrounded && body.mode === "flying";
@@ -60,6 +62,10 @@ export class Hints {
 
       if (this.skated > SKATING_TIME) {
         return "";
+      }
+
+      if (onSnow) {
+        return usesTouch ? "Przytrzymaj: szybciej. Na skoczni dotknij: obrót" : "W: szybciej, S: hamulec. Na skoczni spacja: obrót, W + spacja: salto";
       }
 
       return usesTouch

@@ -4,6 +4,7 @@ import { CALL } from "./life/bugler.ts";
 import type { LifeEvent } from "./life/life.ts";
 import { Rival } from "./life/rival.ts";
 import type { Award, Target } from "./life/score.ts";
+import type { SnowTrick } from "./life/snowboard.ts";
 import type { SurfTrick } from "./life/surfboard.ts";
 import type { MapPlan } from "./maps/map-plan.ts";
 import type { Pigeon } from "./pigeon/pigeon.ts";
@@ -41,6 +42,7 @@ import {
   SNOWBALL_LABELS,
   SOLD_OUT_CALLS,
   SPAT_LABELS,
+  STRAPPED_LABEL,
   STRIPPED_LABELS,
   SUNBATHER_COMPLAINTS,
   SWIMMER_COMPLAINTS,
@@ -58,8 +60,8 @@ const COO_PAUSE = [7, 18] as const;
 /** Seconds that the result of a race can be read. */
 const RESULT_TIME = 6;
 
-/** Boards on the water do not clack. */
-const SURF_TRICKS = new Set<string>(["wave", "spin", "slalom", "under"] satisfies SurfTrick[]);
+/** Boards on water and snow do not clack. */
+const QUIET_TRICKS = new Set<string>(["wave", "spin", "slalom", "under", "air", "twist", "backflip", "descent"] satisfies (SurfTrick | SnowTrick)[]);
 
 /** Those who have something of their own to say about a dropping. */
 const COMPLAINTS: Partial<Record<Target, string[]>> = {
@@ -173,6 +175,15 @@ export class Feedback {
       case "boarded":
         sound.splash();
         hud.popup(BOARDED_LABEL, above(event.position, 0.4), "speech");
+        break;
+
+      case "strapped":
+        sound.snowball(event.position);
+        hud.popup(STRAPPED_LABEL, above(event.position, 0.4), "speech");
+        break;
+
+      case "touchedDown":
+        sound.snowball(event.position);
         break;
 
       case "jumped":
@@ -366,7 +377,7 @@ export class Feedback {
 
     if (trick === "fountain") {
       sound.splash();
-    } else if (!SURF_TRICKS.has(trick)) {
+    } else if (!QUIET_TRICKS.has(trick)) {
       sound.clack();
     }
 

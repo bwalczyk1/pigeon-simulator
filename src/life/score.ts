@@ -1,5 +1,6 @@
 import type { MealKind } from "./meals.ts";
 import type { Trick } from "./skateboard.ts";
+import type { SnowTrick } from "./snowboard.ts";
 import type { SurfTrick } from "./surfboard.ts";
 
 /** Seconds within which another hit raises the multiplier. */
@@ -42,8 +43,10 @@ export const BAUBLES = { each: 15, all: 500 };
 /** For food out of somebody's hands; corn is only there now and then. */
 const THEFT = 80;
 const RARE_THEFT: Partial<Record<MealKind, number>> = { corn: 150 };
-/** What can be done with the skateboard and the surfboard. */
-export const TRICKS: Record<Trick | SurfTrick, number> = {
+/** What can be done with any board. */
+export type AnyTrick = Trick | SurfTrick | SnowTrick;
+
+export const TRICKS: Record<AnyTrick, number> = {
   bench: 40,
   fountain: 40,
   hop: 60,
@@ -54,9 +57,13 @@ export const TRICKS: Record<Trick | SurfTrick, number> = {
   spin: 120,
   slalom: 70,
   under: 90,
+  air: 30,
+  twist: 80,
+  backflip: 110,
+  descent: 100,
 };
 /** A flip counts twice in a row of hits and tricks. */
-const STEPS: Partial<Record<Trick | SurfTrick, number>> = { kickflip: 2, spin: 2 };
+const STEPS: Partial<Record<AnyTrick, number>> = { kickflip: 2, spin: 2, twist: 2, backflip: 2 };
 
 export interface Award {
   points: number;
@@ -118,7 +125,7 @@ export class Score {
   }
 
   /** Counts something done with a board, which belongs to the same row as the hits. */
-  trick(trick: Trick | SurfTrick): Award {
+  trick(trick: AnyTrick): Award {
     return this.chain(TRICKS[trick], STEPS[trick]);
   }
 

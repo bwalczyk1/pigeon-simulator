@@ -45,6 +45,8 @@ const LAJKONIK_IN_REACH = 12;
 const CORN_IN_REACH = 28;
 /** A course shows where it begins from this distance on. */
 const COURSE_NEARBY = 170;
+/** The same for a snowboard at the top of its slope. */
+const SNOWBOARD_NEARBY = { inReach: 3, marker: 260 };
 /** The same for the stage of a race, until the player has been there; the hint explains it from closer by. */
 const STAGE_NEARBY = { inReach: 7, hint: 26, marker: 90 };
 
@@ -357,7 +359,8 @@ export class Game {
     renderer.render(this.scene, camera);
     const { skateboard, surfboard } = this.life;
     const isRolling = playing && skateboard !== null && body.mode === "riding" && !skateboard.isAirborne;
-    this.sound.update(camera.position, view.yaw, playing && body.mode !== "riding" ? body.speed : 0, camera.position.y);
+    const isInWind = playing && (body.mode !== "riding" || this.life.snowboard !== null);
+    this.sound.update(camera.position, view.yaw, isInWind ? body.speed : 0, camera.position.y);
     this.sound.roll(isRolling ? skateboard.speed : 0);
 
     if (world.shore) {
@@ -586,7 +589,7 @@ export class Game {
       course: course && { passed: course.passed, count: course.rings.length, timeLeft: course.timeLeft },
       race: race && { place: race.place, birds: race.rivals.length + 1, passed: race.passed, count: race.rings.length, time: race.time },
       marker: this.marker(),
-      hint: this.hints.choose({ body, stamina, eating, usesTouch: input.usesTouch, flapping: pigeon.isFlapping, species: this.world.plan.species.id, updraft, wind: this.world.plan.words.wind, race: stage }, dt),
+      hint: this.hints.choose({ body, stamina, eating, usesTouch: input.usesTouch, flapping: pigeon.isFlapping, species: this.world.plan.species.id, updraft, wind: this.world.plan.words.wind, race: stage, onSnow: life.snowboard?.isRidden ?? false }, dt),
     };
   }
 
@@ -660,9 +663,11 @@ export class Game {
 
     const stage = this.distanceToStage() < STAGE_NEARBY.marker ? life.race!.stage : null;
     const rings = mode === "flying" ? (courses?.visible ?? []) : [];
+    const board = life.snowboard && !life.snowboard.isRidden ? life.snowboard.position : null;
 
     const [start] = [
       stage && at("🏁", new Vector3(stage.x, stage.y + 3.6, stage.z), STAGE_NEARBY.inReach),
+      board && at("🏂", new Vector3(board.x, board.y + 1.2, board.z), SNOWBOARD_NEARBY.inReach, SNOWBOARD_NEARBY.marker),
       ...rings.map(({ ring }) => at("⭕", above(ring.position), RING_IN_REACH, COURSE_NEARBY)),
     ]
       .filter((marker) => marker !== null)
