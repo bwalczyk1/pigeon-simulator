@@ -263,6 +263,7 @@ function createMaps(current: MapPlan, { travel, lockOf }: Pick<MenuActions, "tra
   });
 
   const group = element("div", "seasons", ...buttons);
+  group.style.setProperty("--choices", String(buttons.length));
   group.setAttribute("role", "group");
   group.setAttribute("aria-label", "Mapa");
 
