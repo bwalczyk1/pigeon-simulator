@@ -360,7 +360,7 @@ function createCredits(): HTMLElement {
       "",
       "Model 3D miasta: ",
       link("Główny Urząd Geodezji i Kartografii", "https://www.geoportal.gov.pl"),
-      " (geoportal.gov.pl), zdjęcia Krakowa z 2021 r., Sopotu z 2024 r. i Zakopanego z 2025 r., przetworzony: wygładzone ściany, wyczyszczony bruk i ulice.",
+      " (geoportal.gov.pl), zdjęcia Krakowa z 2021 r., Sopotu z 2024 r. i Zakopanego z 2025 r., przetworzony: wygładzone ściany, wyczyszczony bruk i ulice. Stamtąd są też wysokości Tatr (numeryczny model terenu NMT, siatka 100 m).",
     ),
     element(
       "p",
@@ -370,6 +370,6 @@ function createCredits(): HTMLElement {
       ", licencja ODbL.",
     ),
     element("p", "", "Biblioteki: three.js, three-mesh-bvh, meshoptimizer (MIT) i Basis Universal (Apache 2.0)."),
-    element("p", "", "Ptaki, ludzie, samochody, morze, góry na horyzoncie i dźwięki powstają w kodzie gry. Żaden turysta nie ucierpiał."),
+    element("p", "", "Ptaki, ludzie, samochody, morze i dźwięki powstają w kodzie gry. Żaden turysta nie ucierpiał."),
   );
 }

@@ -87,10 +87,12 @@ On a slope the ground cannot be told from what stands on it by its height. The s
 follow every road from its middle as far as there is no jump, which leads across bridges and along terraces, but not onto
 parked cars. Each tile measures its heights from its own middle, because the numbers in its files reach only 128 metres.
 
-The scan ends after some hundred metres, but from the top one sees half of the Tatra mountains. They are made up by the
-scripts: ridges and valleys lie where they really are and are as high as they really are, and the slopes between them are
-found by letting every point become the average of its neighbours. Giewont, which looks like a sleeping knight, has a finer
-shape of its own. Houses and forests around the tiles come from OpenStreetMap.
+The scan ends after some hundred metres, but from the top one sees half of the Tatra mountains. In Poland their shape is
+measured: the mapping agency publishes a height for every 100 metres. Tops that lie between these places are put back to
+their real height, and Giewont, which looks like a sleeping knight, has a finer shape with the real line of its ridge. The
+heights end at the border, so the scripts make up the Slovak side: ridges stand where they really are, and the slopes
+between them are found by letting every point become the average of its neighbours, beginning with the last measured ones.
+Houses and forests around the tiles come from OpenStreetMap.
 
 It is always winter there, on a bright day, although the photographs were taken in August. The shaders cover with snow
 what looks up. Walls of the scan consist of triangles that lean here and there, which would leave them full of white
@@ -195,7 +197,9 @@ maps without any points.
 
 The city model is the 3D mesh published by the Head Office of Geodesy and Cartography (GUGiK) at
 [geoportal.gov.pl](https://www.geoportal.gov.pl/pl/dane/3d-mesh/), captured on 3 October 2021 (Kraków), 14 May 2024
-(Sopot) and 8 August 2025 (Zakopane) and processed by this project.
+(Sopot) and 8 August 2025 (Zakopane) and processed by this project. The heights of the mountains around Zakopane come from
+the same agency's [digital terrain model](https://www.geoportal.gov.pl/pl/dane/numeryczny-model-terenu-nmt/) with a grid
+of 100 metres (NMT 100).
 
 Outlines of squares, streets, buildings and forests, the coastline, the track of the funicular and the positions of lamps, benches, trees and bins come from
 [OpenStreetMap](https://www.openstreetmap.org/copyright), © OpenStreetMap contributors, available under the Open
