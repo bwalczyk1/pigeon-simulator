@@ -1,6 +1,6 @@
 import { PISTE } from "../../src/maps/zakopane-piste.ts";
 import type { MapConfig } from "../map-config.ts";
-import { RIDGES, VALLEYS } from "./mountains.ts";
+import { GIEWONT, PEAKS, RIDGES } from "./mountains.ts";
 
 /** Krupówki street in Zakopane, the market below Gubałówka and its slope, 2.4 x 2.6 km cut out along the way, PL-1992 / EVRF2007. */
 export const zakopane: MapConfig = {
@@ -42,10 +42,16 @@ export const zakopane: MapConfig = {
   piste: PISTE,
   // Up to the peaks around Morskie Oko in the south-east.
   surroundings: {
-    lines: [...RIDGES, ...VALLEYS],
+    heights: {
+      archive: "malopolskie-nmt100/malopolskie_grid100.zip",
+      url: "https://opendata.geoportal.gov.pl/NumDaneWys/NMT_100/ASCII_XYZ/malopolskie_grid100.zip",
+    },
+
+    peaks: PEAKS,
+    lines: RIDGES,
     bounds: { minX: -12000, maxX: 14000, minZ: -6800, maxZ: 14000 },
     // Giewont.
-    landmark: { minX: -2720, maxX: 1360, minZ: 3920, maxZ: 6480 },
+    landmark: { minX: -2720, maxX: 1360, minZ: 3920, maxZ: 6480, ridge: GIEWONT },
   },
 
   detail: {

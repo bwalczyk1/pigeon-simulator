@@ -28,7 +28,7 @@ async function remoteSize(url: string): Promise<number> {
 }
 
 /** Downloads a file, resuming a partial one, and verifies the final size. */
-async function download(url: string, target: string): Promise<void> {
+export async function download(url: string, target: string): Promise<void> {
   const expected = await remoteSize(url);
 
   if ((await fileSize(target)) === expected) {

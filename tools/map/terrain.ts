@@ -5,16 +5,20 @@ import type { MapConfig, SurroundingsConfig } from "../../maps/map-config.ts";
 import { SUN_DIRECTION } from "../../src/world/sun.ts";
 import { TERRAIN_STEP, type TerrainInfo, type TerrainPatch } from "../../src/world/tile-format.ts";
 import { blur, fillHoles, Grid } from "./grid.ts";
+import { heightBetween, loadHeights } from "./heights.ts";
 import { findNeighbourhood, findWoods } from "./neighbourhood.ts";
 import { type Bounds, FIELD_STEP, workDirectory } from "./open-space.ts";
 import { loadOsm } from "./osm.ts";
 import { outputDirectory, sheetBounds, tileBounds, tileKey } from "./sheets.ts";
 import { mapBounds } from "./streets.ts";
 
-/** Metres between the points of the ground close to the tiles and of the mountains, and how far the former reaches. */
-const NEAR = { step: 20, reach: 600 };
+/**
+ * Metres between the points of the ground close to the tiles and of the mountains, how far the former reaches, and over
+ * which distance from the scan it becomes what was measured.
+ */
+const NEAR = { step: 20, reach: 600, fade: 360 };
 const FAR = { step: 65 };
-const LANDMARK = { step: 24 };
+const LANDMARK = { step: 16, edge: 140 };
 /** Rounds in which the ground between ridges and valleys finds its height, in every resolution from the coarsest up. */
 const ROUNDS = 400;
 const MODELS = "neighbourhood.json";
@@ -91,6 +95,63 @@ async function readScan(config: MapConfig, shape: Grid): Promise<Ground> {
 
   return { heights, colors };
 }
+
+/** Metres in which the measured heights may have missed a peak, and how much lower they are there at most. */
+const PEAK = { reach: 150, step: 25, lift: 90, width: 170 };
+/** Metres between two places along a sharp ridge, and how wide it is. */
+const RIDGE = { step: 20, width: 120 };
+
+/** How much higher the ground is in the middle of a peak than measured, and how wide the peak is. */
+interface Lift {
+  x: number;
+  z: number;
+  height: number;
+  width: number;
+}
+
+/** Peaks are put on top of the highest place nearby, and a ridge on whatever is below it. */
+export function findLifts({ origin }: Pick<MapConfig, "origin">, peaks: SurroundingsConfig["peaks"], ridge: SurroundingsConfig["peaks"], measuredAt: (x: number, z: number) => number): Lift[] {
+  const lifts: Lift[] = [];
+
+  const add = (x: number, z: number, height: number, width: number) => {
+    const lift = height - origin.h - measuredAt(x, z);
+
+    // Anything more is no top that was missed, but somewhere else.
+    if (lift > 0 && lift < PEAK.lift) {
+      lifts.push({ x, z, height: lift, width });
+    }
+  };
+
+  for (const [e, n, height] of peaks) {
+    let top = { x: e - origin.e, z: origin.n - n, measured: -Infinity };
+
+    for (let dx = -PEAK.reach; dx <= PEAK.reach; dx += PEAK.step) {
+      for (let dz = -PEAK.reach; dz <= PEAK.reach; dz += PEAK.step) {
+        const [x, z] = [e - origin.e + dx, origin.n - n + dz];
+        const measured = measuredAt(x, z);
+        top = Number.isFinite(measured) && measured > top.measured ? { x, z, measured } : top;
+      }
+    }
+
+    add(top.x, top.z, height, PEAK.width);
+  }
+
+  for (const [i, [e, n, height]] of ridge.slice(1).entries()) {
+    const [fromE, fromN, fromHeight] = ridge[i];
+    const count = Math.ceil(Math.hypot(e - fromE, n - fromN) / RIDGE.step);
+
+    for (let k = 0; k < count; k++) {
+      const share = k / count;
+      add(fromE + (e - fromE) * share - origin.e, origin.n - fromN - (n - fromN) * share, fromHeight + (height - fromHeight) * share, RIDGE.width);
+    }
+  }
+
+  return lifts;
+}
+
+/** Steep on top and flat at its foot, like a tent. */
+export const raise = (lifts: Lift[], x: number, z: number) =>
+  lifts.reduce((most, lift) => Math.max(most, lift.height * Math.max(0, 1 - Math.hypot(x - lift.x, z - lift.z) / lift.width) ** 2), 0);
 
 /** Writes the heights of lines into the cells that they cross. */
 function drawLines(heights: Grid, { origin }: MapConfig, lines: SurroundingsConfig["lines"]): void {
@@ -198,6 +259,9 @@ const ROCK = [[150, 150, 152], [112, 114, 122], [186, 184, 180]];
 const mix = (a: number[], b: number[], share: number) => a.map((value, i) => value + (b[i] - value) * share);
 const between = (value: number, from: number, to: number) => Math.max(0, Math.min(1, (value - from) / (to - from)));
 
+/** Not along the lattice of the ground, which one would see otherwise. */
+const turnedNoise = (x: number, z: number, size: number) => noise((x * 0.8 + z * 0.6) / size, (z * 0.8 - x * 0.6) / size);
+
 /** What grows at a place above the sea, where the ground rises by `slope` metres on every metre; `woods` from 0 to 1. */
 function coverAt(x: number, z: number, height: number, slope: number, woods: number): number[] {
   const shade = noise(x / 31, z / 27);
@@ -207,8 +271,7 @@ function coverAt(x: number, z: number, height: number, slope: number, woods: num
   const low = mix(mix(pick(MEADOW), MEADOW[2], noise(x / 60, z / 90)), pick(FOREST), wood);
   const high = mix(mix(low, pick(PINES), between(height + ragged, 1500, 1580)), pick(GRASS), between(height + ragged, 1780, 1880));
   const bare = Math.max(between(slope + (noise(x / 70, z / 110) - 0.5) * 0.45, 0.78, 0.92), between(height + ragged, 1850, 2000));
-  // Gullies run down the walls.
-  const strata = noise(x / 46, z / 300) * 0.6 + noise(x / 19, height / 35) * 0.4;
+  const strata = turnedNoise(x, z, 170) * 0.45 + turnedNoise(z, -x, 80) * 0.35 + noise((x + z) / 47, height / 60) * 0.2;
 
   return mix(high, strata > 0.5 ? mix(ROCK[0], ROCK[2], between(strata, 0.5, 0.8)) : mix(ROCK[1], ROCK[0], between(strata, 0.25, 0.5)), bare * between(height, 1250, 1400));
 }
@@ -220,11 +283,14 @@ const lightOn = (east: number, south: number) => {
   return 0.62 + 0.38 * Math.max(0, (y - east * x - south * z) / (y * Math.hypot(east, south, 1)));
 };
 
+/** On slopes; level ground in the valleys belongs to farmers. */
+const madeUpWoods = (x: number, z: number, slope: number) => (noise(x / 330, z / 260) * 0.9 + 0.1) * between(slope, 0.05, 0.12);
+
 /**
- * Gives the ground its colours: those of the scan where it ends, and further away what grows there. `woods` tells where
- * forests are; otherwise they are made up.
+ * Gives the ground its colours: those of the scan where it ends, and further away what grows there. `woodsAt` tells where
+ * forests are, from 0 to 1.
  */
-function colorGround(ground: Ground, known: Grid, originHeight: number, woods?: Uint8Array): Uint8Array {
+function colorGround(ground: Ground, known: Grid, originHeight: number, woodsAt: (x: number, z: number, slope: number, index: number) => number = madeUpWoods): Uint8Array {
   const { heights, colors } = ground;
   const { width, height, step, data } = heights;
   const result = new Uint8Array(data.length * 3);
@@ -241,7 +307,8 @@ function colorGround(ground: Ground, known: Grid, originHeight: number, woods?: 
     const x = heights.x(column);
     const z = heights.z(row);
     const light = lightOn(east, south);
-    const cover = coverAt(x, z, data[at] + originHeight, Math.hypot(east, south), woods ? woods[at] : noise(x / 330, z / 260) * 0.9 + 0.1).map((value) => value * light);
+    const slope = Math.hypot(east, south);
+    const cover = coverAt(x, z, data[at] + originHeight, slope, woodsAt(x, z, slope, at)).map((value) => value * light);
     const share = between(known.data[at], 20, 220);
 
     for (const [channel, value] of mix(border.map((grid) => grid.data[at]), cover, share).entries()) {
@@ -278,49 +345,55 @@ async function savePatch(config: MapConfig, name: string, { heights, colors }: {
   return { file, minX: heights.x(0), minZ: heights.z(0), step: heights.step, columns: heights.width, rows: heights.height };
 }
 
-/** The mountain that everybody knows, with its ridge as sharp and its walls as steep as the lines say. */
-function carveLandmark(config: MapConfig, lines: SurroundingsConfig["lines"], shape: Grid, distant: Grid): Ground {
-  const marks = shape.map(() => Infinity);
-  drawLines(marks, config, lines);
-  const { width, height } = shape;
-  const isMarked = (i: number) => Number.isFinite(marks.data[i]);
+/** Metres from a place to the nearest edge of a grid. */
+const inside = ({ minX, minZ, step, width, height }: Grid, x: number, z: number) => Math.min(x - minX, z - minZ, minX + width * step - x, minZ + height * step - z);
 
-  const isEdge = (i: number) => {
-    const column = i % width;
-    const row = Math.floor(i / width);
+/** The mountain that everybody knows, in more detail than the ones around it. */
+function carveLandmark({ origin }: MapConfig, shape: Grid, distant: Grid, groundAt: (x: number, z: number) => number): Grid {
+  const { step, width } = shape;
 
-    return column < 3 || row < 3 || column >= width - 3 || row >= height - 3;
-  };
+  return shape.map((_, i) => {
+    const [x, z] = [shape.x(i % width), shape.z(Math.floor(i / width))];
+    const ground = groundAt(x, z);
+    const slope = Math.hypot(groundAt(x + step, z) - groundAt(x - step, z), groundAt(x, z + step) - groundAt(x, z - step)) / (2 * step);
+    const rock = between(slope, 0.55, 1.1) * between(ground + origin.h, 1250, 1450);
+    // Gullies and pillars, which run down the walls on both sides of the ridge.
+    const [along, down] = [x * 0.92 - z * 0.39, x * 0.39 + z * 0.92];
+    const rugged = ((crests(along / 190, down / 620) - 0.45) * 84 + (noise(along / 62, down / 120) - 0.5) * 30) * rock;
+    // Towards its edge it becomes the same as the mountains around it.
+    const share = between(inside(shape, x, z), step, LANDMARK.edge);
 
-  // Towards its edge it becomes the same as the mountains around it.
-  const frame = marks.map((value, i) => (isEdge(i) ? distant.sample(shape.x(i % width), shape.z(Math.floor(i / width))) : value));
-  const smooth = stretch(frame, (i) => isMarked(i) || isEdge(i));
-  const reach = distances(shape, (i) => isMarked(i) || isEdge(i));
-
-  const heights = smooth.map((value, i) => {
-    const x = shape.x(i % width);
-    const z = shape.z(Math.floor(i / width));
-    const wild = between(value + config.origin.h, 1150, 1500) * between(reach.data[i], 0, 190);
-
-    // Gullies and pillars, which run down the walls in the north and south.
-    return value + ((crests(x / 260, z / 900) - 0.45) * 95 + (noise(x / 45, z / 60) - 0.5) * 34) * wild;
+    return distant.sample(x, z) * (1 - share) + (ground + rugged) * share;
   });
-
-  return { heights, colors: new Float32Array(heights.data.length * 3).fill(-1) };
 }
 
 /** Makes the ground around the tiles and the mountains on the horizon. All sheets have to be reduced before. */
-export async function buildTerrain(config: MapConfig, { lines, bounds, landmark }: SurroundingsConfig): Promise<TerrainInfo> {
+export async function buildTerrain(config: MapConfig, { heights, peaks, lines, bounds, landmark }: SurroundingsConfig): Promise<TerrainInfo> {
   const { origin } = config;
   const osm = await loadOsm(config);
   const tiles = mapBounds(config);
+  const measured = await loadHeights(config, heights, bounds);
+  const measuredAt = (x: number, z: number) => heightBetween(measured, x, z);
+  const lifts = findLifts(config, peaks, landmark.ridge, measuredAt);
+  const groundAt = (x: number, z: number) => measuredAt(x, z) + raise(lifts, x, z);
 
   // The mountains first, which pull the ground close to the tiles into the right direction.
   const far = latticeOf(bounds, FAR.step);
   const distant = await readScan(config, far);
   const scanned = distant.heights.map((height) => (Number.isFinite(height) ? 1 : 0));
-  const marks = distant.heights.map((height) => height);
-  drawLines(marks, config, lines);
+  const ground = far.map((_, i) => groundAt(far.x(i % far.width), far.z(Math.floor(i / far.width))));
+  const abroad = distances(far, (i) => Number.isFinite(ground.data[i]));
+  const ridges = far.map(() => Infinity);
+  drawLines(ridges, config, lines);
+  // Close to the border the measured heights know better where a ridge is.
+  const marks = ground.map((height, i) => (abroad.data[i] > PEAK.reach ? ridges.data[i] : height));
+
+  // Some peaks stand on the border itself, a few steps behind the last measured place.
+  for (const [e, n, height] of peaks) {
+    const at = far.indexAt(e - origin.e, origin.n - n);
+    marks.data[at] = Number.isFinite(ground.data[at]) ? ground.data[at] : height - origin.h;
+  }
+
   const isMarked = (i: number) => Number.isFinite(marks.data[i]);
   const rough = stretch(marks, isMarked);
   const reach = distances(far, isMarked);
@@ -328,9 +401,10 @@ export async function buildTerrain(config: MapConfig, { lines, bounds, landmark 
   distant.heights = rough.map((height, i) => {
     const above = height + origin.h;
     const [x, z] = [far.x(i % far.width), far.z(Math.floor(i / far.width))];
-    const wild = between(above, 1000, 1700) * 170 * between(reach.data[i], 0, 260) + 14 * between(reach.data[i], 0, 200);
-    // The highest ridges are jagged, and not as straight as the lines.
-    const jagged = between(above, 1850, 2150) * 130;
+    const madeUp = between(abroad.data[i], 0, 500);
+    const wild = (between(above, 1000, 1700) * 170 * between(reach.data[i], 0, 260) + 14 * between(reach.data[i], 0, 200)) * madeUp;
+    // The highest ridges are jagged, and not as straight as the lines; the measured ones are only a little too smooth.
+    const jagged = between(above, 1700, 2150) * (36 + 94 * madeUp);
 
     return height + (crests(x / 700, z / 700) - 0.45) * wild + (crests(x / 260 + 31, z / 260) - 0.5) * jagged;
   });
@@ -342,25 +416,33 @@ export async function buildTerrain(config: MapConfig, { lines, bounds, landmark 
 
   const close = await readScan(config, near);
   const isScanned = (i: number) => Number.isFinite(close.heights.data[i]);
+  const placeOf = (i: number): [x: number, z: number] => [near.x(i % near.width), near.z(Math.floor(i / near.width))];
 
-  const isBorder = (i: number) => {
-    const column = i % near.width;
-    const row = Math.floor(i / near.width);
+  // Meets the mountains at its edge.
+  const around = near.map((_, i) => {
+    const [x, z] = placeOf(i);
+    const share = between(inside(near, x, z), NEAR.step, 160);
 
-    return column === 0 || row === 0 || column === near.width - 1 || row === near.height - 1;
-  };
-
-  const frame = close.heights.map((height, i) => {
-    return isScanned(i) ? height : distant.heights.sample(near.x(i % near.width), near.z(Math.floor(i / near.width)));
+    return distant.heights.sample(x, z) * (1 - share) + groundAt(x, z) * share;
   });
 
   const beyond = distances(near, isScanned);
-  // Further away the mountains decide, and close to the scan its own border.
-  close.heights = stretch(frame, (i) => isScanned(i) || isBorder(i) || beyond.data[i] > 360);
+  // The scan and the measured heights differ a little, which fades away from the border of the scan on.
+  const difference = stretch(close.heights.map((height, i) => (isScanned(i) ? height - around.data[i] : 0)), (i) => isScanned(i) || beyond.data[i] > NEAR.fade);
+  close.heights = around.map((height, i) => height + difference.data[i]);
+
+  const woods = findWoods(osm, near);
+
+  const nearWoods = (x: number, z: number, slope: number, i: number) => {
+    const share = between(inside(near, x, z), 0, 240);
+
+    return woods[i] * share + madeUpWoods(x, z, slope) * (1 - share);
+  };
 
   const farColors = colorGround(distant, distances(far, (i) => scanned.data[i] > 0), origin.h);
-  const nearColors = colorGround(close, beyond, origin.h, findWoods(osm, near));
-  const peak = carveLandmark(config, lines, latticeOf(landmark, LANDMARK.step), distant.heights);
+  const nearColors = colorGround(close, beyond, origin.h, nearWoods);
+  const shape = latticeOf(landmark, LANDMARK.step);
+  const peak = { heights: carveLandmark(config, shape, distant.heights, groundAt), colors: new Float32Array(shape.data.length * 3).fill(-1) };
   const boxes = config.sheets.map((sheet) => tileBounds(config, tileKey(sheet)));
   await writeFile(join(outputDirectory(config), MODELS), JSON.stringify(findNeighbourhood(osm, close.heights, boxes)));
 

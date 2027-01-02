@@ -37,14 +37,24 @@ export interface MapConfig {
   surroundings?: SurroundingsConfig;
 }
 
-/** Ground without a scan, whose height is known along some lines only. */
+/** Official heights of the ground, one for every 100 metres, as lines of easting, northing and height. */
+export interface HeightsConfig {
+  /** ZIP file in data/raw with a single text file, and where it comes from. */
+  archive: string;
+  url: string;
+}
+
+/** Ground without a scan. All places are in the coordinates of the sheets, with their heights above the sea. */
 export interface SurroundingsConfig {
-  /** Ridges and valleys in the coordinates of the sheets, with their heights above the sea. */
+  heights: HeightsConfig;
+  /** Tops between the measured places. */
+  peaks: [e: number, n: number, height: number][];
+  /** Ridges where nothing was measured. */
   lines: [e: number, n: number, height: number][][];
   /** Rectangle in game space. */
   bounds: { minX: number; maxX: number; minZ: number; maxZ: number };
-  /** A mountain that has to be recognised, within a rectangle in game space. */
-  landmark: { minX: number; maxX: number; minZ: number; maxZ: number };
+  /** A mountain that has to be recognised, within a rectangle in game space, and its sharp ridge. */
+  landmark: { minX: number; maxX: number; minZ: number; maxZ: number; ridge: [e: number, n: number, height: number][] };
 }
 
 export interface LeanConfig {

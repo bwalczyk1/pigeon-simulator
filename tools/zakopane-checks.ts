@@ -90,7 +90,7 @@ export const ZAKOPANE_CHECKS: Record<string, (layout: PropLayout) => string | Pr
 
   "2 mountains stand on the horizon"() {
     const { terrain } = world;
-    const peaks = { giewont: [-950, 5370, 1895], kasprowy: [2541, 7438, 1987], gubalowka: [-955, -921, 1123] };
+    const peaks = { giewont: [-950, 5370, 1895], kasprowy: [2541, 7438, 1987], swinica: [4568, 8800, 2301], gubalowka: [-955, -921, 1123] };
 
     const heights = Object.entries(peaks).map(([name, [x, z, height]]) => {
       const found = terrain!.heightAt(x, z) + SEA;
