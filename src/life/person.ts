@@ -159,6 +159,13 @@ export class Person {
     this.yaw += angleTo(this.yaw, Math.atan2(this.x - x, this.z - z)) * 0.3;
   }
 
+  /** Goes somewhere at the usual pace, and stays there. */
+  protected walkAlong(way: Spot[]): void {
+    this.mood = "walking";
+    this.timer = Infinity;
+    this.way = way;
+  }
+
   /** Runs with outstretched arms. */
   runAlong(way: Spot[]): void {
     this.mood = "chasing";

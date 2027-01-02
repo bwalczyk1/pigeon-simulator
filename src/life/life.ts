@@ -26,6 +26,7 @@ import { type Meal, type MealKind, Meals, mealSources, REACH } from "./meals.ts"
 import { PERSON_RADIUS } from "./person.ts";
 import { Piste } from "./piste.ts";
 import { SNACK_PLACE } from "./person-model.ts";
+import { EARSHOT as CALL_EARSHOT, PhotoCorner, type PhotoEvent, PhotoStage } from "./photo-corner.ts";
 import { Lajkonik, type Marcher, Procession, type ProcessionEvent, ProcessionStage } from "./procession.ts";
 import { Race, type RaceEvent, type RemarkTopic, STAGE } from "./race.ts";
 import { RaceStage } from "./race-stage.ts";
@@ -39,6 +40,7 @@ import { Stamina } from "./stamina.ts";
 import { Sunbather, Sunbathers } from "./sunbathers.ts";
 import { Surfboard, type SurfEvent } from "./surfboard.ts";
 import { Bay, Swimmer, Swimmers } from "./swimmers.ts";
+import { WhiteBear } from "./white-bear.ts";
 
 const MOST_PEOPLE = 160;
 const MOST_BIRDS = 48;
@@ -89,7 +91,7 @@ const BITTEN = new Vector3(0, -2.5, 0);
 type Passerby = Pedestrian | Marcher;
 type Player = Prey & { isPlayer: true };
 /** Somebody that a dropping can hit. */
-type Victim = Passerby | Bugler | Lajkonik | Rival;
+type Victim = Passerby | Bugler | Lajkonik | Rival | WhiteBear;
 
 export type LifeEvent =
   | { type: "bite"; position: Vector3; award: Award }
@@ -114,6 +116,8 @@ export type LifeEvent =
   | { type: "callStarted"; position: Vector3 }
   | ProcessionEvent
   | SellerEvent
+  | Exclude<PhotoEvent, { type: "photobomb" }>
+  | { type: "photobomb"; position: Vector3; award: Award }
   | { type: "ringPassed"; index: number; position: Vector3; award: Award }
   | { type: "courseFinished"; position: Vector3; award: Award }
   | { type: "courseFailed" }
@@ -163,6 +167,8 @@ export class Life {
   /** On the Christmas tree, in winter only. */
   baubles: Baubles | null = null;
   private sellerStage: SellerStage | null = null;
+  photos: PhotoCorner | null = null;
+  private photoStage: PhotoStage | null = null;
   private readonly group = new Group();
   private readonly stage: BuglerStage | null = null;
   procession: Procession | null = null;
@@ -179,6 +185,8 @@ export class Life {
   private untilDrop = 0;
   private untilCrumb = 3;
   private aimAt: SurfaceHit | null = null;
+  /** Velocity of the player during the last step. */
+  private readonly incoming = new Vector3();
   readonly grudge: Grudge;
   /** What the gull has in its beak, and for how many more seconds. */
   loot: { kind: MealKind; timeLeft: number } | null = null;
@@ -231,6 +239,7 @@ export class Life {
     this.snowboard?.reset();
     this.sharks?.reset();
     this.seller?.reset();
+    this.photos?.reset();
     this.baubles?.reset();
     this.sunbathers?.reset();
     this.crowd.guests = [];
@@ -308,6 +317,7 @@ export class Life {
       this.meetSharks(pigeon, actions, events, dt);
       this.meetBugler(pigeon, events);
       this.meetLajkonik(pigeon, events);
+      this.meetBear(pigeon.body, events, dt);
 
       this.flyCourse(position, events, dt);
       this.flyRace(pigeon.body, events, dt);
@@ -352,6 +362,7 @@ export class Life {
       this.sellerStage?.render(this.seller, viewpoint, level.contourDistance);
     }
 
+    this.photoStage?.render(viewpoint, level.contourDistance);
     pigeon.carry(this.loot && this.meals ? this.meals.modelOf(this.loot.kind) : null, (this.loot?.timeLeft ?? 0) / SWALLOW_TIME);
     this.rings.render(this.race?.isRunning ? this.race.visible : (this.courses?.visible ?? []), dt);
     this.raceStage?.render(viewpoint, alpha, level.contourDistance, dt);
@@ -472,6 +483,12 @@ export class Life {
       this.group.add(this.piste.group, this.snowboard.group);
     }
 
+    if (plan.photos) {
+      this.photos = new PhotoCorner(this.ground, plan.photos);
+      this.photoStage = new PhotoStage(this.photos, collider);
+      this.group.add(this.photoStage.group);
+    }
+
     if (plan.attractions.includes("carriages")) {
       this.carriages = new Carriages(collider, this.ground);
       this.group.add(this.carriages.group);
@@ -530,13 +547,18 @@ export class Life {
   /** Those who have a way or a place of their own, but can be met and hit like anybody else. */
   private guestsAround({ x, z }: Vector3): Pedestrian[] {
     const { seller } = this;
-    const bathers = [...(this.swimmers?.people ?? []), ...(this.sunbathers?.people ?? [])];
+    const others = [...(this.swimmers?.people ?? []), ...(this.sunbathers?.people ?? []), ...(this.photos?.people ?? [])];
 
-    return [...(seller?.isOut ? [seller] : []), ...bathers.filter((person) => Math.hypot(person.x - x, person.z - z) < COMPANY)];
+    return [...(seller?.isOut ? [seller] : []), ...others.filter((person) => Math.hypot(person.x - x, person.z - z) < COMPANY)];
   }
 
   private somebodyAt(point: Vector3): Victim | null {
-    const { bugler, procession } = this;
+    const { bugler, procession, photos } = this;
+
+    // A little above his head, which would be a surface like any other.
+    if (photos?.bear.isTarget && photos.bear.contains(point, 0.16)) {
+      return photos.bear;
+    }
 
     if (bugler?.isTarget && bugler.contains(point)) {
       return bugler;
@@ -564,7 +586,7 @@ export class Life {
     const target = this.targetOf(impact);
     person?.hit();
 
-    if (person && !(person instanceof Bugler) && !(person instanceof Lajkonik) && !(person instanceof Rival)) {
+    if (person && !(person instanceof Bugler) && !(person instanceof Lajkonik) && !(person instanceof Rival) && !(person instanceof WhiteBear)) {
       this.takeSnack(person, events);
     }
 
@@ -582,6 +604,10 @@ export class Life {
 
     if (person instanceof Rival) {
       return "rival";
+    }
+
+    if (person instanceof WhiteBear) {
+      return "whiteBear";
     }
 
     if (person) {
@@ -754,6 +780,35 @@ export class Life {
       leader.hit(false);
       events.push({ type: "hit", by: "pigeon", target: "lajkonik", position: position.clone(), award: this.score.hit("lajkonik", 0), person: leader });
     }
+  }
+
+  /** One can sit on his head, get into a picture with him, or fly into him, which he minds as much as a dropping. */
+  private meetBear(body: PigeonBody, events: LifeEvent[], dt: number): void {
+    const { photos } = this;
+
+    if (!photos) {
+      return;
+    }
+
+    const { bear } = photos;
+
+    // The collision has taken away the speed by now.
+    if (bear.isTarget && body.mode === "flying" && bear.isHitBy(body.position, this.incoming, body.radius)) {
+      bear.hit(false);
+      events.push({ type: "hit", by: "pigeon", target: "whiteBear", position: body.position.clone(), award: this.score.hit("whiteBear", 0), person: bear });
+    }
+
+    this.incoming.copy(body.velocity);
+
+    for (const event of photos.step(body, dt)) {
+      if (event.type === "photobomb") {
+        events.push({ ...event, award: this.score.photobomb() });
+      } else if (event.type !== "smile" || event.position.distanceTo(body.position) < CALL_EARSHOT) {
+        events.push(event);
+      }
+    }
+
+    this.photoStage!.step();
   }
 
   /** Lets a child run after the pigeon and hold it for a moment. */
@@ -1065,6 +1120,12 @@ export class Life {
       for (const { position } of rivals.filter(({ isHome }) => isHome)) {
         this.shadows.set(count++, { position: position.clone().setY(position.y - RIVAL_HEIGHT * this.world.plan.species.size), radius: 0.2, color: SHADOW });
       }
+    }
+
+    if (this.photos) {
+      const { bear, tripod } = this.photos;
+      this.shadows.set(count++, { position: new Vector3(bear.x, bear.y, bear.z), radius: 0.72, color: SHADOW });
+      this.shadows.set(count++, { position: tripod, radius: 0.45, color: SHADOW });
     }
 
     for (const { body, horses } of this.carriages?.items ?? []) {

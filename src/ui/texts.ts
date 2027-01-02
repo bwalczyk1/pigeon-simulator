@@ -15,6 +15,7 @@ export const BIRDS: Record<Species["id"], { name: string; Name: string; of: stri
 const HIT_LABELS: Record<Target, string[]> = {
   bugler: ["Hejnał przerwany!", "Jak w legendzie!"],
   lajkonik: ["Lajkonik trafiony!", "Rok szczęścia!"],
+  whiteBear: ["Miś trafiony!", "Niedźwiedzia przysługa!"],
   rival: ["Rywal trafiony!", "Prosto w skrzydło!", "Czysta gra!"],
   person: ["Trafiony!", "Prosto w głowę!", "Celnie!"],
   dirtyPerson: ["I jeszcze raz!", "Poprawka!"],
@@ -95,6 +96,12 @@ export const BUGLER_COMPLAINTS = ["Znowu nie skończę!", "Od wieków to samo!",
 /** What Lajkonik says, whose mace brings luck. */
 export const LAJKONIK_COMPLAINTS = ["Moja czapka!", "Zaraz cię buławą!", "Na szczęście?!", "Tatarzy byli milsi!"];
 export const PROCESSION_STARTED = "🎉 Lajkonik tańczy na Rynku!";
+
+/** What the man inside of the White Bear says when he takes its head off, and what the photographer calls. */
+export const BEAR_COMPLAINTS = ["Świeżo prane futro!", "I tak jest mi gorąco!", "Misie też mają uczucia!", "Przerwa na czyszczenie!", "Kto to był?!"];
+export const BEAR_NOTICED = "🐻‍❄️ Biały Miś pozuje do zdjęć przy Oczku";
+export const SMILE_CALLS = ["Uśmiech!", "Bliżej misia!", "Nie ruszać się… już!", "Mówimy: oscypek!"];
+export const PHOTOBOMB_LABELS = ["Fotobomba!", "Trzeci na zdjęciu!", "Pamiątka z krukiem!"];
 
 /** What the seller on the beach shouts, and when there is nothing left to sell. */
 export const SELLER_CALLS = [

@@ -10,6 +10,8 @@ import type { MapPlan } from "./maps/map-plan.ts";
 import type { Pigeon } from "./pigeon/pigeon.ts";
 import type { Hud } from "./ui/hud.ts";
 import {
+  BEAR_COMPLAINTS,
+  BEAR_NOTICED,
   BITE_LABELS,
   BOARDED_LABEL,
   BUGLER_COMPLAINTS,
@@ -24,6 +26,7 @@ import {
   lossComplaints,
   MOUNTED_LABEL,
   NEAR_MISS_LABEL,
+  PHOTOBOMB_LABELS,
   pick,
   PROCESSION_STARTED,
   RACE_LOST,
@@ -39,6 +42,7 @@ import {
   SHARK_ESCAPE_LABELS,
   SHARKS_CAME,
   SHOO_LABELS,
+  SMILE_CALLS,
   SNOWBALL_LABELS,
   SOLD_OUT_CALLS,
   SPAT_LABELS,
@@ -67,6 +71,7 @@ const QUIET_TRICKS = new Set<string>(["wave", "spin", "slalom", "under", "air", 
 const COMPLAINTS: Partial<Record<Target, string[]>> = {
   bugler: BUGLER_COMPLAINTS,
   lajkonik: LAJKONIK_COMPLAINTS,
+  whiteBear: BEAR_COMPLAINTS,
   swimmer: SWIMMER_COMPLAINTS,
   sunbather: SUNBATHER_COMPLAINTS,
 };
@@ -349,6 +354,20 @@ export class Feedback {
 
       case "processionStarted":
         hud.notice(PROCESSION_STARTED);
+        break;
+
+      case "bearNoticed":
+        hud.notice(BEAR_NOTICED);
+        break;
+
+      case "smile":
+        hud.popup(pick(SMILE_CALLS), above(event.position, 0.35), "speech");
+        break;
+
+      case "photobomb":
+        void sound.shutter();
+        sound.points(event.award.multiplier);
+        hud.popup(`${worth(event.award)} ${pick(PHOTOBOMB_LABELS)}`, above(event.position, 0.6), "points", POINTS_COLOR);
         break;
 
       case "sellerCame":

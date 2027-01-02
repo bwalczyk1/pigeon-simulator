@@ -89,6 +89,8 @@ export const ZAKOPANE: MapPlan = {
   courses: COURSES,
   funicular: FUNICULAR,
   piste: PISTE,
+  // Beside the pond, where the street is widest.
+  photos: { x: 641, z: 702, yaw: -1.35 },
   haze: [900, 19000],
   // From the south over the main ridge, as it does before the weather changes.
   wind: { x: -2.5, z: -9 },

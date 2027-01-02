@@ -47,6 +47,8 @@ const CORN_IN_REACH = 28;
 const COURSE_NEARBY = 170;
 /** The same for a snowboard at the top of its slope. */
 const SNOWBOARD_NEARBY = { inReach: 3, marker: 260 };
+/** The same for the White Bear, until the player has seen him. */
+const BEAR_NEARBY = { inReach: 20, marker: 190 };
 /** The same for the stage of a race, until the player has been there; the hint explains it from closer by. */
 const STAGE_NEARBY = { inReach: 7, hint: 26, marker: 90 };
 
@@ -663,11 +665,13 @@ export class Game {
 
     const stage = this.distanceToStage() < STAGE_NEARBY.marker ? life.race!.stage : null;
     const rings = mode === "flying" ? (courses?.visible ?? []) : [];
+    const bear = life.photos && !life.photos.isKnown ? life.photos.bear : null;
     const board = life.snowboard && !life.snowboard.isRidden ? life.snowboard.position : null;
 
     const [start] = [
       stage && at("🏁", new Vector3(stage.x, stage.y + 3.6, stage.z), STAGE_NEARBY.inReach),
       board && at("🏂", new Vector3(board.x, board.y + 1.2, board.z), SNOWBOARD_NEARBY.inReach, SNOWBOARD_NEARBY.marker),
+      bear && at("🐻‍❄️", new Vector3(bear.x, bear.y + bear.height + 1, bear.z), BEAR_NEARBY.inReach, BEAR_NEARBY.marker),
       ...rings.map(({ ring }) => at("⭕", above(ring.position), RING_IN_REACH, COURSE_NEARBY)),
     ]
       .filter((marker) => marker !== null)

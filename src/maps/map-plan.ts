@@ -3,6 +3,7 @@ import type { CourseSpot } from "../life/courses.ts";
 import type { FunicularPlan } from "../life/funicular.ts";
 import type { FoodPlace, MealKind } from "../life/meals.ts";
 import type { PersonKind } from "../life/person-model.ts";
+import type { PhotoPlan } from "../life/photo-corner.ts";
 import type { PistePlan } from "../life/piste-bed.ts";
 import type { RacePlan } from "../life/race.ts";
 import type { Target } from "../life/score.ts";
@@ -79,6 +80,8 @@ export interface MapPlan {
   funicular?: FunicularPlan;
   /** A way down for a snowboard that lies at its top. */
   piste?: PistePlan;
+  /** Where the White Bear poses for photographs. */
+  photos?: PhotoPlan;
   /** Where the bird can fly, if that is more than the tiles. */
   area?: FlightArea;
   /** Distances in metres at which things begin to fade and are gone, where one can see further than in a city. */

@@ -9,11 +9,12 @@ const HIGHEST_MULTIPLIER = 5;
 /** Extra points per metre of height. */
 const HEIGHT_BONUS = 2;
 
-export type Target = "bugler" | "lajkonik" | "rival" | "carriage" | "christmasTree" | "stall" | "highlandStall" | "funicular" | "kiosk" | "parasol" | "person" | "dirtyPerson" | "swimmer" | "sunbather" | "car" | "monument" | "table" | "ground";
+export type Target = "bugler" | "lajkonik" | "whiteBear" | "rival" | "carriage" | "christmasTree" | "stall" | "highlandStall" | "funicular" | "kiosk" | "parasol" | "person" | "dirtyPerson" | "swimmer" | "sunbather" | "car" | "monument" | "table" | "ground";
 
 const VALUES: Record<Target, number> = {
   bugler: 1000,
   lajkonik: 1000,
+  whiteBear: 1000,
   rival: 150,
   carriage: 70,
   christmasTree: 120,
@@ -43,6 +44,8 @@ export const BAUBLES = { each: 15, all: 500 };
 /** For food out of somebody's hands; corn is only there now and then. */
 const THEFT = 80;
 const RARE_THEFT: Partial<Record<MealKind, number>> = { corn: 150 };
+/** For being in a picture that somebody else has paid for. */
+const PHOTOBOMB = 250;
 /** What can be done with any board. */
 export type AnyTrick = Trick | SurfTrick | SnowTrick;
 
@@ -132,6 +135,11 @@ export class Score {
   /** Counts food taken out of somebody's hands, which belongs to the same row, too. */
   steal(kind: MealKind): Award {
     return this.chain(RARE_THEFT[kind] ?? THEFT);
+  }
+
+  /** Counts getting into a picture, which is as good as a hit. */
+  photobomb(): Award {
+    return this.chain(PHOTOBOMB);
   }
 
   /** Makes the row longer and multiplies the points with it. */
