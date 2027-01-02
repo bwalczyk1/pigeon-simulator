@@ -51,13 +51,13 @@ export class Terrain {
   private readonly models: NeighbourhoodModels;
 
   /** `patches` begins with the finest one; each leaves room for those before it and for the tiles. */
-  constructor(patches: PatchData[], tiles: Rectangle[], neighbourhood: Neighbourhood) {
+  constructor(patches: PatchData[], tiles: Rectangle[], neighbourhood: Neighbourhood, isSnowy = false) {
     this.patches = patches;
-    this.models = new NeighbourhoodModels(neighbourhood, tiles);
+    this.models = new NeighbourhoodModels(neighbourhood, tiles, isSnowy);
 
     for (const [i, patch] of patches.entries()) {
       const geometry = i === 0 ? createGround(patch, tiles, DIVE.belowTiles, true) : createGround(patch, patches.slice(0, i).map(areaOf), DIVE.belowPatch, false);
-      const mesh = new Mesh(geometry, createMapMaterial({ vertexColors: true }, { isFaceted: i > 0 && i < patches.length - 1 }));
+      const mesh = new Mesh(geometry, createMapMaterial({ vertexColors: true }, { isFaceted: i > 0 && i < patches.length - 1, isDistant: true }));
       mesh.name = patch.file;
       mesh.matrixAutoUpdate = false;
       this.group.add(mesh);
@@ -66,7 +66,7 @@ export class Terrain {
     this.group.add(this.models.group);
   }
 
-  static async load(baseUrl: string, { terrain, tiles, tileSize }: MapManifest): Promise<Terrain> {
+  static async load(baseUrl: string, { terrain, tiles, tileSize }: MapManifest, isSnowy: boolean): Promise<Terrain> {
     const download = (file: string) =>
       retry(async () => {
         const response = await fetch(`${baseUrl}/${file}`);
@@ -86,7 +86,7 @@ export class Terrain {
     const half = tileSize / 2;
     const areas = tiles.map(({ center: { x, z } }) => ({ minX: x - half, maxX: x + half, minZ: z - half, maxZ: z + half }));
 
-    return new Terrain(patches, areas, neighbourhood);
+    return new Terrain(patches, areas, neighbourhood, isSnowy);
   }
 
   /** Nobody gets far beyond the tiles, but whoever does finds something solid. */

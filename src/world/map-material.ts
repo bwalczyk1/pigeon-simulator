@@ -13,6 +13,7 @@ export const MAP_LOOK = {
 
 /** GLSL giving `diffuseColor` the look of the map; needs LOOK_UNIFORMS. */
 export const LOOK_FRAGMENT = /* glsl */ `
+  vec3 photographed = diffuseColor.rgb;
   float mapLuma = dot(diffuseColor.rgb, vec3(0.2126, 0.7152, 0.0722));
   float mapLifted = mapExposure * pow(max(mapLuma, 1e-4), mapShadowLift);
   float mapLit = smoothstep(0.03, 0.22, mapLuma);
@@ -41,12 +42,42 @@ const WINTER_FRAGMENT = /* glsl */ `
     // Close to the ground the scan is full of splinters that lie below arches and awnings.
     float splinters = 0.24 * smoothstep(9.0, 6.0, mapPlace.y);
     float snow = smoothstep(0.42, 0.68, abs(outward.y) - splinters + ragged * 0.4) * 0.94;
-    diffuseColor.rgb = onWinterEvening(diffuseColor.rgb, mapPlace, snow);
+
+    if (evening > 0.5) {
+      diffuseColor.rgb = onWinterEvening(diffuseColor.rgb, mapPlace, snow);
+    } else {
+      snow = smoothstep(0.36, 0.56, abs(outward.y) + ragged * 0.22) * 0.96;
+      // Dark green are trees, whose branches carry snow on all sides; light green is a meadow below it.
+      float greenness = (photographed.g - max(photographed.r, photographed.b)) / max(mapLuma, 1e-3);
+      float isLeaf = smoothstep(0.08, 0.22, greenness) * smoothstep(0.24, 0.13, mapLuma);
+      float patches = seasonNoise(mapPlace.xz * 0.55 + mapPlace.y * 0.83) * 0.6 + seasonNoise(mapPlace.zx * 1.7 - mapPlace.y * 1.9) * 0.4;
+      float branches = smoothstep(0.3, 0.62, abs(outward.y) * 0.55 + patches * 0.62);
+      vec3 needles = mix(diffuseColor.rgb, vec3(0.05, 0.085, 0.075) * (0.6 + 4.0 * mapLuma), 0.65 * isLeaf);
+      diffuseColor.rgb = onWinterDay(needles, outward, mix(snow, branches * 0.9, isLeaf));
+    }
+  }
+`;
+
+/**
+ * Mountains far away by day, without anything small that would flicker there. Their colours tell what the snow covers:
+ * forests stay dark, and it finds no hold on steep grey rock.
+ */
+const DISTANT_WINTER_FRAGMENT = /* glsl */ `
+  if (winter > 0.5) {
+    vec3 outward = normalize(cross(dFdx(mapPlace), dFdy(mapPlace)));
+    float greenness = (photographed.g - max(photographed.r, photographed.b)) / max(mapLuma, 1e-3);
+    float isForest = smoothstep(0.1, 0.22, greenness) * smoothstep(0.15, 0.09, mapLuma);
+    float isRock = smoothstep(0.07, 0.02, abs(greenness)) * smoothstep(0.06, 0.12, mapLuma);
+    float ledges = smoothstep(0.62, 0.82, outward.y + (seasonNoise(vec2(mapPlace.x * 0.02, mapPlace.y * 0.045)) - 0.5) * 0.4);
+    float clearings = smoothstep(0.45, 0.85, seasonNoise(mapPlace.xz * 0.017) * 0.55 + seasonNoise(mapPlace.zx * 0.041) * 0.45);
+    float snow = mix(mix(0.97, 0.1 + clearings * 0.45, isForest), ledges * 0.95, isRock);
+    vec3 bare = mix(diffuseColor.rgb, vec3(0.03, 0.075, 0.07), isForest * 0.9);
+    diffuseColor.rgb = onWinterDay(bare, outward, snow);
   }
 `;
 
 const SHELTERED_WINTER_FRAGMENT = /* glsl */ `
-  if (winter > 0.5) {
+  if (evening > 0.5) {
     diffuseColor.rgb = onWinterEvening(diffuseColor.rgb, mapPlace, 0.0);
   }
 `;
@@ -58,6 +89,7 @@ interface MapOptions {
   isSheltered?: boolean;
   /** Every triangle has one colour, as befits mountains on the horizon of a cartoon. */
   isFaceted?: boolean;
+  isDistant?: boolean;
 }
 
 /**
@@ -66,7 +98,7 @@ interface MapOptions {
  */
 export function createMapMaterial(
   parameters: MeshBasicMaterialParameters,
-  { openings = null, isSheltered = false, isFaceted = false }: MapOptions = {},
+  { openings = null, isSheltered = false, isFaceted = false, isDistant = false }: MapOptions = {},
 ): MeshBasicMaterial {
   const material = new MeshBasicMaterial({ toneMapped: false, ...parameters });
 
@@ -79,7 +111,7 @@ export function createMapMaterial(
 
     shader.fragmentShader = shader.fragmentShader
       .replace("#include <common>", `#include <common>\n${LOOK_UNIFORMS}\n${SEASON_FUNCTIONS}\nvarying vec3 mapPlace;`)
-      .replace("#include <color_fragment>", `#include <color_fragment>\n${LOOK_FRAGMENT}\n${isSheltered ? SHELTERED_WINTER_FRAGMENT : WINTER_FRAGMENT}`);
+      .replace("#include <color_fragment>", `#include <color_fragment>\n${LOOK_FRAGMENT}\n${isSheltered ? SHELTERED_WINTER_FRAGMENT : isDistant ? DISTANT_WINTER_FRAGMENT : WINTER_FRAGMENT}`);
 
     if (isFaceted) {
       shader.vertexShader = shader.vertexShader.replace("#include <color_pars_vertex>", "flat varying vec4 vColor;");
@@ -96,7 +128,7 @@ export function createMapMaterial(
   };
 
   // Discarding costs graphics cards of phones a lot, so only the tiles that need it do it.
-  material.customProgramCacheKey = () => ["map", openings && "with-openings", isSheltered && "sheltered", isFaceted && "faceted"].filter(Boolean).join("-");
+  material.customProgramCacheKey = () => ["map", openings && "with-openings", isSheltered && "sheltered", isFaceted && "faceted", isDistant && "distant"].filter(Boolean).join("-");
 
   return material;
 }

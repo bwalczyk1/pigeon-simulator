@@ -53,7 +53,7 @@ export const KRAKOW: MapPlan = {
   openings: [...CLOTH_HALL_OPENINGS, ...PASSAGE_OPENINGS],
   attractions: ["bugler", "procession", "carriages", "skateboard", "christmasMarket"],
   people: ["stroller", "lady", "tourist", "snacker"],
-  hasWinter: true,
+  season: "choice",
   exposure: 1.04,
   paving: "slabs",
   courses: COURSES,

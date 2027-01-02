@@ -386,7 +386,10 @@ const MODELS: Record<PersonKind, () => BufferGeometry[]> = {
 export const PERSON_MODELS = Object.keys(MODELS) as PersonKind[];
 
 export function createPerson(kind: PersonKind): BufferGeometry {
-  return join([...MODELS[kind](), ...winterClothes()]);
+  // Sheepskin and wool are warm enough.
+  const isDressed = kind === "highlander" || kind === "highlandWoman";
+
+  return join([...MODELS[kind](), ...(isDressed ? [] : winterClothes())]);
 }
 
 /** `motion` holds the position in the stride, the amount of walking, raised arms and droppings on the head. */

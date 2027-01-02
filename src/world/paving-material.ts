@@ -102,16 +102,23 @@ export function createPavingMaterial(
           float ornament = smoothstep(rosette.z - 0.1, rosette.z + 0.1, distance(place, rosette.xy));
           diffuseColor.rgb *= mix(1.0, slabs(place), ornament);
           float shadow = smoothstep(0.35, 0.65, texture2D(shadows, (place - area.xy) / area.zw).r);
-          diffuseColor.rgb = mix(diffuseColor.rgb, inShade(diffuseColor.rgb), shadow * (1.0 - winter));
+          diffuseColor.rgb = mix(diffuseColor.rgb, inShade(diffuseColor.rgb), shadow * (1.0 - evening));
           ${LOOK_FRAGMENT}
 
           if (winter > 0.5) {
+            vec3 pavedPlace = vec3(place.x, placeHeight, place.y);
             // Trodden down in places, with small lumps close by.
             float drifts = seasonNoise(place * 0.13) * 0.6 + seasonNoise(place * 0.47 + 9.0) * 0.4;
             float lumps = seasonNoise(place * 5.0) * 0.6 + seasonNoise(place * 13.0) * 0.4;
             float near = 1.0 - smoothstep(0.004, 0.05, length(fwidth(place)));
             float snow = smoothstep(0.24, 0.56, drifts + (lumps - 0.5) * 0.22 * near);
-            vec3 paved = onWinterEvening(diffuseColor.rgb * 0.8, vec3(place.x, placeHeight, place.y), (0.28 + snow * 0.68) * openSky);
+            float cover = (0.28 + snow * 0.68) * openSky;
+            vec3 rising = normalize(cross(dFdx(pavedPlace), dFdy(pavedPlace)));
+
+            vec3 paved = evening > 0.5
+              ? onWinterEvening(diffuseColor.rgb * 0.8, vec3(place.x, placeHeight, place.y), cover)
+              : onWinterDay(diffuseColor.rgb, rising, (0.5 + snow * 0.48) * openSky);
+
             diffuseColor.rgb = paved * (1.0 - (0.5 - lumps) * 0.16 * near * snow);
           }
         `,

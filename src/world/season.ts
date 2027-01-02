@@ -1,4 +1,5 @@
 import { Color, DataTexture, type Texture, Vector4 } from "three";
+import { SUN_DIRECTION } from "./sun.ts";
 
 /** What lanterns are glazed with. In the evening everything painted in this colour shines. */
 export const LANTERN_GLASS = "#fff1c4";
@@ -8,8 +9,10 @@ DARKNESS.needsUpdate = true;
 
 /** Shared by all materials, so that a winter evening can be switched on and off while the game runs. */
 export const SEASON = {
-  /** 1 on a winter evening, 0 on the October day of the photographs. */
+  /** 1 when there is snow, 0 on the day of the photographs. */
   winter: { value: 0 },
+  /** 1 on the evening before Christmas, which is always a winter evening. */
+  evening: { value: 0 },
   /** Light of lamps seen from above, with the part of the map that the picture covers. */
   lampLights: { value: DARKNESS as Texture },
   lampArea: { value: new Vector4(0, 0, 1, 1) },
@@ -18,9 +21,12 @@ export const SEASON = {
 };
 
 export const isWinter = (): boolean => SEASON.winter.value > 0;
+export const isEvening = (): boolean => SEASON.evening.value > 0;
 
 export const seasonUniforms = () => ({
   winter: SEASON.winter,
+  evening: SEASON.evening,
+  sunward: { value: SUN_DIRECTION },
   lampLights: SEASON.lampLights,
   lampArea: SEASON.lampArea,
   seasonTime: SEASON.time,
@@ -55,6 +61,8 @@ const floodlights = FLOODLIT.map(([ax, az, bx, bz, reach, strength]) => {
 /** Functions for the evening and the snow; places are those of the world, colours linear. */
 export const SEASON_FUNCTIONS = /* glsl */ `
   uniform float winter;
+  uniform float evening;
+  uniform vec3 sunward;
   uniform sampler2D lampLights;
   uniform vec4 lampArea;
   uniform float seasonTime;
@@ -106,6 +114,22 @@ export const SEASON_FUNCTIONS = /* glsl */ `
   /** The colour of a photographed surface on a winter evening; \`snow\` is the share that is covered. */
   vec3 onWinterEvening(vec3 color, vec3 place, float snow) {
     return mix(withoutSun(color), SNOW, snow) * (EVENING + lampLight(place));
+  }
+
+  const vec3 SUNLIT_SNOW = vec3(0.95, 0.94, 0.92);
+  const vec3 SHADED_SNOW = vec3(0.36, 0.49, 0.76);
+
+  /**
+   * The same by day. The photograph tells where the sun shines, and the direction that the surface faces shapes drifts
+   * and slopes, which would be nothing but white otherwise.
+   */
+  vec3 onWinterDay(vec3 color, vec3 outward, float snow) {
+    float luma = dot(color, vec3(0.2126, 0.7152, 0.0722));
+    float sunlit = smoothstep(0.05, 1.0, dot(outward, sunward)) * (0.4 + 0.6 * smoothstep(0.02, 0.1, luma));
+    // Without its green, everything that the snow has left looks frozen.
+    vec3 frozen = mix(color, vec3(luma) * vec3(0.94, 0.99, 1.08), 0.45);
+
+    return mix(frozen, mix(SHADED_SNOW, SUNLIT_SNOW, sunlit), snow);
   }
 `;
 

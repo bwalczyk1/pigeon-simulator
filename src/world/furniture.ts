@@ -17,7 +17,7 @@ export class Furniture {
   private readonly plan: MapPlan;
   private readonly props: Promise<Props>;
   private shown: Props | null = null;
-  private isWinter = false;
+  private isChristmas = false;
 
   constructor(plan: MapPlan, url: string) {
     this.plan = plan;
@@ -34,12 +34,12 @@ export class Furniture {
     return props.meshes;
   }
 
-  set winter(isWinter: boolean) {
-    this.isWinter = isWinter;
+  set christmas(isChristmas: boolean) {
+    this.isChristmas = isChristmas;
     this.shown?.recolor();
 
     if (this.market) {
-      this.market.open = isWinter;
+      this.market.open = isChristmas;
     }
   }
 
@@ -55,7 +55,7 @@ export class Furniture {
     if (this.plan.attractions.includes("christmasMarket")) {
       this.market = new ChristmasMarket(await this.layout, (x, z) => collider.groundBelow(new Vector3(x, 60, z), 100)?.point.y ?? 1);
       this.market.addTo(collider);
-      this.market.open = this.isWinter;
+      this.market.open = this.isChristmas;
       this.group.add(this.market.group);
     }
   }

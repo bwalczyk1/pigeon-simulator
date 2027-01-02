@@ -151,6 +151,7 @@ describe("the branches of the Christmas tree", () => {
 describe("the winter evening", () => {
   afterEach(() => {
     SEASON.winter.value = 0;
+    SEASON.evening.value = 0;
   });
 
   it("is what players see until they choose something else", () => {
@@ -163,7 +164,10 @@ describe("the winter evening", () => {
   it("knows no shade of buildings", () => {
     expect(daylight(0).getHex()).toBe(SHADE.getHex());
     expect(daylight(1).getHexString()).toBe("ffffff");
+    // By day the sun throws shadows on the snow as well.
     SEASON.winter.value = 1;
+    expect(daylight(0).getHex()).toBe(SHADE.getHex());
+    SEASON.evening.value = 1;
     expect(daylight(0).getHexString()).toBe("ffffff");
   });
 });

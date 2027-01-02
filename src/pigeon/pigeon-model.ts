@@ -1,5 +1,5 @@
 import { type BufferGeometry, Group, type Material, MathUtils, Mesh, type Object3D } from "three";
-import { isWinter } from "../world/season.ts";
+import { isEvening } from "../world/season.ts";
 import { createOutlineMaterial, createToonMaterial } from "../world/toon.ts";
 import { Paddling } from "./paddling.ts";
 import { SantaHat } from "./santa-hat.ts";
@@ -166,7 +166,7 @@ export class PigeonModel {
     this.torso.scale.set(1 + this.squash * 0.5, height, 1 + this.squash * 0.5);
     this.torso.position.y = pose.grounded ? (height - 1) * 0.12 : 0;
 
-    this.hat.object.visible = isWinter();
+    this.hat.object.visible = isEvening();
 
     if (this.hat.object.visible) {
       this.head.updateWorldMatrix(true, false);

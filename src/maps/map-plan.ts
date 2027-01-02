@@ -70,8 +70,8 @@ export interface MapPlan {
   attractions: readonly Attraction[];
   /** Who walks around; the more often somebody is named, the more there are. */
   people: readonly PersonKind[];
-  /** Whether the player can choose a winter evening. */
-  hasWinter: boolean;
+  /** The day of the photographs, a choice between that and the evening before Christmas, or snow all the time. */
+  season: "day" | "choice" | "winter";
   courses: readonly CourseSpot[][];
   /** A race against other birds. */
   race?: RacePlan;

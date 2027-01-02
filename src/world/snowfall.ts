@@ -19,7 +19,9 @@ export interface Roofed {
 export class Snowfall {
   readonly points: Points<BufferGeometry, ShaderMaterial>;
 
-  constructor(roofs: readonly Roofed[]) {
+  constructor(buildings: readonly Roofed[]) {
+    // A shader needs at least one, which may be nowhere.
+    const roofs = buildings.length > 0 ? buildings : [{ x: 0, z: 0, width: 0, length: 0, angle: 0, height: -1000 }];
     const seeds = Float32Array.from({ length: MOST_FLAKES * 4 }, () => Math.random());
     const geometry = new BufferGeometry();
     geometry.setAttribute("position", new BufferAttribute(new Float32Array(MOST_FLAKES * 3), 3));
@@ -88,7 +90,7 @@ export class Snowfall {
             discard;
           }
 
-          gl_FragColor = vec4(min(vec3(1.0), vec3(0.42, 0.5, 0.72) + lampLight(place) * 0.8), alpha * 0.9);
+          gl_FragColor = vec4(evening > 0.5 ? min(vec3(1.0), vec3(0.42, 0.5, 0.72) + lampLight(place) * 0.8) : vec3(0.97, 0.98, 1.0), alpha * 0.9);
           #include <colorspace_fragment>
         }
       `,

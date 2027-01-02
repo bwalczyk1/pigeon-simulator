@@ -49,7 +49,7 @@ const SNOW_FRAGMENTS: Record<SnowCover, string> = {
   `,
 };
 
-/** Adds the evening to a toon material: lamps shine on it, lanterns glow, and snow lies on what stays outside. */
+/** Adds the winter to a toon material: snow lies on what stays outside, and in the evening lamps shine on it and lanterns glow. */
 export function addSeason(shader: WebGLProgramParametersWithUniforms, snow: SnowCover, ownLight = 0): void {
   Object.assign(shader.uniforms, seasonUniforms());
 
@@ -88,7 +88,7 @@ export function addSeason(shader: WebGLProgramParametersWithUniforms, snow: Snow
     .replace(
       "#include <opaque_fragment>",
       /* glsl */ `
-        if (winter > 0.5) {
+        if (evening > 0.5) {
           outgoingLight += diffuseColor.rgb * (lampLight(seasonPlace) * 0.8 + ${ownLight.toFixed(2)});
           outgoingLight = mix(outgoingLight, vec3(1.0, 0.8, 0.42) * 1.1, seasonGlow);
         }

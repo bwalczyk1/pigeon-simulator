@@ -30,10 +30,15 @@ import { TileStreamer } from "./tile-streamer.ts";
 import { Water } from "./water.ts";
 
 /** Lights for our own models: the sun, and the sky with what the ground gives back. */
-const LIGHTS: Record<"day" | "winter", { sun: [color: string, intensity: number]; sky: [above: string, below: string, intensity: number] }> = {
+const LIGHTS: Record<"day" | "evening" | "winterDay", { sun: [color: string, intensity: number]; sky: [above: string, below: string, intensity: number] }> = {
   day: { sun: ["#fff4e0", 2.2], sky: ["#dfeaff", "#b9b0a4", 1.6] },
-  winter: { sun: ["#8ea3e6", 0.55], sky: ["#7f92d8", "#5b5f94", 1.05] },
+  evening: { sun: ["#8ea3e6", 0.55], sky: ["#7f92d8", "#5b5f94", 1.05] },
+  // The snow gives a lot of light back.
+  winterDay: { sun: ["#fff6ea", 2.1], sky: ["#e2edff", "#cfd9ea", 1.75] },
 };
+
+/** Share of the flakes that fall on a bright winter day. */
+const SINGLE_FLAKES = 0.22;
 
 /** Everything static: the scanned city, the sky and collisions. */
 export class World {
@@ -99,7 +104,7 @@ export class World {
     this.sun.position.copy(SUN_DIRECTION);
     scene.add(this.tiles.group, this.streets.group, this.furniture.group, ...this.landmarks.map(({ group }) => group));
     scene.add(this.sun, this.skylight, this.snowfall.points);
-    this.winter = settings.get("christmas");
+    this.christmas = settings.get("christmas");
 
     if (this.water) {
       scene.add(this.water.group);
@@ -122,19 +127,22 @@ export class World {
       .catch((error) => console.error("the square failed to load", error));
   }
 
-  /** Switches between the October day of the photographs and a winter evening. */
-  set winter(isWanted: boolean) {
-    const isWinter = isWanted && this.plan.hasWinter;
-    const { sun, sky } = isWinter ? LIGHTS.winter : LIGHTS.day;
-    SEASON.winter.value = Number(isWinter);
+  /** Switches between the day of the photographs and the evening before Christmas, where the map has one. */
+  set christmas(isWanted: boolean) {
+    const { season } = this.plan;
+    const isEvening = isWanted && season === "choice";
+    const look = isEvening ? "evening" : season === "winter" ? "winterDay" : "day";
+    const { sun, sky } = LIGHTS[look];
+    SEASON.winter.value = Number(look !== "day");
+    SEASON.evening.value = Number(isEvening);
     this.sun.color.set(sun[0]);
     this.sun.intensity = sun[1];
     this.skylight.color.set(sky[0]);
     this.skylight.groundColor.set(sky[1]);
     this.skylight.intensity = sky[2];
-    this.sky.winter = isWinter;
-    this.snowfall.points.visible = isWinter;
-    this.furniture.winter = isWinter;
+    this.sky.look = look;
+    this.snowfall.points.visible = look !== "day";
+    this.furniture.christmas = isEvening;
   }
 
   /** What of the landmarks was hit from above. */
@@ -214,7 +222,7 @@ export class World {
 
     const manifest = (await response.json()) as MapManifest;
 
-    return new World(renderer, scene, baseUrl, plan, manifest, settings, manifest.terrain ? await Terrain.load(baseUrl, manifest) : null);
+    return new World(renderer, scene, baseUrl, plan, manifest, settings, manifest.terrain ? await Terrain.load(baseUrl, manifest, plan.season === "winter") : null);
   }
 
   async loadCollisions(start: Vector3): Promise<void> {
@@ -242,7 +250,7 @@ export class World {
   update(viewpoint: Vector3, pictureHeight: number, dt: number): void {
     const { level } = this.settings;
     SEASON.time.value = (SEASON.time.value + dt) % 3600;
-    this.snowfall.update(viewpoint, level.flakes, pictureHeight);
+    this.snowfall.update(viewpoint, level.flakes * (this.plan.season === "winter" ? SINGLE_FLAKES : 1), pictureHeight);
     this.breeze?.update(viewpoint, dt);
     this.lod.distances = level.tileDistances;
     this.streets.reach = level.streetDistance;

@@ -95,14 +95,14 @@ export class Menu {
       "div",
       "",
       section("Sterowanie", this.controls, true),
-      section("Ustawienia", createSettings(settings, plan.hasWinter)),
+      section("Ustawienia", createSettings(settings, plan.season === "choice")),
       section(`Co nowego w wersji ${NEWS[0].version}`, createNews(NEWS[0])),
       section("Źródła i licencje", createCredits()),
     );
 
     this.choices.append(this.maps);
 
-    if (plan.hasWinter) {
+    if (plan.season === "choice") {
       this.choices.append(createSeasons(settings));
     }
 
@@ -288,7 +288,7 @@ function createSeasons(settings: Settings): HTMLElement {
   return group;
 }
 
-function createSettings(settings: Settings, hasWinter: boolean): HTMLElement {
+function createSettings(settings: Settings, hasChristmas: boolean): HTMLElement {
   const quality = element("select");
 
   quality.append(
@@ -331,7 +331,7 @@ function createSettings(settings: Settings, hasWinter: boolean): HTMLElement {
   };
 
   const rows: [string, HTMLElement][] = [
-    ...(hasWinter ? [["Świąteczny wieczór", checkbox("christmas")] as [string, HTMLElement]] : []),
+    ...(hasChristmas ? [["Świąteczny wieczór", checkbox("christmas")] as [string, HTMLElement]] : []),
     ["Jakość obrazu", quality],
     ["Głośność", slider("volume", 0, 1)],
     ["Wycisz dźwięk", checkbox("muted")],

@@ -674,7 +674,7 @@ export class Game {
   private applySettings(): void {
     const { settings } = this;
     this.sound.setVolume(settings.get("muted") ? 0 : settings.get("volume"));
-    this.world.winter = settings.get("christmas");
+    this.world.christmas = settings.get("christmas");
     this.resolution.reset();
     this.resize();
   }

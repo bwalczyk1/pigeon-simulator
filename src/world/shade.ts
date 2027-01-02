@@ -1,5 +1,5 @@
 import { Color } from "three";
-import { isWinter } from "./season.ts";
+import { isEvening } from "./season.ts";
 
 /** Colour of our own models in the shade of buildings, matching the shaded walls in the photographs. */
 export const SHADE = new Color(0.34, 0.4, 0.54);
@@ -8,7 +8,7 @@ const SUNLIGHT = new Color("#ffffff");
 
 /** Light on something that is on its way between the shade (0) and the sun (1). In the evening there is neither. */
 export function daylight(sunny: number, target = new Color()): Color {
-  return isWinter() ? target.copy(SUNLIGHT) : target.copy(SHADE).lerp(SUNLIGHT, sunny);
+  return isEvening() ? target.copy(SUNLIGHT) : target.copy(SHADE).lerp(SUNLIGHT, sunny);
 }
 
 /**

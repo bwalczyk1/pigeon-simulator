@@ -54,7 +54,7 @@ export const SOPOT: MapPlan = {
   openings: [],
   attractions: ["surfboard", "sharks", "cornSeller", "bathers"],
   people: ["waffleEater", "lady", "iceCreamEater", "tourist", "friesEater", "stroller"],
-  hasWinter: false,
+  season: "day",
   exposure: 0.86,
   paving: "grains",
   courses: COURSES,

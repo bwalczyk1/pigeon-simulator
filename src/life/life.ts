@@ -4,7 +4,7 @@ import { directionOf, type PigeonBody, type PigeonControls } from "../pigeon/pig
 import type { QualityLevel } from "../settings.ts";
 import type { SurfaceHit } from "../world/collider.ts";
 import type { PropLayout } from "../world/prop-layout.ts";
-import { isWinter, SEASON } from "../world/season.ts";
+import { isEvening, isWinter, SEASON } from "../world/season.ts";
 import type { Waves } from "../world/shore.ts";
 import type { World } from "../world/world.ts";
 import { Ambush, type AmbushEvent, type Prey } from "./ambush.ts";
@@ -257,7 +257,7 @@ export class Life {
 
     if (!this.started) {
       this.started = true;
-      const market = isWinter() ? this.world.furniture.market : null;
+      const market = isEvening() ? this.world.furniture.market : null;
       this.crowd.attractions = market?.stalls ?? this.world.plan.meetingPoints;
 
       if (this.meals) {
@@ -358,7 +358,7 @@ export class Life {
     this.skateboard?.render(alpha, !isWinter());
     this.surfboard?.render(alpha);
     this.sharks?.render(alpha);
-    this.baubles?.render(viewpoint, alpha, isWinter(), level.contourDistance);
+    this.baubles?.render(viewpoint, alpha, isEvening(), level.contourDistance);
     this.drawShadows(viewpoint);
   }
 

@@ -13,6 +13,9 @@ interface Look {
 const DAY: Look = { horizon: "#d3e6f2", zenith: "#3f8fdc", ground: "#77756f", fog: [220, 900] };
 /** The lights of the city colour the low clouds that the snow falls from. */
 const WINTER_EVENING: Look = { horizon: "#4a4a6b", zenith: "#141c3c", ground: "#2b3350", fog: [70, 520] };
+/** Cold air is clear, and the sky a little paler than in summer. */
+const WINTER_DAY: Look = { ...DAY, horizon: "#dfe9f5", zenith: "#4f95de", ground: "#e6edf5" };
+const LOOKS = { day: DAY, evening: WINTER_EVENING, winterDay: WINTER_DAY };
 const SKY_RADIUS = 1500;
 
 /** Gradient sky with a sun, haze hiding the end of the map and a ground plane under it. */
@@ -40,13 +43,12 @@ export class Sky {
     scene.add(this.group);
   }
 
-  /** Changes between the day of the photographs and a winter evening. */
-  set winter(isWinter: boolean) {
-    const { horizon, zenith, ground, fog } = isWinter ? WINTER_EVENING : DAY;
+  set look(look: keyof typeof LOOKS) {
+    const { horizon, zenith, ground, fog } = LOOKS[look];
     this.material.uniforms.horizon.value.set(horizon);
     this.material.uniforms.zenith.value.set(zenith);
     this.fog.color.set(horizon);
-    [this.fog.near, this.fog.far] = isWinter ? fog : this.haze;
+    [this.fog.near, this.fog.far] = look === "evening" ? fog : this.haze;
     this.ground.color.set(ground);
   }
 
@@ -65,7 +67,7 @@ function createSkyMaterial(): ShaderMaterial {
     uniforms: {
       horizon: { value: new Color(DAY.horizon) },
       zenith: { value: new Color(DAY.zenith) },
-      winter: SEASON.winter,
+      evening: SEASON.evening,
       sun: { value: SUN_DIRECTION },
       time: SEASON.time,
     },
@@ -84,7 +86,7 @@ function createSkyMaterial(): ShaderMaterial {
       uniform vec3 zenith;
       uniform vec3 sun;
       uniform float time;
-      uniform float winter;
+      uniform float evening;
       varying vec3 direction;
 
       float hash(vec2 p) {
@@ -111,7 +113,7 @@ function createSkyMaterial(): ShaderMaterial {
       void main() {
         vec3 ray = normalize(direction);
         vec3 color = mix(horizon, zenith, pow(clamp(ray.y, 0.0, 1.0), 0.6));
-        float glow = max(dot(ray, sun), 0.0) * (1.0 - winter);
+        float glow = max(dot(ray, sun), 0.0) * (1.0 - evening);
         color += vec3(1.0, 0.85, 0.6) * pow(glow, 14.0) * 0.14;
         color = mix(color, vec3(1.0, 0.95, 0.78), smoothstep(0.9988, 0.9991, glow));
 
@@ -121,7 +123,7 @@ function createSkyMaterial(): ShaderMaterial {
         float shade = smoothstep(0.02, 0.05, cover - clouds(layer + sun.xz * 0.12));
         vec3 cloud = mix(vec3(0.8, 0.87, 0.95), vec3(1.0), shade);
         // In the evening the clouds are lit from below by the city.
-        cloud = mix(cloud, mix(vec3(0.045, 0.055, 0.12), vec3(0.15, 0.12, 0.17), smoothstep(0.5, 0.05, ray.y)), winter);
+        cloud = mix(cloud, mix(vec3(0.045, 0.055, 0.12), vec3(0.15, 0.12, 0.17), smoothstep(0.5, 0.05, ray.y)), evening);
         color = mix(color, cloud, shape * 0.92);
 
         gl_FragColor = vec4(color, 1.0);

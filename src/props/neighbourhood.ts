@@ -14,6 +14,10 @@ const WHITE = "#ffffff";
 const WALLS = ["#d9d2c6", "#cfc4b0", "#e2dfd8", "#a58a70", "#96785c", "#c6b9a6"].map((color) => new Color(color));
 const ROOFS = ["#6f6e75", "#83665c", "#5f5d66", "#8a6c60", "#646b68", "#7a746e"].map((color) => new Color(color));
 const SPRUCES = ["#5a6a4a", "#657553", "#52624a", "#6f7c55"].map((color) => new Color(color));
+const SNOW = new Color("#f2f6fc");
+const NEEDLES = new Color("#3f5a4c");
+const SNOWY_SPRUCES = ["#ffffff", "#e4ebe6", "#d5dfe0", "#f1f2ec"].map((color) => new Color(color));
+const SNOWY_ROOFS = ["#ffffff", "#f3f6fb", "#e9eff8"].map((color) => new Color(color));
 const UP = new Vector3(0, 1, 0);
 
 /** House of one metre in every direction with its ridge along the x axis; the roof of Zakopane is steep. */
@@ -37,11 +41,14 @@ function gable(x: number, bottom: number, z: number, top: number): BufferGeometr
 }
 
 /** Spruce of one metre, with as few triangles as possible, because there are thousands of them. */
-function createSpruce(): BufferGeometry {
+function createSpruce(isSnowy: boolean): BufferGeometry {
   return join(
-    [[0.18, 0.62, 0.04], [0.125, 0.56, 0.44]].map(([radius, height, y]) =>
-      paint(facet(new ConeGeometry(radius, height, 5, 1, true).translate(0, y + height / 2, 0)), new Color(WHITE)),
-    ),
+    [[0.18, 0.62, 0.04], [0.125, 0.56, 0.44]].map(([radius, height, y]) => {
+      const cone = facet(new ConeGeometry(radius, height, 5, 1, true).translate(0, y + height / 2, 0));
+
+      // Snow lies on the tips and lets the green shine through below.
+      return paint(cone, (point) => (!isSnowy ? new Color(WHITE) : point.y > y + height / 2 ? SNOW : NEEDLES));
+    }),
   );
 }
 
@@ -50,7 +57,8 @@ export class NeighbourhoodModels {
   readonly group = new Group();
   private readonly solids: [BufferGeometry, Matrix4[]][];
 
-  constructor({ houses, trees }: Neighbourhood, parts: readonly FlightArea[]) {
+  /** `isSnowy` leaves no roof bare. */
+  constructor({ houses, trees }: Neighbourhood, parts: readonly FlightArea[], isSnowy: boolean) {
     const random = randomFrom(11);
     const pick = (colors: Color[]) => colors[Math.floor(random() * colors.length)];
 
@@ -64,10 +72,10 @@ export class NeighbourhoodModels {
 
     const walls = createWalls();
     const roof = createRoof();
-    const spruce = createSpruce();
+    const spruce = createSpruce(isSnowy);
 
-    for (const [geometry, places, colors] of [[walls, homes, WALLS], [roof, homes, ROOFS], [spruce, spruces, SPRUCES]] as const) {
-      const mesh = new InstancedMesh(geometry, createToonMaterial("roofs"), places.length);
+    for (const [geometry, places, colors] of [[walls, homes, WALLS], [roof, homes, isSnowy ? SNOWY_ROOFS : ROOFS], [spruce, spruces, isSnowy ? SNOWY_SPRUCES : SPRUCES]] as const) {
+      const mesh = new InstancedMesh(geometry, createToonMaterial("none"), places.length);
 
       for (const [i, place] of places.entries()) {
         mesh.setMatrixAt(i, place);

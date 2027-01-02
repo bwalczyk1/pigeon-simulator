@@ -82,7 +82,7 @@ export const ZAKOPANE: MapPlan = {
   openings: [],
   attractions: [],
   people: ["cheeseEater", "lady", "highlander", "tourist", "cheeseEater", "highlandWoman", "stroller", "tourist"],
-  hasWinter: false,
+  season: "winter",
   exposure: 1,
   paving: "grains",
   courses: COURSES,

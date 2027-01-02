@@ -36,7 +36,7 @@ const STYLES = {
 
       diffuseColor.rgb = mix(vec3(0.42, 0.45, 0.33), diffuseColor.rgb, smoothstep(0.12, 0.24, length(fromCenter - vec2(0.1))));
 
-      if (winter > 0.5) {
+      if (evening > 0.5) {
         diffuseColor.rgb *= EVENING * 1.3 + lampLight(decalPlace);
       }
     `,
