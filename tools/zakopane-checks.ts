@@ -239,6 +239,93 @@ export const ZAKOPANE_CHECKS: Record<string, (layout: PropLayout) => string | Pr
     return `${(body.position.y - from).toFixed(0)} m higher after ${seconds} s, passing the other car at ${nearest.toFixed(1)} m`;
   },
 
+  "12 the snowboard goes down the slope with a trick from every kicker"() {
+    const { snowboard, piste } = life;
+    const board = snowboard!;
+    const slope = piste!;
+    start(0, 400, 0);
+    board.reset();
+    const { x, y, z } = board.position;
+    body.place(new Vector3(x, y + 1, z), board.yaw);
+    body.velocity.set(0, -1, 0);
+    view.yaw = board.yaw;
+    game.simulate(1, "KeyS");
+    expect(board.isRidden, `${body.mode} beside the board`);
+    const jumped = new Set<number>();
+    const before = life.score.points;
+    let fastest = 0;
+    let seconds = 0;
+
+    for (; seconds < 45; seconds += 1 / 60) {
+      const way = slope.wayAt(board.position.x, board.position.z);
+      expect(way !== null, `left the slope at ${board.position.x.toFixed(0)} ${board.position.z.toFixed(0)}`);
+
+      if (way! >= slope.finish + 30) {
+        break;
+      }
+
+      const ahead = slope.at(Math.min(slope.length, way! + 14));
+      view.yaw = Math.atan2(board.position.x - ahead.x, board.position.z - ahead.z);
+      const edge = world.plan.piste!.kickers.find((kicker) => way! >= kicker - 2 && way! < kicker && !jumped.has(kicker));
+
+      if (edge !== undefined) {
+        jumped.add(edge);
+        game.simulate(1 / 60, "KeyW", "Space");
+      }
+
+      game.simulate(1 / 60, "KeyW");
+      expect(board.isRidden, `${body.mode} at ${way} m`);
+      fastest = Math.max(fastest, board.speed);
+    }
+
+    const points = life.score.points - before;
+    expect(jumped.size === 3 && points > 1000, `${points} points after ${jumped.size} kickers`);
+    expect(fastest > 13 && fastest < 20, `${fastest.toFixed(1)} m/s`);
+
+    return `${slope.length.toFixed(0)} m and ${(slope.at(0).y - slope.at(slope.finish).y).toFixed(0)} m down in ${seconds.toFixed(0)} s at up to ${fastest.toFixed(1)} m/s, ${points} points`;
+  },
+
+  "12 nothing sticks out of the slope for the snowboard"() {
+    const slope = life.piste!;
+    let highest = 0;
+
+    for (let way = 2; way < slope.length - 1; way++) {
+      for (let aside = -6; aside <= 6; aside++) {
+        const { x, y, z } = slope.at(way, aside);
+        const hit = collider.groundBelow(new Vector3(x, collider.sky, z), collider.sky + 150)!;
+        highest = Math.max(highest, hit.kind === "city" ? hit.point.y - y : 0);
+      }
+    }
+
+    expect(highest < 0.45, `${highest.toFixed(2)} m above the snow`);
+
+    return `nothing higher than ${(highest * 100).toFixed(0)} cm`;
+  },
+
+  "13 the White Bear is photographed, sat on and hit"() {
+    const photos = life.photos!;
+    const { bear } = photos;
+    expect(photos.people.length === 6, `${photos.people.length} people around him`);
+    expect(land(bear.x, bear.face + 1.7, bear.z) && body.position.y > bear.face, `${body.mode} ${(body.position.y - bear.y).toFixed(1)} m above his feet`);
+    game.simulate(20);
+    const bombed = life.score.points;
+    expect(bombed >= 250 && body.position.y > bear.face, `${bombed} points for getting into the picture`);
+
+    for (let i = 0; i < 6 && bear.isTarget; i++) {
+      body.place(new Vector3(bear.x, bear.y + 8, bear.z), 0);
+      body.velocity.set(0, 0, 0);
+      game.simulate(1 / 60, "KeyS", "KeyQ");
+      game.simulate(1.2, "KeyS");
+    }
+
+    const points = life.score.points - bombed;
+    expect(!bear.isTarget && !bear.isDressed && points >= 1000, `${points} points for hitting him`);
+    game.simulate(8);
+    expect(bear.isDressed && !bear.isTarget, "his head is not where it belongs");
+
+    return `${bombed} points for getting into the picture, ${points} for hitting him`;
+  },
+
   "6e nothing stands in the way of the courses"() {
     const { items } = life.courses!;
     const blocked: string[] = [];
