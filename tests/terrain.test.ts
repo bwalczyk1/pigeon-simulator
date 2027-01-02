@@ -185,3 +185,15 @@ describe("a map that is no rectangle", () => {
     expect(farthest).toBeGreaterThanOrEqual(-170.01);
   });
 });
+
+it("light on the terrain comes from its slopes and not from its triangles", () => {
+  const shape = new Grid({ minX: -50, minZ: -50, step: 20, width: 6, height: 5 });
+  const heights = shape.map((_, i) => (i % 6) * 20 * 0.5).data;
+  const terrain = new Terrain([{ file: "", minX: -50, minZ: -50, step: 20, columns: 6, rows: 5, heights, colors: new Uint8Array(90) }], [], { houses: [], trees: [] } as never);
+  const { normal } = (terrain.group.children[0] as Mesh<BufferGeometry>).geometry.attributes;
+  const wanted = new Vector3(-0.5, 1, 0).normalize();
+
+  for (let i = 0; i < normal.count; i++) {
+    expect(new Vector3().fromBufferAttribute(normal, i).distanceTo(wanted)).toBeLessThan(0.02);
+  }
+});

@@ -57,7 +57,7 @@ export class Terrain {
 
     for (const [i, patch] of patches.entries()) {
       const geometry = i === 0 ? createGround(patch, tiles, DIVE.belowTiles, true) : createGround(patch, patches.slice(0, i).map(areaOf), DIVE.belowPatch, false);
-      const mesh = new Mesh(geometry, createMapMaterial({ vertexColors: true }, { isFaceted: i > 0 && i < patches.length - 1, isDistant: true }));
+      const mesh = new Mesh(geometry, createMapMaterial({ vertexColors: true }, { isDistant: true }));
       mesh.name = patch.file;
       mesh.matrixAutoUpdate = false;
       this.group.add(mesh);
@@ -117,10 +117,22 @@ export class Terrain {
   }
 }
 
+/** Direction in which the ground looks, as signed bytes; the points around tell, so that light does not show the triangles. */
+function normalAt(heights: Float32Array, columns: number, rows: number, step: number, index: number): number[] {
+  const [column, row] = [index % columns, Math.floor(index / columns)];
+  const [left, right] = [Math.max(0, column - 1), Math.min(columns - 1, column + 1)];
+  const [above, below] = [Math.max(0, row - 1), Math.min(rows - 1, row + 1)];
+  const east = (heights[row * columns + right] - heights[row * columns + left]) / ((right - left) * step);
+  const south = (heights[below * columns + column] - heights[above * columns + column]) / ((below - above) * step);
+
+  return new Vector3(-east, 1, -south).normalize().multiplyScalar(127).toArray().map(Math.round);
+}
+
 /** Triangles between all points, those that something finer covers only if it is `whole`, and one more row below its edge. */
 function createGround({ minX, minZ, step, columns, rows, heights, colors }: PatchData, covers: Rectangle[], dive: number, whole: boolean): BufferGeometry {
   const positions = new Float32Array(columns * rows * 3);
   const linear = new Uint16Array(columns * rows * 3);
+  const normals = new Int8Array(columns * rows * 4);
   /** Points with something finer all around them. */
   const covered = new Uint8Array(columns * rows);
   const indices: number[] = [];
@@ -131,6 +143,7 @@ function createGround({ minX, minZ, step, columns, rows, heights, colors }: Patc
     const isCovered = [[-1, -1], [1, -1], [-1, 1], [1, 1]].every(([dx, dz]) => covers.some((cover) => contains(cover, x + (dx * step) / 2, z + (dz * step) / 2)));
     covered[i] = Number(isCovered);
     positions.set([x, heights[i] - (isCovered ? dive : 0), z], i * 3);
+    normals.set(normalAt(heights, columns, rows, step, i), i * 4);
 
     for (let channel = 0; channel < 3; channel++) {
       linear[i * 3 + channel] = SRGB_TO_LINEAR[colors[i * 3 + channel]];
@@ -156,6 +169,7 @@ function createGround({ minX, minZ, step, columns, rows, heights, colors }: Patc
   const geometry = new BufferGeometry();
   geometry.setAttribute("position", new BufferAttribute(positions, 3));
   geometry.setAttribute("color", new BufferAttribute(linear, 3, true));
+  geometry.setAttribute("normal", new BufferAttribute(normals, 4, true));
   geometry.setIndex(indices);
   geometry.computeBoundingSphere();
 

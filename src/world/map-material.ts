@@ -72,15 +72,23 @@ const WINTER_FRAGMENT = /* glsl */ `
  */
 const DISTANT_WINTER_FRAGMENT = /* glsl */ `
   if (winter > 0.5) {
-    vec3 outward = normalize(cross(dFdx(mapPlace), dFdy(mapPlace)));
+    vec3 outward = normalize(mapNormal);
     float greenness = (photographed.g - max(photographed.r, photographed.b)) / max(mapLuma, 1e-3);
-    float isForest = smoothstep(0.1, 0.22, greenness) * smoothstep(0.15, 0.09, mapLuma);
-    float isRock = smoothstep(0.07, 0.02, abs(greenness)) * smoothstep(0.06, 0.12, mapLuma);
-    float ledges = smoothstep(0.62, 0.82, outward.y + (seasonNoise(vec2(mapPlace.x * 0.02, mapPlace.y * 0.045)) - 0.5) * 0.4);
+    float isGreen = smoothstep(0.05, 0.14, greenness);
+    float isForest = isGreen * smoothstep(0.17, 0.09, mapLuma);
+    float along = mapPlace.x * 0.92 - mapPlace.z * 0.39;
+    // Broken up by ledges, and by gullies and ribs that run down.
+    float broken = seasonNoise(vec2(along * 0.008 + mapPlace.y * 0.004, mapPlace.y * 0.017 - along * 0.003)) * 0.45
+      + seasonNoise(vec2(along * 0.031, mapPlace.y * 0.006 + along * 0.002)) * 0.35
+      + seasonNoise(vec2(along * 0.05 + mapPlace.y * 0.03, mapPlace.y * 0.06 - along * 0.02)) * 0.2;
+    float ledges = smoothstep(0.5, 0.62, outward.y + (broken - 0.5) * 0.8);
     float clearings = smoothstep(0.45, 0.85, seasonNoise(mapPlace.xz * 0.017) * 0.55 + seasonNoise(mapPlace.zx * 0.041) * 0.45);
-    float snow = mix(mix(0.97, 0.1 + clearings * 0.45, isForest), ledges * 0.95, isRock);
-    vec3 bare = mix(diffuseColor.rgb, vec3(0.03, 0.075, 0.07), isForest * 0.9);
-    diffuseColor.rgb = onWinterDay(bare, outward, snow);
+    float snow = mix(ledges * 0.97, mix(0.97, 0.1 + clearings * 0.45, isForest), isGreen);
+    vec3 rock = vec3(mapLuma) * vec3(0.9, 0.97, 1.12) * (0.72 + 0.85 * broken);
+    vec3 bare = mix(mix(rock, diffuseColor.rgb, isGreen), vec3(0.03, 0.075, 0.07), isForest * 0.9);
+    // Slopes in the shade would look flat otherwise.
+    float relief = mix(0.84, 1.05, smoothstep(-0.75, 0.55, dot(outward, sunward)));
+    diffuseColor.rgb = onWinterDay(bare, outward, snow) * relief;
   }
 `;
 
@@ -95,10 +103,9 @@ interface MapOptions {
   openings?: Openings | null;
   /** Snow does not get below a roof. */
   isSheltered?: boolean;
-  /** Every triangle has one colour, as befits mountains on the horizon of a cartoon. */
-  isFaceted?: boolean;
+  /** Mountains, whose geometry has normals. */
   isDistant?: boolean;
-  /** The geometry has normals, see softNormals. */
+  /** The geometry has normals, too, see softNormals. */
   isSoft?: boolean;
 }
 
@@ -108,7 +115,7 @@ interface MapOptions {
  */
 export function createMapMaterial(
   parameters: MeshBasicMaterialParameters,
-  { openings = null, isSheltered = false, isFaceted = false, isDistant = false, isSoft = false }: MapOptions = {},
+  { openings = null, isSheltered = false, isDistant = false, isSoft = false }: MapOptions = {},
 ): MeshBasicMaterial {
   const material = new MeshBasicMaterial({ toneMapped: false, ...parameters });
 
@@ -124,17 +131,12 @@ export function createMapMaterial(
       .replace("#include <common>", `#include <common>\n${LOOK_UNIFORMS}\n${SEASON_FUNCTIONS}\nvarying vec3 mapPlace;`)
       .replace("#include <color_fragment>", `#include <color_fragment>\n${LOOK_FRAGMENT}\n${winter}`);
 
-    if (isSoft) {
+    if (isSoft || isDistant) {
       shader.vertexShader = shader.vertexShader
         .replace("#include <common>", "#include <common>\nvarying vec3 mapNormal;")
         .replace("#include <project_vertex>", "#include <project_vertex>\nmapNormal = normal;");
 
       shader.fragmentShader = shader.fragmentShader.replace("#include <common>", "#include <common>\nvarying vec3 mapNormal;");
-    }
-
-    if (isFaceted) {
-      shader.vertexShader = shader.vertexShader.replace("#include <color_pars_vertex>", "flat varying vec4 vColor;");
-      shader.fragmentShader = shader.fragmentShader.replace("#include <color_pars_fragment>", "flat varying vec4 vColor;");
     }
 
     if (openings) {
@@ -147,7 +149,7 @@ export function createMapMaterial(
   };
 
   // Discarding costs graphics cards of phones a lot, so only the tiles that need it do it.
-  material.customProgramCacheKey = () => ["map", openings && "with-openings", isSheltered && "sheltered", isFaceted && "faceted", isDistant && "distant", isSoft && "soft"].filter(Boolean).join("-");
+  material.customProgramCacheKey = () => ["map", openings && "with-openings", isSheltered && "sheltered", isDistant && "distant", isSoft && "soft"].filter(Boolean).join("-");
 
   return material;
 }
